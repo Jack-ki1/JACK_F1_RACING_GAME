@@ -1,0 +1,6 @@
+{
+  "name": "gorace",
+  "description": "Every Formula 1 circuit since 2000. Pick one and just drive.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

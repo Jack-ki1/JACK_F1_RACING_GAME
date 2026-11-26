@@ -1,0 +1,217 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>F1 2026 Engineering Explorer</title>
+<style>
+:root{--bg:#eef1f5;--bg2:#c9d1dc;--pn:rgba(255,255,255,.84);--tx:#10151c;--mu:#566170;--ac:#e10600;--ln:rgba(0,0,0,.14);--hl:#00a3a3;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#07090d;--bg2:#1a212c;--pn:rgba(13,17,24,.84);--tx:#eef2f7;--mu:#8b97a8;--ln:rgba(255,255,255,.14);--hl:#19e3d1}}
+:root[data-theme="dark"]{--bg:#07090d;--bg2:#1a212c;--pn:rgba(13,17,24,.84);--tx:#eef2f7;--mu:#8b97a8;--ln:rgba(255,255,255,.14);--hl:#19e3d1}
+*{box-sizing:border-box}html,body{height:100%;margin:0}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:radial-gradient(120% 90% at 50% 42%,var(--bg2),var(--bg));color:var(--tx);font:12px/1.45 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+header{position:fixed;top:0;left:0;right:0;display:flex;gap:14px;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;pointer-events:none}
+header>*{pointer-events:auto}header b{font-size:20px;font-style:italic;font-weight:800;letter-spacing:.02em}header b i{color:var(--ac)}
+header span{font-weight:700;letter-spacing:.18em;font-size:11px}header em{color:var(--mu);font-style:normal;font-size:11px}
+.pn{background:var(--pn);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--ln);border-radius:12px}
+#L{position:fixed;left:12px;top:56px;bottom:92px;width:248px;padding:12px;overflow-y:auto;z-index:4}
+#I{position:fixed;right:12px;top:56px;width:330px;max-height:calc(100% - 160px);overflow:auto;padding:16px;z-index:4}#I[hidden]{display:none}
+h4{margin:12px 0 6px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--mu);display:flex;justify-content:space-between}h4:first-child{margin-top:0}
+button{font:inherit;color:var(--tx);background:transparent;border:1px solid var(--ln);border-radius:8px;padding:6px 9px;cursor:pointer}button:hover{border-color:var(--hl)}
+button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}.seg button{font-weight:800;letter-spacing:.08em}.seg small{display:block;font-weight:400;opacity:.8}
+.row{display:flex;flex-wrap:wrap;gap:6px}#pl button{font-size:11px;padding:3px 7px;color:var(--mu)}#pl button.on{color:#fff}
+input[type=range]{width:100%;accent-color:var(--ac)}
+#I h2{margin:6px 0 10px;font-size:18px;line-height:1.2}#I dt{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--hl);margin-top:10px}#I dd{margin:2px 0 0}
+.chip{display:inline-block;background:var(--ac);color:#fff;border-radius:99px;padding:1px 9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:10px}
+#x{float:right;padding:2px 8px}.nt{color:var(--mu);font-size:10px;margin:14px 0 0}
+#T{position:fixed;bottom:0;left:0;right:0;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));pointer-events:none}
+#T .pn{padding:7px 12px;min-width:96px}#T small{display:block;color:var(--mu);font-size:9px;letter-spacing:.14em}#T b{font-size:17px;font-variant-numeric:tabular-nums}
+.bar{height:5px;border-radius:3px;background:var(--ln);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);width:0}
+#tip{position:fixed;pointer-events:none;background:var(--pn);border:1px solid var(--hl);border-radius:6px;padding:3px 8px;font-weight:600;display:none;z-index:6}
+#mb{display:none}
+@media(max-width:820px){#L{display:none;width:min(86vw,300px)}#L.open{display:block}#mb{display:inline-block;pointer-events:auto}header em{display:none}#I{left:8px;right:8px;top:auto;bottom:96px;width:auto;max-height:40vh}#T .pn{min-width:70px;padding:5px 8px}}
+</style></head><body>
+<canvas id="c"></canvas>
+<header><b>F1<i>26</i></b><span>ENGINEERING EXPLORER</span><em>Wheelbase 3,400 · Width 1,900 · 768 kg · V6 + 350 kW MGU-K</em><button id="mb">Controls</button></header>
+<aside id="L" class="pn">
+<h4>Active aero</h4>
+<div class="seg"><button id="bz" class="on">Z-MODE<small>cornering</small></button><button id="bx">X-MODE<small>straight-line</small></button></div>
+<div class="row" style="margin-top:6px"><button id="ba" class="on">Airflow</button><button id="bf">Energy flow</button><button id="bm">MOM boost</button><button id="bs">Lap sim</button></div>
+<h4>Explode <b id="ev">0%</b></h4><input id="ex" type="range" min="0" max="100" value="0">
+<h4>Layers</h4><div class="row" id="ly"></div><div class="row" style="margin-top:6px"><button id="xr">X-ray shell</button></div>
+<h4>Isolate</h4><div class="row"><button id="ip">Power unit</button><button id="ic">Wheel corner</button><button id="if">Full car</button></div>
+<h4>Parts</h4><div class="row" id="pl"></div>
+</aside>
+<aside id="I" class="pn" hidden></aside>
+<footer id="T">
+<div class="pn"><small>SPEED km/h</small><b id="sp">0</b></div><div class="pn"><small>GEAR</small><b id="gr">N</b></div><div class="pn"><small>AERO</small><b id="md">Z</b></div>
+<div class="pn"><small>V6 ICE kW</small><b id="ki">0</b><div class="bar"><i id="bi"></i></div></div>
+<div class="pn"><small>MGU-K kW</small><b id="kk">0</b><div class="bar"><i id="bk"></i></div></div>
+<div class="pn"><small>DOWNFORCE idx</small><b id="df">0</b></div><div class="pn"><small>DRAG idx</small><b id="dr">0</b></div>
+</footer>
+<div id="tip"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const INFO={
+nose:'Nose Cone & Front Crash Structure|Safety|Two-stage nose carrying the front-wing pylons; FIA frontal impact test|Carbon / aramid honeycomb sandwich; tens of kN crash loads|Crushes progressively to protect the driver. Shorter chassis packaging on 2026 (wheelbase 3,400 mm, −200 mm).',
+tub:'Carbon-Kevlar Monocoque Survival Cell|Safety / Chassis|Min. mass 768 kg (722 kg + 46 kg tyres); FIA side and roll-hoop tests|Carbon-fibre / Kevlar composite, ≤120 °C near the PU|Structural backbone: carries suspension, fuel cell and PU. Max car width falls to 1,900 mm (−100 mm).',
+halo:'Grade 5 Titanium Halo|Safety|Three-point mount into the tub; FIA static load tests|Ti-6Al-4V, ~7 kg|Deflects debris and prevents helmet strikes. Same principle as 2025, repackaged for the narrower tub.',
+air:'Airbox & Roll-Hoop Camera Pod|Powertrain / Safety|Single inlet feeding the V6 plenum; FIA roll-hoop load path|Carbon-fibre, ambient to ~90 °C|Ram-air intake for the single-turbo V6; the hoop doubles as the camera mount.',
+cover:'Engine Cover & Spine Fin|Bodywork|Coke-bottle taper into the gearbox; stabilising fin|Painted carbon-fibre, ≤150 °C inside|Seals the engine bay and feeds clean air to the rear wing and beam wing.',
+pod:'Undercut Sidepods & Louvres|Cooling / Aero|Narrow, undercut pods inside a 1,900 mm car|Carbon shell, braze-core radiators; coolant ~110 °C|Houses radiators and guides flow to the diffuser; louvres vent heat without extra drag.',
+floor:'Floor & Reference Plank|Aero|Max floor width 1,450 mm; partial flat floor with reduced venturi tunnels|Carbon floor, wood-composite plank|Less underbody suction than the full 2022–25 tunnels, so less sensitivity to ride height and dirty air.',
+diff:'Up-swept Rear Diffuser|Aero|Up-swept expansion with fences|Carbon-fibre|Expands underbody flow behind the floor; gentler than the 2022–25 diffuser.',
+wake:'Front Inwash Wake Boards|Aero|Floor-front boards replacing over-wheel winglets|Carbon-fibre|Steers front-tyre wake inward and around the floor; replaces 2022–25 over-wheel winglets.',
+fw:'Front Wing Mainplane & Pylons|Aero|1,800 mm span, two pylons to the nose|Carbon-fibre, Ti inserts|Fixed element setting baseline front load; narrower than 2025.',
+fwf:'Front Wing Active Flaps|Active Aero|Two movable flaps: closed in Z-Mode, open in X-Mode|Carbon-fibre with actuators|Pivot flat on straights to cut drag, close for cornering load. New for 2026.',
+fwe:'Front Endplates & Diveplanes|Aero|Endplate with diveplane|Carbon-fibre|Manages front-tyre wake outwash and tip vortices.',
+rw:'Rear Wing Mainplane & Pylon|Aero|Three-element active wing: mainplane + two upper flaps|Carbon-fibre|Fixed base element; the two flaps above it move together with the front wing.',
+rwf:'Rear Wing Active Flaps|Active Aero|Two movable upper flaps: X-Mode open, Z-Mode closed|Carbon-fibre, actuator links|Replaces the single DRS flap with Z/X modes on designated straights.',
+beam:'Beam Wing|Aero|Lower beam wing with endplates|Carbon-fibre|Works with the diffuser to add rear downforce and tidy the wake.',
+rwe:'Rear Wing Endplates|Aero|Endplates, 2026 spec|Carbon-fibre|Controls tip vortices and wake width behind the car.',
+lt:'Rear Rain / ERS Status Light|Safety|FIA-mandated rear light|LED in carbon housing|Visible in poor conditions; also signals ERS status.',
+tyF:'Front Tyre (Pirelli)|Wheels|275 mm wide per brief, ~710 mm overall diameter, 18-inch rim|Rubber compounds, ~90–110 °C working window|Narrower than 2025; no over-wheel winglets, so the tyre wake is managed by the floor.',
+tyR:'Rear Tyre (Pirelli)|Wheels|375 mm wide per brief, ~710 mm overall diameter, 18-inch rim|Rubber compounds, ~90–110 °C working window|Narrower than 2025, easing the power-to-grip balance for 350 kW of electric push.',
+rim:'18-inch Wheel Rim|Wheels|18-inch rim, wheel cover|Forged magnesium / aluminium, hub area very hot|Carries the tyre and sheds brake heat; same 18-inch size as 2025.',
+disc:'Carbon-Carbon Brake Disc|Brakes|Up to 328 mm front / 280 mm rear (brief)|C/C composite, 1,000 °C+|Ventilated discs; rear brake-by-wire blends friction and MGU-K regen.',
+cal:'Six-piston Monoblock Caliper|Brakes|6-piston front; rear actuated by brake-by-wire|Machined aluminium-lithium|Clamps the disc; the bigger 2026 MGU-K means more regen and a richer rear BBW role.',
+duct:'Brake Cooling Duct|Brakes|Carbon duct into the wheel hub|Carbon-fibre|Feeds air to the disc and caliper, and helps shape wheel wake.',
+upr:'Titanium Upright & Hub|Suspension|Wheel hub carrier|Titanium, heat-tinted near the brakes|Locates the wheel and takes the suspension and brake loads.',
+wb:'Carbon Double Wishbones|Suspension|Upper and lower arms, front and rear|Carbon-fibre, aero-profiled|Locate the wheel; aerodynamic sections reduce drag and clean the wake.',
+pr:'Pushrod, Rocker & Torsion Bar|Suspension|Pushrod front / pullrod rear, inboard torsion bar, heave and roll dampers|Titanium rod, steel torsion bar|Transmits wheel loads to the inboard springs and dampers inside the tub.',
+shaft:'Carbon Driveshaft|Drivetrain|Gearbox to rear hub|Carbon / titanium|Delivers combined ICE + MGU-K torque to the rear wheels.',
+gbx:'Eight-Speed Seamless Gearbox & Differential|Drivetrain|8-speed longitudinal carbon casing|Carbon casing, steel gears, oil ~120 °C|Seamless-shift box and diff; must cope with a much larger electric torque contribution.',
+ice:'1.6 L V6 Cylinder Block|Power Unit|1.6 L 90° V6, single turbo, ~400 kW (~535 hp), 100% sustainable fuel|Aluminium alloy, ≤130 °C|Stressed member of the car. Pairs with a 350 kW MGU-K for a ~50/50 power split.',
+head:'DOHC Cylinder Heads & Pneumatic Valvetrain|Power Unit|Dual overhead cams, pneumatic valve springs|Aluminium, titanium valves|Breathes at very high rpm; pneumatic springs replace metal springs.',
+pis:'Pistons & Connecting Rods|Power Unit|Six pistons on a shared crank|Forged aluminium, titanium rods|Convert combustion into rotation; one cylinder per ~67 kW.',
+crank:'Billet Crankshaft|Power Unit|Single steel crank, counterweighted|Billet steel|Turns piston force into drive and links to the MGU-K.',
+plen:'Plenum & Intake Trumpets|Power Unit|Intake plenum with six trumpets|Carbon / aluminium|Distributes air from the airbox to each cylinder.',
+exh:'Inconel Exhaust Headers & Tailpipe|Power Unit|Six primaries, collector, single tailpipe|Inconel, 900–1,000 °C (heat-tinted)|Routes gas to the single turbo. The 2026 unit drops the MGU-H.',
+turbo:'Single Turbocharger|Power Unit|Compressor + turbine, no MGU-H|Inconel turbine, titanium aluminide wheel|Pressurises the intake; no longer coupled to a motor-generator as on 2025 cars.',
+mgu:'MGU-K Motor-Generator (350 kW)|ERS|350 kW (~470 hp), about 3× 2025|Copper windings, Co-Fe rotor, oil-cooled|Deploys and harvests energy; the heart of the 50/50 split and Manual Override Mode boost.',
+es:'Energy Store (HV Li-ion)|ERS|High-voltage battery pack below the fuel cell|Li-ion cells in a carbon-reinforced housing|Stores harvested energy for the MGU-K; larger power demand than 2025.',
+ce:'Control Electronics & Inverters|ERS|Inverter + control unit|Aluminium housing, liquid-cooled|Controls MGU-K deployment, harvest and MOM energy profile.',
+hv:'High-Voltage Harness|ERS|Orange HV cabling, ES → CE → MGU-K|Shielded copper, orange insulation|Carries hundreds of kW between the energy store, inverter and motor.',
+fuel:'FT5 Kevlar Fuel Cell|Safety / PU|FIA FT5-1999 bladder, 110 kg max fuel|Kevlar-reinforced rubber bladder|Safely stores 100% sustainable fuel behind the driver.',
+rad:'Radiator Cores|Cooling|Water, oil and electronics coolers in the sidepods|Aluminium / copper cores|Reject heat from the V6, MGU-K and inverters; a bigger electrical load adds cooling demand.',
+whl:'Steering Wheel & Telemetry Display|Cockpit|Display, paddles and mode switches|Carbon shell, OLED display|Driver interface for Z/X-Mode, MOM and ERS maps.'};
+const T=THREE,$=s=>document.querySelector(s),V=(x,y,z)=>new T.Vector3(x,y,z),RX=[0,0,1.5708];
+const rd=new T.WebGLRenderer({canvas:$('#c'),antialias:true,alpha:true});rd.setPixelRatio(Math.min(devicePixelRatio,2));rd.outputEncoding=T.sRGBEncoding;rd.toneMapping=T.ACESFilmicToneMapping;rd.toneMappingExposure=1.15;
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(34,1,.1,100);cam.position.set(6.4,3.3,5.8);
+const oc=new T.OrbitControls(cam,rd.domElement);oc.enableDamping=true;oc.target.set(0,.3,0);oc.maxPolarAngle=1.56;oc.minDistance=.5;oc.maxDistance=16;
+{const c=document.createElement('canvas');c.width=512;c.height=256;const g=c.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#d6e6ff');gr.addColorStop(.5,'#66758a');gr.addColorStop(.52,'#1b2029');gr.addColorStop(1,'#0a0c10');g.fillStyle=gr;g.fillRect(0,0,512,256);g.fillStyle='#fff';g.fillRect(60,40,90,22);g.fillRect(300,28,130,16);g.fillRect(200,70,40,10);const t=new T.CanvasTexture(c);t.mapping=T.EquirectangularReflectionMapping;t.encoding=T.sRGBEncoding;sc.environment=new T.PMREMGenerator(rd).fromEquirectangular(t).texture}
+sc.add(new T.HemisphereLight(0xffffff,0x445566,.5));const dl=new T.DirectionalLight(0xffffff,1.1);dl.position.set(4,6,3);sc.add(dl);
+const gh=new T.GridHelper(16,32,0xe10600,0x7a8798);gh.material.transparent=true;gh.material.opacity=.22;sc.add(gh);
+const car=new T.Group();car.rotation.x=-Math.PI/2;sc.add(car); // car space: X fwd, Y left, Z up, 1 unit = 1 m
+const cv=document.createElement('canvas');cv.width=cv.height=64;{const x=cv.getContext('2d');for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#1c1e23':'#0b0c0f';x.fillRect(i*8,j*8,8,8);x.fillStyle='rgba(255,255,255,.07)';x.fillRect(i*8,j*8+((i+j)%2?0:4),8,2)}}
+const ct=new T.CanvasTexture(cv);ct.wrapS=ct.wrapT=T.RepeatWrapping;ct.repeat.set(6,6);
+const M=(c,m=.3,r=.4,o={})=>new T.MeshPhysicalMaterial({color:c,metalness:m,roughness:r,side:T.DoubleSide,...o});
+const mat={cf:M(0xffffff,.4,.35,{map:ct,clearcoat:1,clearcoatRoughness:.08}),red:M(0xc8102e,.3,.25,{clearcoat:1}),ti:M(0xb4b9c0,1,.32),al:M(0x2f6fe0,.9,.3),rb:M(0x0f1013,0,.85),inc:M(0x9a7a3c,.9,.4,{emissive:0x501400,emissiveIntensity:.6}),or:M(0xff6a00,.3,.4,{emissive:0x401a00}),cu:M(0xb87333,1,.3),bat:M(0x1b2a46,.6,.4,{emissive:0x0a4a52,emissiveIntensity:.7}),stl:M(0x7d848e,1,.38),cc:M(0x2a2c30,.5,.5),fuel:M(0xd4a017,.1,.5,{transparent:true,opacity:.9}),lt:M(0xff2020,.2,.3,{emissive:0xff1010,emissiveIntensity:1.3}),hs:M(0x2b2f38,.8,.4),wh:M(0xeeeeee,.2,.3),sc:M(0x19e3d1,.2,.3,{emissive:0x19e3d1,emissiveIntensity:.9})};
+const mesh=(g,m,p,r)=>{const o=new T.Mesh(g,m);if(p)o.position.set(...p);if(r)o.rotation.set(...r);return o},grp=(...c)=>{const g=new T.Group();c.forEach(x=>g.add(x));return g};
+const bx=(a,b,c,m,p,r)=>mesh(new T.BoxGeometry(a,b,c),m,p,r),cl=(r,l,m,p,rot)=>mesh(new T.CylinderGeometry(r,r,l,20),m,p,rot);
+function loft(S,N=28){const v=[],u=[],ix=[];S.forEach(([x,w,a,b,n=2.4])=>{const zc=(a+b)/2,h=(b-a)/2,e=2/n;for(let i=0;i<N;i++){const q=i/N*6.2832,c=Math.cos(q),s=Math.sin(q);v.push(x,w*Math.sign(c)*Math.pow(Math.abs(c),e),zc+h*Math.sign(s)*Math.pow(Math.abs(s),e));u.push(x*2,i/N*3)}});for(let r=0;r<S.length-1;r++)for(let i=0;i<N;i++){const a=r*N+i,b=r*N+(i+1)%N;ix.push(a,b,a+N,b,b+N,a+N)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));g.setIndex(ix);g.computeVertexNormals();return g}
+function foil(c,t,s,pv=.25){const h=new T.Shape();h.moveTo(0,0);h.quadraticCurveTo(c*.2,t*2,c,t*.15);h.lineTo(c,0);h.quadraticCurveTo(c*.5,-t*.3,0,0);const g=new T.ExtrudeGeometry(h,{depth:s,bevelEnabled:false});g.rotateX(Math.PI/2);g.scale(-1,1,1);g.translate(pv*c,s/2,0);return g}
+const poly=(pts,d)=>{const s=new T.Shape();pts.forEach((p,i)=>i?s.lineTo(p[0],p[1]):s.moveTo(p[0],p[1]));return new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:false})};
+const rod=(a,b,r,m)=>{const A=V(...a),B=V(...b),o=new T.Mesh(new T.CylinderGeometry(r,r,A.distanceTo(B),8),m);o.position.copy(A).add(B).multiplyScalar(.5);o.quaternion.setFromUnitVectors(V(0,1,0),B.clone().sub(A).normalize());return o};
+const cvv=pts=>new T.CatmullRomCurve3(pts.map(p=>V(...p))),tube=(c,r,m)=>mesh(new T.TubeGeometry(c,32,r,8),m);
+const P=[],fl=[];let pid=0;
+function part(k,o,a={}){const g=o.isGroup?o:grp(o);if(a.p)g.position.set(...a.p);g.traverse(m=>{if(m.isMesh){m.material=m.material.clone();const u=m.userData;u.e=m.material.emissive.clone();u.ei=m.material.emissiveIntensity;u.o=m.material.opacity;u.t=m.material.transparent}});g.userData={k,L:a.L,d:a.d||[0,0,0],iso:a.iso,sd:a.sd||0,fr:a.fr||0,b:g.position.clone()};car.add(g);P.push(g);return g}
+const flap=(c,s,x,z,az,ax)=>{const m=mesh(foil(c,.03,s),mat.cf,[x-.25*c,0,z]);fl.push([m,az,ax]);return m};
+// ---- chassis & bodywork
+part('nose',mesh(loft([[2.58,.03,.17,.23],[2.3,.09,.15,.29],[1.95,.14,.13,.35],[1.55,.2,.12,.42]]),mat.cf),{L:'body',d:[1.1,0,.15]});
+part('tub',grp(mesh(loft([[1.5,.2,.12,.42],[1.1,.27,.12,.54],[.65,.3,.12,.64],[.25,.31,.14,.62],[-.22,.28,.16,.5]]),mat.cf),mesh(new T.SphereGeometry(.11,20,16),mat.wh,[.48,0,.68])),{L:'body',d:[.2,0,.1]});
+{const hp=s=>cvv([[.2,s*.3,.56],[.55,s*.31,.75],[.95,s*.05,.72]]);part('halo',grp(tube(hp(1),.016,mat.ti),tube(hp(-1),.016,mat.ti),tube(new T.LineCurve3(V(.98,0,.5),V(.96,0,.72)),.02,mat.ti)),{L:'body',d:[0,0,.7]})}
+part('air',mesh(loft([[-.1,.12,.62,.9,2.2],[-.35,.17,.62,.96,2.4],[-.65,.13,.62,.84,2.6]]),mat.cf),{L:'body',d:[0,0,.9]});
+part('cover',grp(mesh(loft([[-.05,.24,.34,.62,2.6],[-.5,.22,.32,.74],[-1,.18,.3,.68],[-1.6,.11,.26,.52],[-2.25,.06,.22,.36]]),mat.red),bx(1.7,.015,.28,mat.cf,[-1.4,0,.6],[0,.06,0])),{L:'body',d:[-.4,0,.8]});
+[1,-1].forEach(s=>part('pod',grp(mesh(loft([[.6,.06,.1,.3],[.35,.17,.08,.42],[-.2,.19,.08,.4],[-.9,.15,.1,.3],[-1.5,.05,.12,.22]]),mat.red),...[0,1,2,3,4].map(i=>bx(.12,.2,.008,mat.cf,[-.45-.14*i,0,.39-.02*i]))),{p:[0,s*.4,0],L:'body',d:[0,s*.6,.1]}));
+{const hf=[[.95,.3],[.6,.5],[-.3,.725],[-1.1,.725],[-1.75,.55],[-2.05,.4]];part('floor',grp(mesh(poly([...hf,...hf.slice().reverse().map(p=>[p[0],-p[1]])],.025),mat.cf,[0,0,.04]),bx(2.6,.3,.02,mat.wh,[-.5,0,.01])),{L:'body',d:[0,0,-.25]})}
+part('diff',grp(mesh(poly([[0,.4],[-.55,.5],[-.55,-.5],[0,-.4]],.015),mat.cf),...[-.3,-.15,.15,.3].map(y=>bx(.55,.01,.1,mat.cf,[-.28,y,.05]))),{p:[-1.95,0,.04],L:'body',d:[-.5,0,-.1]});
+part('lt',bx(.02,.12,.05,mat.lt,[-2.46,0,.27]),{L:'body',d:[-.3,0,0]});
+[1,-1].forEach(s=>part('wake',bx(.4,.012,.2,mat.cf,[1.7,s*.55,.12],[0,0,s*.15]),{L:'body',d:[.2,s*.4,0]}));
+part('whl',grp(bx(.04,.22,.1,mat.cf),cl(.018,.1,mat.rb,[0,.11,0],[1.5708,0,0]),cl(.018,.1,mat.rb,[0,-.11,0],[1.5708,0,0]),bx(.012,.1,.04,mat.sc,[-.025,0,.02])),{p:[.62,0,.48],L:'body',d:[.2,0,.6]});
+// ---- wings (active flaps registered in fl)
+part('fw',grp(mesh(foil(.32,.045,1.76),mat.cf,[2.74-.08,0,.07]),bx(.1,.03,.13,mat.cf,[2.35,.12,.13]),bx(.1,.03,.13,mat.cf,[2.35,-.12,.13])),{L:'aero',d:[.8,0,-.1]});
+part('fwf',grp(flap(.26,1.7,2.6,.15,.45,.04),flap(.22,1.64,2.48,.24,.6,.05)),{L:'aero',d:[.5,0,.55]});
+[1,-1].forEach(s=>{part('fwe',grp(bx(.34,.015,.3,mat.cf,[2.57,s*.9,.15]),bx(.14,.1,.01,mat.cf,[2.55,s*.82,.2])),{L:'aero',d:[.5,s*.6,.1]});part('rwe',bx(.34,.012,.6,mat.cf,[-2.3,s*.62,.65]),{L:'aero',d:[-.4,s*.6,.1]})});
+part('rw',grp(mesh(foil(.32,.045,1.2),mat.cf,[-2.13-.08,0,.74]),bx(.1,.05,.5,mat.cf,[-2.2,0,.5])),{L:'aero',d:[-.6,0,.25]});
+part('rwf',grp(flap(.26,1.2,-2.18,.86,.55,.05),flap(.22,1.2,-2.22,.96,.7,.06)),{L:'aero',d:[-.5,0,.7]});
+part('beam',mesh(foil(.22,.025,.9),mat.cf,[-2.26-.055,0,.36]),{L:'aero',d:[-.7,0,-.15]});
+// ---- wheel corners
+[1,0].forEach(fr=>[1,-1].forEach(s=>{const w=fr?.275:.375,cx=fr?1.45:-1.95,cy=s*(.95-w/2),cz=.355,k=fr?'F':'R',ni=s*(Math.abs(cy)-w/2-.06),r=fr?.164:.14,o={fr,sd:s,iso:'co',L:'run'},p=[cx,cy,cz];
+const tp=[[.226,-w/2],[.32,-w/2],[.35,-w/2+.035],[.355,-w/2+.07],[.355,w/2-.07],[.35,w/2-.035],[.32,w/2],[.226,w/2]].map(a=>new T.Vector2(a[0],a[1]));
+part('ty'+k,mesh(new T.LatheGeometry(tp,36),mat.rb),{...o,p,d:[0,s*.9,0]});
+part('rim',grp(mesh(new T.CylinderGeometry(.2286,.2286,w*.8,32,1,true),mat.al),cl(.215,.012,mat.al,[0,s*w*.4,0]),cl(.045,w*.9,mat.ti)),{...o,p,d:[0,s*.55,0]});
+part('disc',cl(r,.03,mat.cc,[0,-s*.07,0]),{...o,p,d:[0,s*.15,0]});
+part('cal',bx(.12,.07,.11,mat.red,[0,-s*.07,r*.85]),{...o,p,d:[0,s*.1,.3]});
+part('duct',bx(.2,.08,.09,mat.cf,[.05,-s*(w/2-.03),-.12]),{...o,p,d:[0,-s*.2,-.2]});
+part('upr',grp(cl(.045,.14,mat.ti),bx(.07,.05,.34,mat.ti)),{...o,p:[cx,ni,cz],d:[0,-s*.15,0]});
+const b1=[cx,ni,cz+.16],b2=[cx,ni,cz-.14];
+part('wb',grp(rod(b1,[cx+.22,s*.16,.36],.011,mat.cf),rod(b1,[cx-.22,s*.16,.36],.011,mat.cf),rod(b2,[cx+.22,s*.14,.15],.011,mat.cf),rod(b2,[cx-.22,s*.14,.15],.011,mat.cf)),{...o,d:[0,0,.35]});
+part('pr',grp(rod([cx,ni,cz-.12],[cx,s*.1,.46],.009,mat.ti),bx(.06,.05,.06,mat.al,[cx,s*.1,.46]),cl(.012,.2,mat.stl,[cx,s*.18,.5])),{...o,d:[0,0,.6]});
+if(!fr)part('shaft',rod([-1.82,s*.12,.33],[cx,ni,cz],.016,mat.stl),{...o,d:[0,s*.3,.25]})}));
+// ---- power unit (engine origin E)
+const E=[-.68,0,.33],S2=.7071,bp=(s,h,l=0)=>[0,s*S2*h+S2*l,S2*h-s*S2*l],bro=s=>[-s*.7854,0,0],XS=[-.27,0,.27],po={L:'pu',iso:'pu'};
+part('ice',grp(bx(.82,.36,.2,mat.stl,[0,0,-.08]),...[1,-1].map(s=>bx(.8,.16,.24,mat.stl,bp(s,.15),bro(s)))),{...po,p:E,d:[0,0,-.5]});
+[1,-1].forEach(s=>{part('head',grp(bx(.8,.17,.06,mat.al,bp(s,.29),bro(s)),bx(.8,.14,.03,mat.red,bp(s,.34),bro(s)),cl(.012,.78,mat.ti,bp(s,.33,.04),RX),cl(.012,.78,mat.ti,bp(s,.33,-.04),RX)),{...po,p:E,d:[0,s*.4,.4]});
+const ph=Math.atan2(S2,s*S2);part('pis',grp(...XS.map(x=>cl(.04,.12,mat.stl,[x+s*.04,...bp(s,.1).slice(1)],[ph,0,0])),...XS.map(x=>cl(.01,.14,mat.ti,[x+s*.04,...bp(s,.03).slice(1)],[ph,0,0]))),{...po,p:E,d:[0,s*.2,.2]})});
+part('crank',grp(cl(.03,.86,mat.ti,[0,0,0],RX),...[0,1,2,3,4,5].map(i=>cl(.07,.02,mat.ti,[-.3+.12*i,0,0],RX))),{...po,p:E,d:[0,0,-.3]});
+part('plen',grp(bx(.6,.2,.05,mat.cf,[0,0,.3]),...XS.flatMap(x=>[1,-1].map(s=>cl(.025,.08,mat.al,[x,s*.07,.26])))),{...po,p:E,d:[0,0,.75]});
+const EX=[];[1,-1].forEach(s=>XS.forEach(x=>EX.push(cvv([[E[0]+x,s*.26,.42],[-.9+x*.3,s*.2,.6],[-1.18,0,.5]]))));EX.push(cvv([[-1.18,0,.5],[-1.3,0,.48]]),cvv([[-1.42,0,.46],[-1.9,0,.52],[-2.3,0,.5]]));
+part('exh',grp(...EX.map((c,i)=>tube(c,i<6?.016:.03,mat.inc))),{...po,d:[-.25,0,.35]});
+part('turbo',grp(mesh(new T.SphereGeometry(.075,20,16),mat.inc),cl(.06,.015,mat.ti,[.0,0,0],RX),mesh(new T.CylinderGeometry(.03,.075,.1,20),mat.al,[.09,0,0],[0,0,1.5708])),{...po,p:[-1.36,0,.47],d:[-.5,0,.4]});
+part('mgu',grp(cl(.095,.13,mat.stl,[0,0,0],RX),cl(.075,.14,mat.cu,[0,0,0],RX),bx(.05,.04,.03,mat.or,[0,0,.1])),{...po,p:[-1.12,0,.33],d:[-.5,0,-.35]});
+part('gbx',grp(mesh(loft([[-1.2,.17,.18,.5,2.4],[-1.6,.16,.18,.5],[-2.1,.1,.2,.42]]),mat.cf),...[0,1,2,3,4,5,6,7].map(i=>cl(.065+.01*(i%3),.05,mat.stl,[-1.28-.1*i,0,.3],RX)),cl(.07,.28,mat.stl,[-1.95,0,.3])),{...po,d:[-.8,0,-.4]});
+part('es',grp(bx(.62,.36,.1,mat.hs),...[0,1,2,3,4,5,6,7].map(i=>bx(.05,.3,.06,mat.bat,[-.26+.075*i,0,.01]))),{...po,p:[.12,0,.15],d:[.4,0,-.5]});
+part('fuel',bx(.5,.34,.2,mat.fuel,[-.05,0,.4]),{...po,d:[.1,0,.75]});
+part('ce',bx(.22,.2,.12,mat.al,[-.4,0,.2]),{...po,d:[0,0,-.75]});
+const HV=cvv([[.12,0,.18],[-.1,0,.1],[-.4,0,.2],[-.75,0,.1],[-1.05,0,.14],[-1.12,0,.3]]);part('hv',tube(HV,.014,mat.or),{...po,d:[0,0,-.95]});
+[1,-1].forEach(s=>part('rad',bx(.36,.2,.26,mat.cu,[-.5,s*.4,.22],[0,.35,0]),{L:'pu',d:[0,s*.5,-.2]}));
+// ---- layout metadata
+car.updateMatrixWorld(true);P.forEach(g=>{g.userData.c=car.worldToLocal(new T.Box3().setFromObject(g).getCenter(V(0,0,0)))});
+const lg=new T.BufferGeometry();lg.setAttribute('position',new T.BufferAttribute(new Float32Array(P.length*6),3));const ll=new T.LineSegments(lg,new T.LineBasicMaterial({color:0x19e3d1,transparent:true,opacity:.7}));ll.frustumCulled=false;car.add(ll);
+// ---- airflow streamlines
+const NS=70,LN=26,PF=[[3,0],[2.74,.1],[2.3,.2],[1.5,.3],[1,.5],[.4,.66],[-.1,.8],[-.7,.9],[-1.5,.62],[-2.3,.45],[-2.6,.3],[-3.5,0]];
+const prof=x=>{for(let i=0;i<PF.length-1;i++){const a=PF[i],b=PF[i+1];if(x<=a[0]&&x>=b[0])return a[1]+(b[1]-a[1])*(a[0]-x)/(a[0]-b[0])}return 0};
+const ST=[...Array(NS)].map(()=>({y:(Math.random()*2-1)*1.05,z:.04+Math.random()*1.25,o:Math.random()*8}));
+const sg=new T.BufferGeometry(),sa=new Float32Array(NS*(LN-1)*6);sg.setAttribute('position',new T.BufferAttribute(sa,3));
+const sm=new T.LineSegments(sg,new T.LineBasicMaterial({color:0x19e3d1,transparent:true,opacity:.55}));sm.frustumCulled=false;car.add(sm);
+const zAt=(x,s)=>{let z=Math.max(s.z,prof(x)*(Math.abs(s.y)<.45?1:.4)+.05);if(x<-2.3)z-=(1-.6*am)*.3*Math.min(1,(-2.3-x)/1.2);return Math.max(.02,z)};
+// ---- energy flow pulses
+const mkp=(n,c)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*3),3));const p=new T.Points(g,new T.PointsMaterial({size:.07,color:c,transparent:true,opacity:.95,depthTest:false}));p.frustumCulled=false;p.visible=false;car.add(p);return p};
+const pe=mkp(EX.length*5,0xff7a1a),ph2=mkp(16,0x19e3d1);
+// ---- state & UI
+const LS={aero:0,body:0,run:0,pu:0},LN2={aero:'Wings',body:'Bodywork',run:'Wheels & susp.',pu:'Power unit'};let iso=null,sel=null,hov=null,pk=[],ft=null,fd=0,t=0,ez=0,eT=0,am=0,tg=0,sim=0,spd=100,fph=0,fc=0,flow=0,air=1,mom=0;
+function vis(){P.forEach(g=>{const u=g.userData,st=iso?((u.iso===iso&&(iso!=='co'||(u.fr&&u.sd>0)))?0:2):LS[u.L];u.st=st;g.visible=st<2;g.traverse(m=>{if(m.isMesh){const q=m.material;q.transparent=st==1||m.userData.t;q.opacity=st==1?.1:m.userData.o;q.depthWrite=st!=1}})});pk=[];P.forEach(g=>g.userData.st==0&&g.traverse(m=>m.isMesh&&pk.push(m)));
+ document.querySelectorAll('#ly button').forEach(b=>{b.textContent=LN2[b.dataset.l]+': '+['solid','ghost','hidden'][LS[b.dataset.l]];b.classList.toggle('on',LS[b.dataset.l]>0)})}
+Object.keys(LS).forEach(l=>{const b=document.createElement('button');b.dataset.l=l;b.onclick=()=>{iso=null;LS[l]=(LS[l]+1)%3;vis()};$('#ly').appendChild(b)});
+const own=o=>{while(o&&!(o.userData&&o.userData.k))o=o.parent;return o},rst=g=>g&&g.traverse(m=>{if(m.isMesh){m.material.emissive.copy(m.userData.e);m.material.emissiveIntensity=m.userData.ei}}),lit=(g,i)=>g.traverse(m=>{if(m.isMesh){m.material.emissive.set(0x19e3d1);m.material.emissiveIntensity=i}});
+function focus(g){const b=new T.Box3().setFromObject(g);ft=b.getCenter(V(0,0,0));fd=Math.max(1.1,b.getSize(V(0,0,0)).length()*2.4)}
+function pick(g,f=1){if(sel!==g){rst(sel);sel=g}document.querySelectorAll('#pl button').forEach(b=>b.classList.toggle('on',!!g&&b.dataset.k===g.userData.k));const I=$('#I');if(!g){I.hidden=true;return}
+ const [n,s,a,m,fn]=INFO[g.userData.k].split('|');I.hidden=false;I.innerHTML=`<button id="x">✕</button><span class="chip">${s}</span><h2>${n}</h2><dl><dt>2026 spec</dt><dd>${a}</dd><dt>Material &amp; operating envelope</dt><dd>${m}</dd><dt>Function &amp; what changed</dt><dd>${fn}</dd></dl><p class="nt">Figures follow the project brief; confirm against the FIA 2026 technical regulations.</p>`;$('#x').onclick=()=>pick(null);if(f)focus(g)}
+const rc=new T.Raycaster(),nd=new T.Vector2();function ray(e){nd.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(nd,cam);const h=rc.intersectObjects(pk,false)[0];return h?own(h.object):null}
+let dn=null;const cvE=rd.domElement,tip=$('#tip');cvE.addEventListener('pointerdown',e=>dn=[e.clientX,e.clientY]);cvE.addEventListener('pointerup',e=>{if(dn&&Math.hypot(e.clientX-dn[0],e.clientY-dn[1])<5)pick(ray(e))});
+cvE.addEventListener('pointermove',e=>{if(e.buttons)return;const h=ray(e);if(h!==hov){rst(hov);hov=h}cvE.style.cursor=h?'pointer':'grab';tip.style.display=h?'block':'none';if(h){tip.textContent=INFO[h.userData.k].split('|')[0];tip.style.left=e.clientX+14+'px';tip.style.top=e.clientY+14+'px'}});
+oc.addEventListener('start',()=>ft=null);addEventListener('keydown',e=>e.key==='Escape'&&pick(null));
+Object.keys(INFO).forEach(k=>{const b=document.createElement('button');b.dataset.k=k;b.textContent=INFO[k].split('|')[0].replace(/ \(.*\)/,'');b.onclick=()=>{const g=P.find(p=>p.userData.k===k);if(iso&&g.userData.st==2)iso=null;if(g.userData.L==='pu'&&!iso){LS.body=LS.aero=LS.run=1}else if(!iso&&LS[g.userData.L]==2)LS[g.userData.L]=1;vis();pick(g);$('#L').classList.remove('open')};$('#pl').appendChild(b)});
+function isolate(m){iso=m;if(m){$('#ex').value=m==='pu'?70:55}else{$('#ex').value=0}eT=$('#ex').value/100;$('#ev').textContent=$('#ex').value+'%';vis();pick(null);if(m){const b=new T.Box3();P.forEach(g=>g.visible&&b.expandByObject(g));ft=b.getCenter(V(0,0,0));fd=b.getSize(V(0,0,0)).length()*1.7+.8}else{ft=V(0,.3,0);fd=9}}
+$('#ip').onclick=()=>isolate('pu');$('#ic').onclick=()=>isolate('co');$('#if').onclick=()=>{LS.aero=LS.body=LS.run=LS.pu=0;isolate(null)};
+$('#xr').onclick=()=>{iso=null;const on=LS.body==0;LS.aero=LS.body=LS.run=on?1:0;LS.pu=0;vis()};
+$('#ex').oninput=e=>{eT=e.target.value/100;$('#ev').textContent=e.target.value+'%'};
+function setMode(x){tg=x;$('#bz').classList.toggle('on',!x);$('#bx').classList.toggle('on',!!x)}
+$('#bz').onclick=()=>{sim=0;$('#bs').classList.remove('on');setMode(0)};$('#bx').onclick=()=>{sim=0;$('#bs').classList.remove('on');setMode(1)};
+const tgl=(id,f)=>{$(id).onclick=e=>{const o=e.currentTarget.classList.toggle('on');f(o)}};tgl('#ba',o=>air=o);tgl('#bf',o=>flow=o);tgl('#bm',o=>mom=o);tgl('#bs',o=>sim=o);
+$('#mb').onclick=()=>$('#L').classList.toggle('open');
+function rs(){rd.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();vis();
+const ck=new T.Clock(),sp=$('#sp'),L=(a,b,k)=>a+(b-a)*k;
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(ck.getDelta(),.05);t+=dt;
+ if(sim){const x=(t%12<4||t%12>8)?1:0;if(x!==tg)setMode(x)}
+ am+=(tg-am)*Math.min(1,dt*4);ez+=(eT-ez)*Math.min(1,dt*6);
+ fl.forEach(([m,a,b])=>m.rotation.y=L(a,b,am));
+ const k=ez*(iso?1.7:1),lp=lg.attributes.position.array;
+ P.forEach((g,i)=>{const u=g.userData,d=u.d;g.position.set(u.b.x+d[0]*k,u.b.y+d[1]*k,u.b.z+d[2]*k);const on=ez>.01&&g.visible,c=u.c;lp.set([c.x,c.y,c.z,c.x+(on?d[0]*k:0),c.y+(on?d[1]*k:0),c.z+(on?d[2]*k:0)],i*6);if(!on)lp.set([0,0,0,0,0,0],i*6)});lg.attributes.position.needsUpdate=true;
+ sm.visible=!!air;if(air){const s2=2.2+2.2*am;fph+=dt*s2;let n=0;ST.forEach(s=>{const xh=3.8-((fph+s.o)%8);let px,pz;for(let j=0;j<LN;j++){const x=xh+j*.07,z=zAt(x,s);if(j)sa.set([px,s.y,pz,x,s.y,z],n),n+=6;px=x;pz=z}});sg.attributes.position.needsUpdate=true;sm.material.color.setRGB(L(.1,1,am),L(.89,.69,am),L(.82,.13,am))}
+ const fv=flow&&ez<.2;pe.visible=ph2.visible=!!fv;if(fv){const a=pe.geometry.attributes.position.array,h=ph2.geometry.attributes.position.array;let n=0;EX.forEach((c,ci)=>{for(let j=0;j<5;j++){const p=c.getPointAt((t*.45+j/5+ci*.07)%1);a[n++]=p.x;a[n++]=p.y;a[n++]=p.z}});for(let j=0;j<16;j++){const p=HV.getPointAt((t*(mom?.9:.4)+j/16)%1);h[j*3]=p.x;h[j*3+1]=p.y;h[j*3+2]=p.z}pe.geometry.attributes.position.needsUpdate=ph2.geometry.attributes.position.needsUpdate=true;ph2.material.color.set(mom?0x3dff7a:0x19e3d1);ph2.material.size=mom?.1:.07}
+ if(sel)lit(sel,.4+.25*Math.sin(t*5));else if(hov)lit(hov,.2);
+ if(hov&&hov!==sel&&!sel)0;
+ if(ft){oc.target.lerp(ft,.08);const d=cam.position.clone().sub(oc.target);d.setLength(L(d.length(),fd,.08));cam.position.copy(oc.target).add(d)}
+ if(++fc%5==0){const tsp=110+215*am+(mom?8:0);spd+=(tsp-spd)*.12;const ice=140+260*am,kk=mom?350*Math.max(.35,am):350*.8*am+40;sp.textContent=Math.round(spd);$('#gr').textContent=Math.max(2,Math.min(8,Math.round(spd/42)));$('#md').textContent=am>.5?'X':'Z';$('#ki').textContent=Math.round(ice);$('#kk').textContent=Math.round(kk);$('#bi').style.width=ice/4+'%';$('#bk').style.width=kk/3.5+'%';$('#df').textContent=Math.round(100-52*am);$('#dr').textContent=Math.round(100-44*am)}
+ oc.update();rd.render(sc,cam)})();
+</script></body></html>

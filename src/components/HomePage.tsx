@@ -1,0 +1,93 @@
+import React, { useRef } from 'react';
+import { ChevronRight } from 'lucide-react';
+
+interface HomePageProps {
+  onEnterPaddock: () => void;
+  onOrbitDrag?: (deltaX: number) => void;
+}
+
+export const HomePage: React.FC<HomePageProps> = ({ onEnterPaddock, onOrbitDrag }) => {
+  const dragXRef = useRef<number | null>(null);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragXRef.current = e.clientX;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragXRef.current === null) return;
+    const dx = e.clientX - dragXRef.current;
+    dragXRef.current = e.clientX;
+    onOrbitDrag?.(dx);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragXRef.current = null;
+  };
+
+  return (
+    <div
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      className="fixed inset-0 z-20 select-none touch-pan-y cursor-grab active:cursor-grabbing bg-gradient-to-b from-[#d8e1e8]/75 via-transparent via-45% to-[#cfd8e0]/80 md:bg-gradient-to-r md:from-[#d9e2ea]/88 md:via-[#d9e2ea]/30 md:via-45% md:to-transparent"
+    >
+      <div className="h-full max-w-[1380px] mx-auto px-6 sm:px-10 md:px-14 pt-[max(24px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))] flex flex-col justify-between md:justify-center">
+        {/* Top / Left Minimal Editorial Showcase */}
+        <div className="max-w-[380px] md:max-w-[410px] text-[#14171a]">
+          <div className="text-[11px] font-semibold tracking-[0.16em] uppercase text-[#4b5259]">
+            Browser 3D Racing Simulator
+          </div>
+
+          <h1 className="mt-2 text-[44px] sm:text-[62px] font-light tracking-[-0.035em] leading-[0.95] text-[#121518]">
+            jack race
+          </h1>
+
+          <p className="mt-3 md:mt-4 text-[14.5px] sm:text-[16px] leading-[1.5] text-[#2f353b]">
+            Pick any modern circuit from 2020 to 2026, choose your car era, and drive right in your
+            browser.
+          </p>
+
+          <div className="mt-4 hidden md:block text-[12px] font-medium text-[#4b5259] tracking-[0.02em]">
+            31 Circuits · 5 Car Eras · Phone, Desktop & TV
+          </div>
+
+          {/* Desktop CTA */}
+          <div className="mt-7 hidden md:flex flex-col items-start gap-2.5">
+            <button
+              type="button"
+              onClick={onEnterPaddock}
+              className="bg-[#16191d] hover:bg-[#2a2f36] active:scale-[0.98] text-white rounded-full px-8 py-4 text-[15px] font-medium inline-flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-xl"
+            >
+              <span>Enter Paddock</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="text-[11.5px] text-[#4b5259]">
+              Drag anywhere to spin around the car
+            </span>
+          </div>
+        </div>
+
+        {/* Mobile Bottom CTA — Keeps center 55%+ clear for the live 3D car */}
+        <div className="md:hidden flex flex-col items-center gap-2">
+          <div className="text-[11.5px] font-medium text-[#3b4248]">
+            31 Circuits · 5 Car Eras · Drag to inspect car
+          </div>
+          <button
+            type="button"
+            onClick={onEnterPaddock}
+            className="w-full max-w-[320px] min-h-[50px] bg-[#16191d] active:scale-[0.98] text-white rounded-full px-8 py-3.5 text-[15px] font-medium inline-flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl"
+          >
+            <span>Enter Paddock</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,266 @@
+import type * as THREE from 'three';
+
+export type TrackDirection = 'Clockwise' | 'Counter-clockwise';
+export type TimePreset = 'Auto' | 'Dawn' | 'Day' | 'Dusk' | 'Night';
+export type CameraMode = 'Chase' | 'T-cam' | 'Cockpit' | 'Hood' | 'TV Pod' | 'Top' | 'Map';
+export type GamePhase = 'home' | 'menu' | 'racing' | 'results';
+export type GameMode = 'grandprix' | 'timetrial' | 'qualifying';
+export type WeatherMode = 'Dry' | 'Overcast' | 'Wet';
+export type TireCompound = 'Soft' | 'Medium' | 'Hard';
+export type AiDifficulty = 'Rookie' | 'Pro' | 'Ace';
+export type SteeringSensitivity = 1 | 2 | 3 | 4 | 5;
+export type ControlScheme = 'auto' | 'keyboard' | 'wheel' | 'buttons' | 'tilt' | 'gamepad';
+export type AssistLevel = 'Off' | 'Low' | 'High';
+export type SpeedUnit = 'kmh' | 'mph';
+export type GraphicsQuality = 'Auto' | 'Performance' | 'High';
+export type CarEraId = '2026' | '2022' | '2017' | '2009' | '2004';
+
+export interface CarVariantSpec {
+  id: string;
+  name: string;
+  number: string;
+  liveryId: string;
+  trimFocus: string;
+  notes: string;
+  speedBonusKmh: number;
+  downforceBias: number;
+}
+
+export interface CarEraSpec {
+  id: CarEraId;
+  code: string;
+  name: string;
+  eraLabel: string;
+  summary: string;
+  powertrain: string;
+  tireSpec: string;
+  massKg: number;
+  topSpeedKmh: number;
+  wheelbaseMm: number;
+  widthMm: number;
+  icePowerKw: number;
+  mguKPowerKw: number;
+  rpmLimit: number;
+  aeroReg: string;
+  wheelRadiusFront: number;
+  wheelRadiusRear: number;
+  wheelWidthFront: number;
+  wheelWidthRear: number;
+  trackWidth: number;
+  wheelbase: number;
+  hasHalo: boolean;
+  hasWheelCovers: boolean;
+  hasSharkFin: boolean;
+  hasActiveFrontWing: boolean;
+  hasTwoToneCowl: boolean;
+  hasGroovedTires: boolean;
+  audioVoice: 'v6_hybrid' | 'v8_scream' | 'v10_classic';
+  physics: {
+    accelScale: number;
+    downforceScale: number;
+    dragCoeff: number;
+    maxSpeedKmh: number;
+    steerGain: number;
+    ersCapacity: number;
+  };
+  variants: CarVariantSpec[];
+}
+
+export interface LiveryOption {
+  id: string;
+  name: string;
+  primary: string;
+  secondary: string;
+  accent: string;
+}
+
+export interface CircuitMeta {
+  id: string;
+  bacingerId?: string;
+  name: string;
+  gpName: string;
+  country: string;
+  city: string;
+  lengthKm: number;
+  direction: TrackDirection;
+  elevationDeltaM: number;
+  seasons: number[];
+  seasonsLabel: string;
+  centerLonLat: [number, number];
+}
+
+export interface TrackSample {
+  s: number;
+  t: number;
+  position: THREE.Vector3;
+  tangent: THREE.Vector3;
+  right: THREE.Vector3;
+  normal: THREE.Vector3;
+  curvature: number;
+  elevation: number;
+  rawElevation: number;
+  grade: number;
+}
+
+export interface TrackData {
+  circuit: CircuitMeta;
+  curve: THREE.CatmullRomCurve3;
+  samples: TrackSample[];
+  totalLength: number;
+  minElevationM: number;
+  maxElevationM: number;
+  elevationDeltaM: number;
+  bounds: {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    centerX: number;
+    centerZ: number;
+    radius: number;
+  };
+  elevationSource: 'open-meteo' | 'cached' | 'procedural';
+}
+
+export interface GhostFrame {
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+  qx: number;
+  qy: number;
+  qz: number;
+  qw: number;
+  wheelSpin: number;
+  steerAngle: number;
+}
+
+export type SectorDeltaColor = 'neutral' | 'purple' | 'green' | 'yellow';
+
+export interface SectorState {
+  timeMs: number | null;
+  delta: SectorDeltaColor;
+}
+
+export interface LapRecord {
+  bestLapMs: number | null;
+  bestSectorsMs: [number | null, number | null, number | null];
+  ghostFrames: GhostFrame[] | null;
+}
+
+export interface KeyBindings {
+  throttle: string;
+  brake: string;
+  steerLeft: string;
+  steerRight: string;
+  ers: string;
+  drs: string;
+  handbrake: string;
+  pit: string;
+  camera: string;
+  reset: string;
+}
+
+export interface CameraTuning {
+  fovOffset: number;
+  distanceScale: number;
+  heightScale: number;
+  lookAheadScale: number;
+  rearMirror: boolean;
+}
+
+export interface HudLayoutSettings {
+  tvSafeMarginPct: number;
+  hudScale: number;
+  showLeaderboard: boolean;
+  showTiming: boolean;
+  showMinimap: boolean;
+  showElevation: boolean;
+  showTelemetry: boolean;
+  showKeybinds: boolean;
+}
+
+export interface GameSettings {
+  controlScheme: ControlScheme;
+  keyBindings: KeyBindings;
+  steeringDeadzone: number;
+  steeringLinearity: number;
+  wheelMaxAngleDeg: number;
+  autoThrottle: boolean;
+  stabilityAssist: AssistLevel;
+  brakingAssist: boolean;
+  cameraTuning: CameraTuning;
+  hudLayout: HudLayoutSettings;
+  speedUnit: SpeedUnit;
+  masterVolume: number;
+  engineVolume: number;
+  sfxVolume: number;
+  graphicsQuality: GraphicsQuality;
+  tvMode: boolean;
+}
+
+export interface DriverStanding {
+  id: string;
+  name: string;
+  color: string;
+  isPlayer: boolean;
+  position: number;
+  lap: number;
+  progressT: number;
+  totalDistance: number;
+  gapSeconds: number;
+  finished: boolean;
+  finishTimeMs: number | null;
+  pitting: boolean;
+}
+
+export interface RaceConfig {
+  mode: GameMode;
+  totalLaps: number;
+  difficulty: AiDifficulty;
+  weather: WeatherMode;
+  tireCompound: TireCompound;
+  carEra: CarEraId;
+  carVariantId?: string;
+}
+
+export interface HudTelemetry {
+  speedKmh: number;
+  gear: number;
+  rpmRatio: number;
+  lapNumber: number;
+  totalLaps: number;
+  isOutLap: boolean;
+  currentLapMs: number;
+  lastLapMs: number | null;
+  bestLapMs: number | null;
+  lapInvalid: boolean;
+  sectors: [SectorState, SectorState, SectorState];
+  progressT: number;
+  ghostProgressT: number | null;
+  currentElevationM: number;
+  currentGradePct: number;
+  offTrack: boolean;
+  autopilot: boolean;
+  ghostEnabled: boolean;
+  muted: boolean;
+  hudHidden: boolean;
+  raceMode: GameMode;
+  carEra: CarEraId;
+  startLightsCount: number;
+  raceStarted: boolean;
+  playerPosition: number;
+  totalCars: number;
+  standings: DriverStanding[];
+  ersEnergy: number;
+  ersActive: boolean;
+  drsAvailable: boolean;
+  drsOpen: boolean;
+  tireCompound: TireCompound;
+  tireWear: number;
+  pitting: boolean;
+  pitTimerSec: number;
+  canPitHere: boolean;
+  steerVisualDeg: number;
+  gamepadConnected: boolean;
+}

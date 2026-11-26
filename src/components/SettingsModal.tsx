@@ -1,0 +1,739 @@
+import React, { useEffect, useState } from 'react';
+import { DEFAULT_SETTINGS, formatKeyCode } from '../services/settingsStorage';
+import {
+  AssistLevel,
+  CameraMode,
+  ControlScheme,
+  GameSettings,
+  GraphicsQuality,
+  KeyBindings,
+  SpeedUnit,
+  SteeringSensitivity,
+} from '../types/racing';
+
+interface SettingsModalProps {
+  settings: GameSettings;
+  cameraMode: CameraMode;
+  steeringSensitivity: SteeringSensitivity;
+  onUpdateSettings: (next: GameSettings) => void;
+  onChangeCamera: (mode: CameraMode) => void;
+  onChangeSteering: (s: SteeringSensitivity) => void;
+  onClose: () => void;
+}
+
+type SettingsTab = 'controls' | 'views' | 'audio';
+
+const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
+  { id: 'auto', label: 'Auto Detect', desc: 'Keyboard/Gamepad on desktop, Touch on mobile' },
+  { id: 'wheel', label: 'Steering Wheel', desc: 'Interactive rotary open-wheel steering wheel + pedals' },
+  { id: 'buttons', label: 'Control Buttons', desc: 'On-screen directional paddles + pedals' },
+  { id: 'keyboard', label: 'Keyboard', desc: 'Custom keyboard or TV D-pad bindings' },
+  { id: 'gamepad', label: 'Gamepad / TV', desc: 'Xbox, PlayStation, USB wheel, or TV remote' },
+  { id: 'tilt', label: 'Tilt / Gyro', desc: 'Tilt mobile/tablet device to steer' },
+];
+
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
+
+const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
+  { key: 'throttle', label: 'Throttle / Gas' },
+  { key: 'brake', label: 'Brake / Reverse' },
+  { key: 'steerLeft', label: 'Steer Left' },
+  { key: 'steerRight', label: 'Steer Right' },
+  { key: 'ers', label: 'ERS Overtake Boost' },
+  { key: 'drs', label: 'DRS Rear Wing' },
+  { key: 'handbrake', label: 'Handbrake' },
+  { key: 'pit', label: 'Pit Box' },
+  { key: 'camera', label: 'Cycle Camera' },
+  { key: 'reset', label: 'Reset Car' },
+];
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  settings,
+  cameraMode,
+  steeringSensitivity,
+  onUpdateSettings,
+  onChangeCamera,
+  onChangeSteering,
+  onClose,
+}) => {
+  const [tab, setTab] = useState<SettingsTab>('controls');
+  const [listeningKey, setListeningKey] = useState<keyof KeyBindings | null>(null);
+  const [gyroNotice, setGyroNotice] = useState<string | null>(null);
+
+  const handleSelectControlScheme = async (scheme: ControlScheme) => {
+    setGyroNotice(null);
+    if (scheme === 'tilt' && typeof DeviceOrientationEvent !== 'undefined') {
+      const reqPerm = (
+        DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<'granted' | 'denied'> }
+      ).requestPermission;
+      if (typeof reqPerm === 'function') {
+        try {
+          const result = await reqPerm();
+          if (result !== 'granted') {
+            setGyroNotice('Motion sensor permission was declined by the browser.');
+          }
+        } catch {
+          setGyroNotice('Unable to request motion sensor access on this device.');
+        }
+      }
+    }
+    onUpdateSettings({ ...settings, controlScheme: scheme });
+  };
+
+  useEffect(() => {
+    if (!listeningKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === 'Escape') {
+        setListeningKey(null);
+        return;
+      }
+      onUpdateSettings({
+        ...settings,
+        keyBindings: {
+          ...settings.keyBindings,
+          [listeningKey]: e.code,
+        },
+      });
+      setListeningKey(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [listeningKey, settings, onUpdateSettings]);
+
+  useEffect(() => {
+    if (listeningKey) return;
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [listeningKey, onClose]);
+
+  const setHudFlag = (key: keyof GameSettings['hudLayout'], val: boolean | number) => {
+    onUpdateSettings({
+      ...settings,
+      hudLayout: {
+        ...settings.hudLayout,
+        [key]: val,
+      },
+    });
+  };
+
+  const setCamTune = (key: keyof GameSettings['cameraTuning'], val: number | boolean) => {
+    onUpdateSettings({
+      ...settings,
+      cameraTuning: {
+        ...settings.cameraTuning,
+        [key]: val,
+      },
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 md:p-8 bg-black/45 pointer-events-auto">
+      <div className="gorace-glass rounded-[22px] sm:rounded-[24px] w-full max-w-[860px] max-h-[92dvh] flex flex-col overflow-hidden text-[#1a1d20] shadow-2xl">
+        {/* Header */}
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-black/[0.08] flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[10.5px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
+              JACK RACE · CONFIGURATION
+            </div>
+            <h2 className="text-[22px] sm:text-[26px] font-light tracking-[-0.02em] leading-tight">
+              Game Settings
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onUpdateSettings(structuredClone(DEFAULT_SETTINGS))}
+              className="px-3 sm:px-4 min-h-[40px] rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[12px] sm:text-[12.5px] font-medium transition-colors cursor-pointer"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 sm:px-5 min-h-[40px] rounded-full bg-[#1a1d20] hover:bg-[#2c3136] text-white text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+
+        {/* Tab Bar */}
+        <div className="px-4 sm:px-6 pt-3 pb-2 flex items-center gap-2 border-b border-black/[0.06] overflow-x-auto no-scrollbar shrink-0">
+          {(
+            [
+              { id: 'controls', label: 'Controls & Devices' },
+              { id: 'views', label: 'View Areas & Camera' },
+              { id: 'audio', label: 'Audio, TV & Graphics' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`px-4 min-h-[38px] rounded-full text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                tab === t.id
+                  ? 'bg-[#1a1d20] text-white'
+                  : 'bg-black/[0.05] text-[#4c5258] hover:bg-black/[0.1]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto gorace-scroll p-4 sm:p-6 space-y-6">
+          {tab === 'controls' && (
+            <>
+              {/* Control Scheme Picker */}
+              <div>
+                <h3 className="text-[14px] font-semibold mb-2.5">Preferred Control Method</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {CONTROL_SCHEMES.map((cs) => {
+                    const active = settings.controlScheme === cs.id;
+                    return (
+                      <button
+                        key={cs.id}
+                        type="button"
+                        onClick={() => void handleSelectControlScheme(cs.id)}
+                        className={`text-left p-3.5 rounded-[14px] transition-all cursor-pointer border min-h-[60px] ${
+                          active
+                            ? 'bg-white/95 border-[#1a1d20] shadow-xs'
+                            : 'bg-black/[0.045] border-transparent hover:bg-white/60'
+                        }`}
+                      >
+                        <div className="text-[13.5px] font-semibold">{cs.label}</div>
+                        <div className="text-[11.5px] text-[#555b62] mt-0.5 leading-snug">
+                          {cs.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {gyroNotice && (
+                  <p className="mt-2 text-[12px] text-amber-800 bg-amber-100/90 rounded-lg px-3 py-1.5">
+                    {gyroNotice}
+                  </p>
+                )}
+              </div>
+
+              {/* Steering & Assists Tuning */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+                  <h4 className="text-[13px] font-semibold">Steering Calibration</h4>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Steering Sensitivity</span>
+                      <span className="font-mono-tabular">{steeringSensitivity} / 5</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-black/[0.07]">
+                      {([1, 2, 3, 4, 5] as SteeringSensitivity[]).map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => onChangeSteering(v)}
+                          className={`py-1.5 rounded-lg text-[12px] cursor-pointer ${
+                            steeringSensitivity === v
+                              ? 'bg-white font-semibold shadow-xs'
+                              : 'text-[#4c5258]'
+                          }`}
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Steering Linearity</span>
+                      <span className="font-mono-tabular">{settings.steeringLinearity.toFixed(2)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={2.0}
+                      step={0.05}
+                      value={settings.steeringLinearity}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, steeringLinearity: +e.target.value })
+                      }
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Center Deadzone</span>
+                      <span className="font-mono-tabular">
+                        {Math.round(settings.steeringDeadzone * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.2}
+                      step={0.01}
+                      value={settings.steeringDeadzone}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, steeringDeadzone: +e.target.value })
+                      }
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Virtual Wheel Lock Angle</span>
+                      <span className="font-mono-tabular">{settings.wheelMaxAngleDeg}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={90}
+                      max={180}
+                      step={5}
+                      value={settings.wheelMaxAngleDeg}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, wheelMaxAngleDeg: +e.target.value })
+                      }
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* Assists */}
+                <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+                  <h4 className="text-[13px] font-semibold">Driving Assists</h4>
+
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                      <div className="text-[13px] font-medium">Auto-Accelerate</div>
+                      <div className="text-[11px] text-[#555b62]">
+                        Ideal for TV remotes or one-handed steering
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={settings.autoThrottle}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, autoThrottle: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                      <div className="text-[13px] font-medium">Corner Braking Assist</div>
+                      <div className="text-[11px] text-[#555b62]">
+                        Automatically slows down into heavy braking zones
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={settings.brakingAssist}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, brakingAssist: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    />
+                  </label>
+
+                  <div>
+                    <div className="text-[12px] font-medium mb-1">Stability Control</div>
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
+                      {(['Off', 'Low', 'High'] as AssistLevel[]).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => onUpdateSettings({ ...settings, stabilityAssist: lvl })}
+                          className={`py-1.5 rounded-lg text-[12px] cursor-pointer ${
+                            settings.stabilityAssist === lvl
+                              ? 'bg-white font-semibold shadow-xs'
+                              : 'text-[#4c5258]'
+                          }`}
+                        >
+                          {lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Keyboard / Remote Remapper */}
+              <div className="p-4 rounded-[16px] bg-white/55">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-[13px] font-semibold">Custom Key & TV D-Pad Bindings</h4>
+                  {listeningKey && (
+                    <span className="text-[12px] font-medium text-red-600">
+                      Press any key (Esc to cancel)…
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {BINDING_LABELS.map((item) => {
+                    const isListening = listeningKey === item.key;
+                    return (
+                      <div
+                        key={item.key}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl bg-black/[0.045]"
+                      >
+                        <span className="text-[12.5px]">{item.label}</span>
+                        <button
+                          type="button"
+                          onClick={() => setListeningKey(item.key)}
+                          className={`px-3 py-1 rounded-lg text-[12px] font-mono-tabular cursor-pointer transition-colors ${
+                            isListening
+                              ? 'bg-red-600 text-white'
+                              : 'bg-white text-[#1a1d20] border border-black/10 hover:bg-black/[0.04]'
+                          }`}
+                        >
+                          {isListening ? 'Press key…' : formatKeyCode(settings.keyBindings[item.key])}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'views' && (
+            <>
+              {/* Camera Perspective & Framing */}
+              <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+                <h3 className="text-[14px] font-semibold">Camera View & Framing</h3>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {CAMERA_OPTIONS.map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => onChangeCamera(mode)}
+                      className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-medium cursor-pointer transition-colors ${
+                        cameraMode === mode
+                          ? 'bg-[#1a1d20] text-white'
+                          : 'bg-black/[0.06] text-[#3f454b] hover:bg-black/[0.12]'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Field of View (FOV) Offset</span>
+                      <span className="font-mono-tabular">
+                        {settings.cameraTuning.fovOffset >= 0 ? '+' : ''}
+                        {settings.cameraTuning.fovOffset}°
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-12}
+                      max={22}
+                      step={1}
+                      value={settings.cameraTuning.fovOffset}
+                      onChange={(e) => setCamTune('fovOffset', +e.target.value)}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Camera Distance</span>
+                      <span className="font-mono-tabular">
+                        {settings.cameraTuning.distanceScale.toFixed(2)}x
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.8}
+                      step={0.05}
+                      value={settings.cameraTuning.distanceScale}
+                      onChange={(e) => setCamTune('distanceScale', +e.target.value)}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Camera Height</span>
+                      <span className="font-mono-tabular">
+                        {settings.cameraTuning.heightScale.toFixed(2)}x
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.8}
+                      step={0.05}
+                      value={settings.cameraTuning.heightScale}
+                      onChange={(e) => setCamTune('heightScale', +e.target.value)}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Camera Look-Ahead</span>
+                      <span className="font-mono-tabular">
+                        {settings.cameraTuning.lookAheadScale.toFixed(2)}x
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={1.6}
+                      step={0.05}
+                      value={settings.cameraTuning.lookAheadScale}
+                      onChange={(e) => setCamTune('lookAheadScale', +e.target.value)}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                  <div>
+                    <div className="text-[13px] font-medium">Live Virtual Rear-View Mirror</div>
+                    <div className="text-[11px] text-[#555b62]">
+                      Top-center live rear camera picture-in-picture (hardware GPU)
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={settings.cameraTuning.rearMirror}
+                    onChange={(e) => setCamTune('rearMirror', e.target.checked)}
+                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {/* HUD View Areas & TV Overscan Safe Margins */}
+              <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+                <h3 className="text-[14px] font-semibold">HUD View Areas & Screen Safe Zone</h3>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>TV Overscan Safe Margin</span>
+                      <span className="font-mono-tabular">{settings.hudLayout.tvSafeMarginPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={8}
+                      step={1}
+                      value={settings.hudLayout.tvSafeMarginPct}
+                      onChange={(e) => setHudFlag('tvSafeMarginPct', +e.target.value)}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>HUD Scale</span>
+                      <span className="font-mono-tabular">
+                        {Math.round(settings.hudLayout.hudScale * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.25}
+                      step={0.05}
+                      value={settings.hudLayout.hudScale}
+                      onChange={(e) => setHudFlag('hudScale', +e.target.value)}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                  {(
+                    [
+                      { key: 'showLeaderboard', label: 'Race Leaderboard' },
+                      { key: 'showTiming', label: 'Lap & Sector Timing' },
+                      { key: 'showMinimap', label: 'Track Minimap' },
+                      { key: 'showElevation', label: 'Elevation Graph' },
+                      { key: 'showTelemetry', label: 'Speedo & ERS/DRS' },
+                      { key: 'showKeybinds', label: 'Controls Legend' },
+                    ] as const
+                  ).map((panel) => (
+                    <label
+                      key={panel.key}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settings.hudLayout[panel.key])}
+                        onChange={(e) => setHudFlag(panel.key, e.target.checked)}
+                        className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                      />
+                      <span>{panel.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {tab === 'audio' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              {/* Audio Mixer */}
+              <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+                <h3 className="text-[14px] font-semibold">Procedural Audio Mixer</h3>
+
+                <div>
+                  <div className="flex justify-between text-[12px] mb-1">
+                    <span>Master Volume</span>
+                    <span className="font-mono-tabular">
+                      {Math.round(settings.masterVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.masterVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, masterVolume: +e.target.value })
+                    }
+                    className="w-full accent-[#1a1d20] cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[12px] mb-1">
+                    <span>V6 Hybrid Engine & ERS</span>
+                    <span className="font-mono-tabular">
+                      {Math.round(settings.engineVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.engineVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, engineVolume: +e.target.value })
+                    }
+                    className="w-full accent-[#1a1d20] cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[12px] mb-1">
+                    <span>Tires, Curbs & Start Lights</span>
+                    <span className="font-mono-tabular">
+                      {Math.round(settings.sfxVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.sfxVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, sfxVolume: +e.target.value })
+                    }
+                    className="w-full accent-[#1a1d20] cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Units, Graphics & TV Mode */}
+              <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+                <h3 className="text-[14px] font-semibold">Display, TV & Units</h3>
+
+                <div>
+                  <div className="text-[12px] font-medium mb-1">Speed Units</div>
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.07]">
+                    {(['kmh', 'mph'] as SpeedUnit[]).map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, speedUnit: u })}
+                        className={`py-1.5 rounded-lg text-[12px] uppercase cursor-pointer ${
+                          settings.speedUnit === u
+                            ? 'bg-white font-semibold shadow-xs'
+                            : 'text-[#4c5258]'
+                        }`}
+                      >
+                        {u === 'kmh' ? 'km/h (Metric)' : 'mph (Imperial)'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[12px] font-medium mb-1">Graphics Quality</div>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
+                    {(['Auto', 'Performance', 'High'] as GraphicsQuality[]).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => onUpdateSettings({ ...settings, graphicsQuality: q })}
+                        className={`py-1.5 rounded-lg text-[12px] cursor-pointer ${
+                          settings.graphicsQuality === q
+                            ? 'bg-white font-semibold shadow-xs'
+                            : 'text-[#4c5258]'
+                        }`}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                  <div>
+                    <div className="text-[13px] font-medium">Smart TV / Couch Mode</div>
+                    <div className="text-[11px] text-[#555b62]">
+                      Applies 4% safe overscan margin & larger focusable controls
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={settings.tvMode}
+                    onChange={(e) => {
+                      const tv = e.target.checked;
+                      onUpdateSettings({
+                        ...settings,
+                        tvMode: tv,
+                        hudLayout: {
+                          ...settings.hudLayout,
+                          tvSafeMarginPct: tv ? Math.max(4, settings.hudLayout.tvSafeMarginPct) : 0,
+                          hudScale: tv ? 1.1 : 1.0,
+                        },
+                      });
+                    }}
+                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
