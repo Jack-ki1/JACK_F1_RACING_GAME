@@ -39,9 +39,9 @@ export class ProceduralAudioEngine {
   }
 
   public setVolumes(master: number, engine: number, sfx: number): void {
-    this.masterVol = master;
-    this.engineVol = engine;
-    this.sfxVol = sfx;
+    this.masterVol = Number.isFinite(master) ? Math.max(0, master) : 0.8;
+    this.engineVol = Number.isFinite(engine) ? Math.max(0, engine) : 0.85;
+    this.sfxVol = Number.isFinite(sfx) ? Math.max(0, sfx) : 0.8;
     if (this.ctx && this.masterGain) {
       this.masterGain.gain.setTargetAtTime(
         this.muted ? 0 : 0.42 * this.masterVol,
@@ -68,14 +68,15 @@ export class ProceduralAudioEngine {
   }
 
   public playStartLightBeep(isGo: boolean): void {
-    if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    if (this.muted || this.sfxVol <= 0.001 || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
+    const peakGain = Math.max(0.002, 0.28 * this.sfxVol);
     osc.type = 'sine';
     osc.frequency.setValueAtTime(isGo ? 880 : 440, now);
     g.gain.setValueAtTime(0.001, now);
-    g.gain.exponentialRampToValueAtTime(0.28 * this.sfxVol, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(peakGain, now + 0.015);
     g.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.36 : 0.14));
     osc.connect(g);
     g.connect(this.masterGain);
@@ -84,7 +85,7 @@ export class ProceduralAudioEngine {
   }
 
   public playPitWheelGun(): void {
-    if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    if (this.muted || this.sfxVol <= 0.001 || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -93,7 +94,7 @@ export class ProceduralAudioEngine {
     osc.frequency.exponentialRampToValueAtTime(520, now + 0.12);
     osc.frequency.exponentialRampToValueAtTime(240, now + 0.25);
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.22 * this.sfxVol, now + 0.02);
+    g.gain.linearRampToValueAtTime(Math.max(0.002, 0.22 * this.sfxVol), now + 0.02);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
     osc.connect(g);
     g.connect(this.masterGain);
@@ -102,14 +103,14 @@ export class ProceduralAudioEngine {
   }
 
   public playImpact(strength = 0.6): void {
-    if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
+    if (this.muted || this.sfxVol <= 0.001 || strength <= 0.001 || !this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(125, now);
     osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
-    g.gain.setValueAtTime(Math.min(0.4, strength * 0.35) * this.sfxVol, now);
+    g.gain.setValueAtTime(Math.max(0.002, Math.min(0.4, strength * 0.35) * this.sfxVol), now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(g);
     g.connect(this.masterGain);

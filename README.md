@@ -29,14 +29,14 @@ Zero external 3D models (`.glb`/`.gltf`) or audio samples (`.mp3`/`.wav`) are re
 
 ```bash
 # 1. Install dependencies
-npm ci
+bun install --frozen-lockfile
 
 # 2. Start dev server (http://localhost:3000)
-npm run dev
+bun run dev
 
 # 3. Typecheck & build for production
-npm run lint
-npm run build
+bun run lint
+bun run build
 ```
 
 ---
@@ -45,7 +45,7 @@ npm run build
 
 ### Vercel (Static Vite Deployment)
 1. Push this repository to GitHub.
-2. Import the repository in [Vercel](https://vercel.com/new) — `vercel.json` is pre-configured with Vite framework detection, SPA rewrites, immutable asset caching, and security headers.
+2. Import the repository in [Vercel](https://vercel.com/new) — `vercel.json` is pre-configured with Bun installation (`bun.lock`), Vite framework detection, SPA rewrites, immutable asset caching, and security headers.
 3. Alternatively, deploy directly via the CLI:
    ```bash
    npx vercel --prod
@@ -53,7 +53,7 @@ npm run build
 No environment variables or backend secrets are required for client-side racing and open-data track loading.
 
 ### GitHub Actions CI
-Every push and pull request to `main` or `master` automatically runs `.github/workflows/ci.yml` (`npm ci`, `npm run lint`, and `npm run build`) on Node.js 20.
+Every push and pull request to `main` or `master` automatically runs `.github/workflows/ci.yml` (`bun install --frozen-lockfile`, `bun run lint`, and `bun run build`).
 
 ---
 
