@@ -561,8 +561,9 @@ export class F1PhysicsController {
       const idx = (this.nearestIdx + offset + n) % n;
       const p = samples[idx].position;
       const dx = p.x - this.position.x;
+      const dy = p.y - this.position.y;
       const dz = p.z - this.position.z;
-      const d2 = dx * dx + dz * dz;
+      const d2 = dx * dx + dz * dz + dy * dy * 4;
       if (d2 < bestDistSq) {
         bestDistSq = d2;
         bestIdx = idx;
@@ -573,8 +574,9 @@ export class F1PhysicsController {
       for (let idx = 0; idx < n; idx++) {
         const p = samples[idx].position;
         const dx = p.x - this.position.x;
+        const dy = p.y - this.position.y;
         const dz = p.z - this.position.z;
-        const d2 = dx * dx + dz * dz;
+        const d2 = dx * dx + dz * dz + dy * dy * 16;
         if (d2 < bestDistSq) {
           bestDistSq = d2;
           bestIdx = idx;

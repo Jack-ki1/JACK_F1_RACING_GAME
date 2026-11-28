@@ -58,7 +58,7 @@ export class AiFieldManager {
   constructor(textures: ProceduralTexturePack) {
     const aiEras = ['2026', '2022', '2026', '2017', '2022', '2026', '2017', '2022', '2009', '2026'] as const;
     AI_ROSTER.forEach((spec, idx) => {
-      const rig = createF1Car(spec.livery, textures, false, aiEras[idx], String((idx + 2) * 3));
+      const rig = createF1Car(spec.livery, textures, false, aiEras[idx], String((idx + 2) * 3), true);
       this.group.add(rig.group);
       this.agents.push({
         spec,
@@ -217,22 +217,25 @@ export class AiFieldManager {
         rainBlink
       );
 
-      // 3. Soft collision with player car
-      const dx = playerPos.x - a.position.x;
-      const dz = playerPos.z - a.position.z;
-      const distSq = dx * dx + dz * dz;
-      const minDist = 2.6;
-      if (distSq > 0.001 && distSq < minDist * minDist) {
-        const dist = Math.sqrt(distSq);
-        const push = (minDist - dist) * 0.55;
-        const nx = dx / dist;
-        const nz = dz / dist;
-        onPlayerBump(nx * push, nz * push, 0.45);
-        a.speedMs *= 0.94;
-        // Nudge AI lateral slightly away
-        const ds = playerS - a.s;
-        if (Math.abs(ds) < 6) {
-          a.lateral += (a.lateral > 0 ? 0.2 : -0.2);
+      // 3. Soft collision with player car (same vertical deck only)
+      const dy = playerPos.y - a.position.y;
+      if (Math.abs(dy) < 3.5) {
+        const dx = playerPos.x - a.position.x;
+        const dz = playerPos.z - a.position.z;
+        const distSq = dx * dx + dz * dz;
+        const minDist = 2.6;
+        if (distSq > 0.001 && distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq);
+          const push = (minDist - dist) * 0.55;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          onPlayerBump(nx * push, nz * push, 0.45);
+          a.speedMs *= 0.94;
+          // Nudge AI lateral slightly away
+          const ds = playerS - a.s;
+          if (Math.abs(ds) < 6) {
+            a.lateral += (a.lateral > 0 ? 0.2 : -0.2);
+          }
         }
       }
     }

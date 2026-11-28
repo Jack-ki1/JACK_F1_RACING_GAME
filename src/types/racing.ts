@@ -74,6 +74,8 @@ export interface LiveryOption {
   accent: string;
 }
 
+export type CustomTrackTheme = 'orbital' | 'caldera' | 'canyon' | 'glacier' | 'quantum';
+
 export interface CircuitMeta {
   id: string;
   bacingerId?: string;
@@ -87,6 +89,9 @@ export interface CircuitMeta {
   seasons: number[];
   seasonsLabel: string;
   centerLonLat: [number, number];
+  isCustom?: boolean;
+  customTheme?: CustomTrackTheme;
+  customControlPoints?: [number, number, number][];
 }
 
 export interface TrackSample {

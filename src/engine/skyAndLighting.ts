@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TimePreset, WeatherMode } from '../types/racing';
+import { GraphicsQuality, TimePreset, WeatherMode } from '../types/racing';
 
 interface LightingConfig {
   zenith: THREE.Color;
@@ -95,6 +95,7 @@ export interface SkyLightingRig {
   carHeadlight: THREE.SpotLight;
   nightFactor: number;
   applyPreset: (preset: TimePreset, renderer: THREE.WebGLRenderer, weather?: WeatherMode) => void;
+  setShadowQuality: (quality: GraphicsQuality) => void;
   updateAnchor: (carPos: THREE.Vector3, carForward: THREE.Vector3) => void;
   dispose: () => void;
 }
@@ -212,9 +213,9 @@ export function createSkyAndLighting(
 
   const sunLight = new THREE.DirectionalLight(0xfff5e0, 2.45);
   sunLight.castShadow = !isSoftwareGl;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
-  const d = 56;
+  sunLight.shadow.mapSize.width = 1024;
+  sunLight.shadow.mapSize.height = 1024;
+  const d = 46;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -233,6 +234,7 @@ export function createSkyAndLighting(
   scene.add(carHeadlight.target);
 
   const sunDirOffset = new THREE.Vector3(60, 110, 60);
+  const lastShadowAnchor = new THREE.Vector3(Infinity, Infinity, Infinity);
   let currentNightFactor = 0;
 
   const overcastTint = new THREE.Color('#8e9baa');
@@ -303,6 +305,22 @@ export function createSkyAndLighting(
     return 'Day';
   }
 
+  const setShadowQuality = (quality: GraphicsQuality) => {
+    if (isSoftwareGl) {
+      sunLight.castShadow = false;
+      return;
+    }
+    sunLight.castShadow = quality !== 'Performance';
+    const targetSize = quality === 'High' ? 2048 : 1024;
+    if (sunLight.shadow.mapSize.width !== targetSize) {
+      sunLight.shadow.mapSize.width = targetSize;
+      sunLight.shadow.mapSize.height = targetSize;
+      sunLight.shadow.map?.dispose();
+      sunLight.shadow.map = null;
+      sunLight.shadow.needsUpdate = true;
+    }
+  };
+
   return {
     sunLight,
     hemiLight,
@@ -311,12 +329,17 @@ export function createSkyAndLighting(
       return currentNightFactor;
     },
     applyPreset,
+    setShadowQuality,
     updateAnchor: (carPos: THREE.Vector3, carForward: THREE.Vector3) => {
       skyUniforms.uTime.value = performance.now() * 0.001;
       skyDome.position.set(carPos.x, 0, carPos.z);
-      sunLight.position.copy(carPos).add(sunDirOffset);
-      sunLight.target.position.copy(carPos);
-      sunLight.target.updateMatrixWorld();
+
+      if (carPos.distanceToSquared(lastShadowAnchor) > 0.0025) {
+        lastShadowAnchor.copy(carPos);
+        sunLight.position.copy(carPos).add(sunDirOffset);
+        sunLight.target.position.copy(carPos);
+        sunLight.target.updateMatrixWorld();
+      }
 
       if (carHeadlight.intensity > 0) {
         carHeadlight.position.set(carPos.x, carPos.y + 1.1, carPos.z);

@@ -184,69 +184,96 @@ export async function loadTrackData(circuit: CircuitMeta): Promise<TrackData> {
     return memoryTrackCache.get(circuit.id)!;
   }
 
-  const rawCoords = await fetchCircuitCoords(circuit);
-  const { elevations, source } = await fetchElevations(circuit, rawCoords);
+  let finalControlPts: THREE.Vector3[];
+  let source: 'open-meteo' | 'cached' | 'procedural' = 'procedural';
+  let minRawElev = 0;
+  let elevScale = 1;
 
-  // Project lon/lat to local metric X (east), Z (south)
-  let sumLon = 0;
-  let sumLat = 0;
-  for (const [lon, lat] of rawCoords) {
-    sumLon += lon;
-    sumLat += lat;
+  if (circuit.customControlPoints && circuit.customControlPoints.length >= 8) {
+    const rawPts = circuit.customControlPoints;
+    let minY = Infinity;
+    for (const [, y] of rawPts) {
+      if (y < minY) minY = y;
+    }
+    minRawElev = minY;
+
+    const prelimVecs = rawPts.map(([x, y, z]) => new THREE.Vector3(x, y - minY, z));
+    const prelimCurve = new THREE.CatmullRomCurve3(prelimVecs, true, 'centripetal', 0.5);
+    const prelimLen = Math.max(100, prelimCurve.getLength());
+    const scaleFactor = (circuit.lengthKm * 1000) / prelimLen;
+    elevScale = scaleFactor;
+
+    finalControlPts = prelimVecs.map(
+      (v) => new THREE.Vector3(v.x * scaleFactor, v.y * scaleFactor + 0.08, v.z * scaleFactor)
+    );
+  } else {
+    const rawCoords = await fetchCircuitCoords(circuit);
+    const elevResult = await fetchElevations(circuit, rawCoords);
+    const elevations = elevResult.elevations;
+    source = elevResult.source;
+
+    // Project lon/lat to local metric X (east), Z (south)
+    let sumLon = 0;
+    let sumLat = 0;
+    for (const [lon, lat] of rawCoords) {
+      sumLon += lon;
+      sumLat += lat;
+    }
+    const meanLon = sumLon / rawCoords.length;
+    const meanLat = sumLat / rawCoords.length;
+    const cosLat = Math.cos((meanLat * Math.PI) / 180);
+
+    let pts2D: { x: number; z: number; elev: number }[] = rawCoords.map(([lon, lat], idx) => ({
+      x: (lon - meanLon) * 111320 * cosLat,
+      z: -(lat - meanLat) * 110540,
+      elev: elevations[idx] ?? 0,
+    }));
+
+    // Verify track winding direction in (X=East, Z=South) looking from +Y down
+    // Negative signed area => Clockwise; Positive => Counter-clockwise
+    let signedArea = 0;
+    for (let i = 0; i < pts2D.length; i++) {
+      const a = pts2D[i];
+      const b = pts2D[(i + 1) % pts2D.length];
+      signedArea += (b.x - a.x) * (b.z + a.z);
+    }
+    const isCurrentlyClockwise = signedArea < 0;
+    const wantClockwise = circuit.direction === 'Clockwise';
+    if (isCurrentlyClockwise !== wantClockwise) {
+      // Keep index 0 (start/finish) fixed and reverse the rest of the loop
+      pts2D = [pts2D[0], ...pts2D.slice(1).reverse()];
+    }
+
+    // Measure preliminary arc length to scale accurately to circuit.lengthKm * 1000
+    const prelimVectors = pts2D.map((p) => new THREE.Vector3(p.x, 0, p.z));
+    const prelimCurve = new THREE.CatmullRomCurve3(prelimVectors, true, 'centripetal', 0.5);
+    const prelimLen = Math.max(100, prelimCurve.getLength());
+    const targetLenMeters = circuit.lengthKm * 1000;
+    const scaleFactor = targetLenMeters / prelimLen;
+
+    // Normalize elevation baseline to >= 0.08m above ground datum
+    let minRaw = Infinity;
+    let maxRaw = -Infinity;
+    for (const p of pts2D) {
+      if (p.elev < minRaw) minRaw = p.elev;
+      if (p.elev > maxRaw) maxRaw = p.elev;
+    }
+    minRawElev = minRaw;
+
+    // Clamp excessive DEM artifacts if raw delta vastly exceeds real track delta
+    const rawDelta = Math.max(0.01, maxRaw - minRaw);
+    const targetMaxDelta = Math.max(circuit.elevationDeltaM, 3);
+    elevScale = rawDelta > targetMaxDelta * 1.8 ? targetMaxDelta / rawDelta : 1;
+
+    finalControlPts = pts2D.map(
+      (p) =>
+        new THREE.Vector3(
+          p.x * scaleFactor,
+          (p.elev - minRawElev) * elevScale + 0.08,
+          p.z * scaleFactor
+        )
+    );
   }
-  const meanLon = sumLon / rawCoords.length;
-  const meanLat = sumLat / rawCoords.length;
-  const cosLat = Math.cos((meanLat * Math.PI) / 180);
-
-  let pts2D: { x: number; z: number; elev: number }[] = rawCoords.map(([lon, lat], idx) => ({
-    x: (lon - meanLon) * 111320 * cosLat,
-    z: -(lat - meanLat) * 110540,
-    elev: elevations[idx] ?? 0,
-  }));
-
-  // Verify track winding direction in (X=East, Z=South) looking from +Y down
-  // Negative signed area => Clockwise; Positive => Counter-clockwise
-  let signedArea = 0;
-  for (let i = 0; i < pts2D.length; i++) {
-    const a = pts2D[i];
-    const b = pts2D[(i + 1) % pts2D.length];
-    signedArea += (b.x - a.x) * (b.z + a.z);
-  }
-  const isCurrentlyClockwise = signedArea < 0;
-  const wantClockwise = circuit.direction === 'Clockwise';
-  if (isCurrentlyClockwise !== wantClockwise) {
-    // Keep index 0 (start/finish) fixed and reverse the rest of the loop
-    pts2D = [pts2D[0], ...pts2D.slice(1).reverse()];
-  }
-
-  // Measure preliminary arc length to scale accurately to circuit.lengthKm * 1000
-  const prelimVectors = pts2D.map((p) => new THREE.Vector3(p.x, 0, p.z));
-  const prelimCurve = new THREE.CatmullRomCurve3(prelimVectors, true, 'centripetal', 0.5);
-  const prelimLen = Math.max(100, prelimCurve.getLength());
-  const targetLenMeters = circuit.lengthKm * 1000;
-  const scaleFactor = targetLenMeters / prelimLen;
-
-  // Normalize elevation baseline to >= 0.08m above ground datum
-  let minRawElev = Infinity;
-  let maxRawElev = -Infinity;
-  for (const p of pts2D) {
-    if (p.elev < minRawElev) minRawElev = p.elev;
-    if (p.elev > maxRawElev) maxRawElev = p.elev;
-  }
-
-  // Clamp excessive DEM artifacts if raw delta vastly exceeds real track delta
-  const rawDelta = Math.max(0.01, maxRawElev - minRawElev);
-  const targetMaxDelta = Math.max(circuit.elevationDeltaM, 3);
-  const elevScale = rawDelta > targetMaxDelta * 1.8 ? targetMaxDelta / rawDelta : 1;
-
-  const finalControlPts = pts2D.map(
-    (p) =>
-      new THREE.Vector3(
-        p.x * scaleFactor,
-        (p.elev - minRawElev) * elevScale + 0.08,
-        p.z * scaleFactor
-      )
-  );
 
   const curve = new THREE.CatmullRomCurve3(finalControlPts, true, 'centripetal', 0.5);
   const totalLength = curve.getLength();

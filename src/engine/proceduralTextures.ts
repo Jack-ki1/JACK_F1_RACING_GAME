@@ -516,17 +516,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   tctx.strokeStyle = '#ffffff';
   tctx.lineWidth = 20;
   tctx.beginPath();
-  tctx.arc(256, 256, 184, 0.34, Math.PI - 0.34);
+  tctx.arc(256, 256, 184, 0, Math.PI * 2);
   tctx.stroke();
-  tctx.beginPath();
-  tctx.arc(256, 256, 184, Math.PI + 0.34, Math.PI * 2 - 0.34);
-  tctx.stroke();
-  tctx.fillStyle = '#ffffff';
-  tctx.font = '700 26px "Plus Jakarta Sans", sans-serif';
-  tctx.textAlign = 'center';
-  tctx.textBaseline = 'middle';
-  tctx.fillText('JACK', 256, 70);
-  tctx.fillText('GRIP', 256, 442);
   const tireSidewallMap = register(new THREE.CanvasTexture(tireCanvas), true, 1, 1);
   tireSidewallMap.wrapS = THREE.ClampToEdgeWrapping;
   tireSidewallMap.wrapT = THREE.ClampToEdgeWrapping;

@@ -25,7 +25,14 @@ export interface F1CarRig {
     drsOpen?: boolean,
     rainBlink?: boolean
   ) => void;
-  updateCockpitDisplay: (speedKmh: number, gear: number) => void;
+  updateCockpitDisplay: (
+    speedKmh: number,
+    gear: number,
+    rpmRatio?: number,
+    ersEnergy?: number,
+    drsOpen?: boolean,
+    drsAvailable?: boolean
+  ) => void;
   dispose: () => void;
 }
 
@@ -37,7 +44,7 @@ function createCarDecalTexture(
   primaryHex: string,
   accentHex: string,
   twoToneWhite: boolean,
-  carNumber: string
+  _carNumber: string
 ): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -47,7 +54,7 @@ function createCarDecalTexture(
   ctx.fillStyle = twoToneWhite ? '#f8fafc' : primaryHex;
   ctx.fillRect(0, 0, 512, 256);
 
-  // Sleek aerodynamic slash
+  // Clean logo-free aerodynamic color block
   ctx.fillStyle = primaryHex;
   ctx.beginPath();
   ctx.moveTo(0, 256);
@@ -68,18 +75,6 @@ function createCarDecalTexture(
   // Subtle dark carbon lower shadow trim
   ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
   ctx.fillRect(0, 214, 512, 42);
-
-  // Racing number
-  ctx.fillStyle = twoToneWhite ? '#0f172a' : '#ffffff';
-  ctx.font = '800 108px "JetBrains Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(carNumber, 384, 126);
-
-  // Original "jack race" constructor mark
-  ctx.fillStyle = twoToneWhite ? '#334155' : 'rgba(255,255,255,0.88)';
-  ctx.font = '700 22px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('JACK RACE', 112, 206);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -188,7 +183,8 @@ export function createF1Car(
   textures: ProceduralTexturePack,
   isGhost = false,
   eraId: CarEraId = '2026',
-  carNumber = '16'
+  carNumber = '16',
+  isLightweightAi = false
 ): F1CarRig {
   const spec = getCarEraSpec(eraId);
   const group = new THREE.Group();
@@ -209,18 +205,20 @@ export function createF1Car(
   };
 
   let currentLivery = initialLivery;
-  const decalTex = createCarDecalTexture(
-    initialLivery.primary,
-    initialLivery.accent,
-    spec.hasTwoToneCowl,
-    carNumber
-  );
-  localTextures.push(decalTex);
+  const decalTex = isLightweightAi || isGhost
+    ? null
+    : createCarDecalTexture(
+        initialLivery.primary,
+        initialLivery.accent,
+        spec.hasTwoToneCowl,
+        carNumber
+      );
+  if (decalTex) localTextures.push(decalTex);
 
-  // Calibrated PBR Materials
+  // Calibrated PBR Materials (AI cars use fast MeshStandardMaterial; player uses clearcoat MeshPhysicalMaterial)
   const paintMat = isGhost
     ? trackMat(
-        new THREE.MeshPhysicalMaterial({
+        new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
           emissive: 0x0ea5e9,
           emissiveIntensity: 0.45,
@@ -230,52 +228,78 @@ export function createF1Car(
           depthWrite: false,
         })
       )
-    : trackMat(
-        new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(initialLivery.primary),
-          metalness: 0.32,
-          roughness: 0.19,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.06,
-          envMapIntensity: 1.25,
-        })
-      );
+    : isLightweightAi
+      ? trackMat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(initialLivery.primary),
+            metalness: 0.35,
+            roughness: 0.24,
+          })
+        )
+      : trackMat(
+          new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(initialLivery.primary),
+            metalness: 0.32,
+            roughness: 0.19,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.06,
+            envMapIntensity: 1.25,
+          })
+        );
 
   const cowlMat = isGhost
     ? paintMat
-    : trackMat(
-        new THREE.MeshPhysicalMaterial({
-          map: decalTex,
-          metalness: 0.22,
-          roughness: 0.22,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.08,
-        })
-      );
+    : isLightweightAi
+      ? paintMat
+      : trackMat(
+          new THREE.MeshPhysicalMaterial({
+            map: decalTex,
+            metalness: 0.22,
+            roughness: 0.22,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.08,
+          })
+        );
 
   const carbonMat = isGhost
     ? paintMat
-    : trackMat(
-        new THREE.MeshPhysicalMaterial({
-          map: textures.carbonMap,
-          color: 0x262a32,
-          metalness: 0.34,
-          roughness: 0.44,
-          clearcoat: 0.35,
-          clearcoatRoughness: 0.22,
-        })
-      );
+    : isLightweightAi
+      ? trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x20242c,
+            metalness: 0.28,
+            roughness: 0.52,
+          })
+        )
+      : trackMat(
+          new THREE.MeshPhysicalMaterial({
+            map: textures.carbonMap,
+            color: 0x262a32,
+            metalness: 0.34,
+            roughness: 0.44,
+            clearcoat: 0.35,
+            clearcoatRoughness: 0.22,
+          })
+        );
 
   const accentMat = isGhost
     ? paintMat
-    : trackMat(
-        new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(initialLivery.accent),
-          metalness: 0.4,
-          roughness: 0.24,
-          clearcoat: 0.9,
-        })
-      );
+    : isLightweightAi
+      ? trackMat(
+          new THREE.MeshStandardMaterial({
+            color: new THREE.Color(initialLivery.accent),
+            metalness: 0.35,
+            roughness: 0.28,
+          })
+        )
+      : trackMat(
+          new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(initialLivery.accent),
+            metalness: 0.4,
+            roughness: 0.24,
+            clearcoat: 0.9,
+          })
+        );
 
   const tireMat = isGhost
     ? paintMat
@@ -399,8 +423,21 @@ export function createF1Car(
       bodyTiltGroup.add(fence);
     }
 
-    // 2026 Inwash Wake Boards / 2017 Bargeboards
-    if (spec.id === '2026' || spec.id === '2022' || spec.id === '2017') {
+    // 2026 Inwash Wake Boards / 2017 Multi-Vane Serrated Bargeboards & Boomerangs
+    if (spec.id === '2017') {
+      for (let b = 0; b < 3; b++) {
+        const bargeGeo = trackGeo(new THREE.BoxGeometry(0.014, 0.23 - b * 0.03, 0.34 - b * 0.05));
+        const barge = new THREE.Mesh(bargeGeo, carbonMat);
+        barge.position.set(side * (0.42 + b * 0.125), 0.165, 0.92 * bodyScaleLen - b * 0.15);
+        barge.rotation.y = side * (-0.22 + b * 0.04);
+        bodyTiltGroup.add(barge);
+      }
+      const boomGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.014, 0.09));
+      const boom = new THREE.Mesh(boomGeo, carbonMat);
+      boom.position.set(side * 0.52, 0.31, 0.85 * bodyScaleLen);
+      boom.rotation.z = side * 0.12;
+      bodyTiltGroup.add(boom);
+    } else if (spec.id === '2026' || spec.id === '2022') {
       const wakeShape = new THREE.Shape();
       wakeShape.moveTo(0, 0);
       wakeShape.lineTo(0.46, 0);
@@ -434,12 +471,14 @@ export function createF1Car(
 
   // 3. Seamless Superellipse Lofted Monocoque, Nosecone & Survival Cell
   const highNose = spec.id === '2009';
+  const spoonNose = spec.id === '2004';
+  const radialSegs = isLightweightAi ? 12 : 24;
   const hullGeo = trackGeo(
     buildSuperellipseLoft(
       [
-        [frontAxleZ + 0.94, 0.052, highNose ? 0.25 : 0.155, highNose ? 0.32 : 0.215, 2.3],
-        [frontAxleZ + 0.55, 0.11, highNose ? 0.24 : 0.145, highNose ? 0.38 : 0.285, 2.4],
-        [frontAxleZ + 0.05, 0.155, 0.135, highNose ? 0.45 : 0.375, 2.5],
+        [frontAxleZ + (spoonNose ? 0.86 : 0.94), 0.052, highNose ? 0.31 : spoonNose ? 0.115 : 0.155, highNose ? 0.39 : spoonNose ? 0.18 : 0.215, 2.3],
+        [frontAxleZ + 0.55, 0.11, highNose ? 0.28 : 0.145, highNose ? 0.42 : 0.285, 2.4],
+        [frontAxleZ + 0.05, 0.155, highNose ? 0.21 : 0.135, highNose ? 0.47 : 0.375, 2.5],
         [1.15 * bodyScaleLen, 0.215, 0.12, 0.47, 2.6],
         [0.62 * bodyScaleLen, 0.29, 0.12, 0.57, 2.6],
         [0.2, 0.325, 0.12, 0.61, 2.4],
@@ -448,7 +487,7 @@ export function createF1Car(
         [rearAxleZ - 0.05, 0.16, 0.14, 0.44, 2.3],
         [rearAxleZ - 0.5, 0.09, 0.17, 0.33, 2.2],
       ],
-      24
+      radialSegs
     )
   );
   const hullMesh = new THREE.Mesh(hullGeo, paintMat);
@@ -495,7 +534,7 @@ export function createF1Car(
     inletLip.rotation.y = side * -0.15;
     bodyTiltGroup.add(inletLip);
 
-    if (!isGhost) {
+    if (!isGhost && !isLightweightAi) {
       const radCoreGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.1, 0.04));
       const radCore = new THREE.Mesh(radCoreGeo, radiatorMat);
       radCore.position.set(side * 0.41, 0.34, 0.58);
@@ -503,8 +542,8 @@ export function createF1Car(
       bodyTiltGroup.add(radCore);
     }
 
-    // Sidepod top cooling louver gills (2022/2026)
-    if (spec.id === '2026' || spec.id === '2022') {
+    // Sidepod top cooling louver gills (2022/2026) or 2004 V10 chimneys + top periscope exhausts
+    if (!isLightweightAi && (spec.id === '2026' || spec.id === '2022')) {
       for (let gIdx = 0; gIdx < 5; gIdx++) {
         const gillGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.012, 0.055));
         const gill = new THREE.Mesh(gillGeo, carbonMat);
@@ -512,6 +551,19 @@ export function createF1Car(
         gill.rotation.x = 0.25;
         bodyTiltGroup.add(gill);
       }
+    } else if (!isLightweightAi && spec.id === '2004') {
+      // 2004 era signature sidepod cooling chimney cowl + top-exit periscope exhaust tailpipe
+      const chimneyGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.16, 0.18));
+      const chimney = new THREE.Mesh(chimneyGeo, paintMat);
+      chimney.position.set(side * 0.39, 0.48, -0.18);
+      chimney.rotation.x = -0.32;
+      bodyTiltGroup.add(chimney);
+
+      const periscopeGeo = trackGeo(new THREE.CylinderGeometry(0.038, 0.044, 0.22, 12));
+      periscopeGeo.rotateX(Math.PI / 2 - 0.24);
+      const periscope = new THREE.Mesh(periscopeGeo, metallicTitaniumMat);
+      periscope.position.set(side * 0.36, 0.46, -0.62);
+      bodyTiltGroup.add(periscope);
     }
 
     // Sculpted aero wing mirrors on dual carbon stalks
@@ -574,7 +626,7 @@ export function createF1Car(
   if (spec.hasSharkFin) {
     const sharkShape = new THREE.Shape();
     sharkShape.moveTo(0, 0.83);
-    sharkShape.lineTo(-1.18 * bodyScaleLen, spec.id === '2017' ? 0.82 : 0.68);
+    sharkShape.lineTo(-1.18 * bodyScaleLen, spec.id === '2017' ? 0.86 : 0.68);
     sharkShape.lineTo(-1.46 * bodyScaleLen, 0.38);
     sharkShape.lineTo(0, 0.42);
     sharkShape.closePath();
@@ -586,6 +638,14 @@ export function createF1Car(
     sharkFin.position.set(-0.011, 0.02, -0.22);
     sharkFin.castShadow = !isGhost;
     bodyTiltGroup.add(sharkFin);
+
+    // 2017 signature coat-hanger T-wing atop the shark fin
+    if (spec.id === '2017') {
+      const twGeo = trackGeo(buildAirfoilGeometry(0.09, 0.014, 0.72, 0.03));
+      const twMesh = new THREE.Mesh(twGeo, carbonMat);
+      twMesh.position.set(0, 0.92, -1.26 * bodyScaleLen);
+      bodyTiltGroup.add(twMesh);
+    }
   }
 
   // Yellow Broadcast T-Cam
@@ -664,30 +724,33 @@ export function createF1Car(
   // 7. Swept Multi-Element Cambered Front Wing + Twin Pylons + Sculpted Endplates & Diveplanes
   const fwWidth = spec.id === '2026' ? 1.8 : spec.id === '2004' ? 1.54 : 1.96;
   const fwZ = frontAxleZ + 0.75;
+  const fwSweep = spec.id === '2017' ? 0.24 : spec.id === '2009' ? 0.05 : 0.11;
 
-  const fwMainGeo = trackGeo(buildAirfoilGeometry(0.3, 0.04, fwWidth, 0.11));
+  const fwMainGeo = trackGeo(buildAirfoilGeometry(0.3, 0.04, fwWidth, fwSweep));
   const fwMain = new THREE.Mesh(fwMainGeo, carbonMat);
   fwMain.position.set(0, 0.105, fwZ);
   fwMain.castShadow = !isGhost;
   bodyTiltGroup.add(fwMain);
 
-  const fwMidGeo = trackGeo(buildAirfoilGeometry(0.21, 0.028, fwWidth * 0.96, 0.1));
+  const fwMidGeo = trackGeo(buildAirfoilGeometry(0.21, 0.028, fwWidth * 0.96, fwSweep * 0.92));
   const fwMid = new THREE.Mesh(fwMidGeo, paintMat);
   fwMid.position.set(0, 0.145, fwZ - 0.11);
   fwMid.rotation.x = 0.2;
   bodyTiltGroup.add(fwMid);
 
-  const fwTopFlapGeo = trackGeo(buildAirfoilGeometry(0.15, 0.024, fwWidth * 0.92, 0.09));
+  const fwTopFlapGeo = trackGeo(buildAirfoilGeometry(0.15, 0.024, fwWidth * 0.92, fwSweep * 0.85));
   const fwTopFlap = new THREE.Mesh(fwTopFlapGeo, accentMat);
   fwTopFlap.position.set(0, 0.195, fwZ - 0.21);
   fwTopFlap.rotation.x = 0.28;
   bodyTiltGroup.add(fwTopFlap);
 
-  // Twin nose-to-mainplane front wing pylons
+  // Twin nose-to-mainplane front wing pylons (tall slender struts for 2009 high-nose)
+  const pylonHeight = highNose ? 0.22 : 0.11;
+  const pylonY = highNose ? 0.215 : 0.16;
   for (const side of [-1, 1]) {
-    const pylonGeo = trackGeo(new THREE.BoxGeometry(0.024, 0.11, 0.16));
+    const pylonGeo = trackGeo(new THREE.BoxGeometry(0.024, pylonHeight, 0.16));
     const pylon = new THREE.Mesh(pylonGeo, carbonMat);
-    pylon.position.set(side * 0.095, 0.16, fwZ - 0.04);
+    pylon.position.set(side * 0.095, pylonY, fwZ - 0.04);
     bodyTiltGroup.add(pylon);
 
     const endShape = new THREE.Shape();
@@ -720,8 +783,8 @@ export function createF1Car(
   }
 
   // 8. Curved Cambered Rear Wing + Swan-Neck Pylon + Active DRS Flap + Beam Wing + Exhaust + Rain/ERS Light
-  const rwWidth = spec.id === '2009' || spec.id === '2004' ? 0.92 : 1.16;
-  const rwHeight = spec.id === '2009' ? 0.98 : 0.85;
+  const rwWidth = spec.id === '2009' ? 0.8 : spec.id === '2004' ? 1.02 : 1.16;
+  const rwHeight = spec.id === '2009' ? 1.0 : spec.id === '2004' ? 0.78 : 0.85;
   const rwZ = rearAxleZ - 0.52;
 
   const swanCurve = new THREE.CatmullRomCurve3([
@@ -734,7 +797,7 @@ export function createF1Car(
   const rwPillar = new THREE.Mesh(rwPillarGeo, carbonMat);
   bodyTiltGroup.add(rwPillar);
 
-  const beamWingGeo = trackGeo(buildAirfoilGeometry(0.2, 0.024, 0.88, 0.04));
+  const beamWingGeo = trackGeo(buildAirfoilGeometry(0.2, 0.024, Math.min(0.88, rwWidth * 0.92), 0.04));
   const beamWing = new THREE.Mesh(beamWingGeo, carbonMat);
   beamWing.position.set(0, 0.42, rwZ + 0.08);
   beamWing.rotation.x = -0.22;
@@ -774,12 +837,24 @@ export function createF1Car(
     bodyTiltGroup.add(rwEnd);
   }
 
-  // Heat-tinted central Inconel exhaust tailpipe + Rain/ERS Status Light
-  const exhaustGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.24, 14));
-  exhaustGeo.rotateX(Math.PI / 2);
-  const exhaust = new THREE.Mesh(exhaustGeo, metallicTitaniumMat);
-  exhaust.position.set(0, 0.36, rearAxleZ - 0.44);
-  bodyTiltGroup.add(exhaust);
+  // Heat-tinted central Inconel exhaust tailpipe (omitted on 2004 top-exit periscope architecture) + 2017 wastegates
+  if (spec.id !== '2004') {
+    const exhaustGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.24, 14));
+    exhaustGeo.rotateX(Math.PI / 2);
+    const exhaust = new THREE.Mesh(exhaustGeo, metallicTitaniumMat);
+    exhaust.position.set(0, 0.36, rearAxleZ - 0.44);
+    bodyTiltGroup.add(exhaust);
+
+    if (spec.id === '2017') {
+      for (const s of [-1, 1]) {
+        const wgGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 0.2, 10));
+        wgGeo.rotateX(Math.PI / 2);
+        const wg = new THREE.Mesh(wgGeo, metallicTitaniumMat);
+        wg.position.set(s * 0.065, 0.35, rearAxleZ - 0.43);
+        bodyTiltGroup.add(wg);
+      }
+    }
+  }
 
   const ersLightMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -917,14 +992,14 @@ export function createF1Car(
       new THREE.Vector2(radius * 0.9, width * 0.5),
       new THREE.Vector2(rimRadius * 0.96, width * 0.5),
     ];
-    const geo = trackGeo(new THREE.LatheGeometry(tireProfile, 32));
+    const geo = trackGeo(new THREE.LatheGeometry(tireProfile, isLightweightAi ? 16 : 32));
     geo.rotateZ(Math.PI / 2);
     const mesh = new THREE.Mesh(geo, tireMat);
     mesh.castShadow = !isGhost;
 
     // Sidewall compound rings on inner & outer wheel faces
     for (const faceSign of [-1, 1]) {
-      const ringGeo = trackGeo(new THREE.RingGeometry(rimRadius * 1.02, radius * 0.88, 28));
+      const ringGeo = trackGeo(new THREE.RingGeometry(rimRadius * 1.02, radius * 0.88, isLightweightAi ? 16 : 28));
       ringGeo.rotateY(faceSign > 0 ? Math.PI / 2 : -Math.PI / 2);
       const ringMesh = new THREE.Mesh(ringGeo, sidewallMat);
       ringMesh.position.x = faceSign * (width * 0.503);
@@ -932,12 +1007,12 @@ export function createF1Car(
     }
 
     // Alloy wheel barrel + face spokes / aero wheel cover + center-lock nut
-    const hubGeo = trackGeo(new THREE.CylinderGeometry(rimRadius, rimRadius, width + 0.012, 22));
+    const hubGeo = trackGeo(new THREE.CylinderGeometry(rimRadius, rimRadius, width + 0.012, isLightweightAi ? 14 : 22));
     hubGeo.rotateZ(Math.PI / 2);
     const hub = new THREE.Mesh(hubGeo, rimMat);
     mesh.add(hub);
 
-    if (!isGhost) {
+    if (!isGhost && !isLightweightAi) {
       const nutGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.042, width + 0.045, 6));
       nutGeo.rotateZ(Math.PI / 2);
       const nut = new THREE.Mesh(nutGeo, accentMat);
@@ -971,7 +1046,7 @@ export function createF1Car(
     }
 
     // Over-wheel aero deflector brow (2022/2026 eras)
-    if (isFront && (spec.id === '2026' || spec.id === '2022')) {
+    if (!isLightweightAi && isFront && (spec.id === '2026' || spec.id === '2022')) {
       const browCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-sideSign * (width * 0.56), radius * 0.55, 0.25),
         new THREE.Vector3(-sideSign * (width * 0.52), radius + 0.055, 0.04),
@@ -1025,17 +1100,19 @@ export function createF1Car(
     setLivery: (livery: LiveryOption) => {
       if (isGhost) return;
       currentLivery = livery;
-      (paintMat as THREE.MeshPhysicalMaterial).color.set(livery.primary);
-      (accentMat as THREE.MeshPhysicalMaterial).color.set(livery.accent);
-      const nextTex = createCarDecalTexture(
-        currentLivery.primary,
-        currentLivery.accent,
-        spec.hasTwoToneCowl,
-        carNumber
-      );
-      localTextures.push(nextTex);
-      (cowlMat as THREE.MeshPhysicalMaterial).map = nextTex;
-      (cowlMat as THREE.MeshPhysicalMaterial).needsUpdate = true;
+      (paintMat as THREE.MeshStandardMaterial).color.set(livery.primary);
+      (accentMat as THREE.MeshStandardMaterial).color.set(livery.accent);
+      if (!isLightweightAi) {
+        const nextTex = createCarDecalTexture(
+          currentLivery.primary,
+          currentLivery.accent,
+          spec.hasTwoToneCowl,
+          carNumber
+        );
+        localTextures.push(nextTex);
+        (cowlMat as THREE.MeshPhysicalMaterial).map = nextTex;
+        (cowlMat as THREE.MeshPhysicalMaterial).needsUpdate = true;
+      }
     },
     setTireCompound: (compound: TireCompound) => {
       if (isGhost) return;

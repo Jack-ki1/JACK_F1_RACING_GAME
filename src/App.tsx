@@ -185,6 +185,12 @@ export default function App() {
     handleChangeCamera(next);
   }, [cameraMode, handleChangeCamera]);
 
+  const handleCycleTime = useCallback(() => {
+    const order: TimePreset[] = ['Auto', 'Dawn', 'Day', 'Dusk', 'Night'];
+    const next = order[(order.indexOf(timePreset) + 1) % order.length];
+    handleChangeTime(next);
+  }, [timePreset, handleChangeTime]);
+
   const handleChangeLivery = useCallback((l: LiveryOption) => {
     setSelectedLivery(l);
     engineRef.current?.setLivery(l);
@@ -192,6 +198,22 @@ export default function App() {
 
   const handlePitStop = useCallback(() => {
     engineRef.current?.triggerPitStop();
+  }, []);
+
+  const handleToggleMute = useCallback(() => {
+    engineRef.current?.toggleMute();
+  }, []);
+
+  const handleToggleAutopilot = useCallback(() => {
+    engineRef.current?.toggleAutopilot();
+  }, []);
+
+  const handleToggleGhost = useCallback(() => {
+    engineRef.current?.toggleGhost();
+  }, []);
+
+  const handleResetCar = useCallback(() => {
+    engineRef.current?.resetCar();
   }, []);
 
   const handleTouchInput = useCallback(
@@ -291,11 +313,15 @@ export default function App() {
           livery={selectedLivery}
           cameraMode={cameraMode}
           timePreset={timePreset}
-          steeringSensitivity={steeringSensitivity}
           settings={settings}
           onOpenMenu={handleOpenMenu}
           onOpenSettings={() => setSettingsOpen(true)}
           onCycleCamera={handleCycleCamera}
+          onCycleTime={handleCycleTime}
+          onToggleMute={handleToggleMute}
+          onToggleAutopilot={handleToggleAutopilot}
+          onToggleGhost={handleToggleGhost}
+          onResetCar={handleResetCar}
           onPitStop={handlePitStop}
           onTouchInput={handleTouchInput}
           onAnalogInput={handleAnalogInput}

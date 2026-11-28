@@ -55,8 +55,10 @@ export const DEFAULT_RACE_CONFIG: RaceConfig = {
   weather: 'Dry',
   tireCompound: 'Soft',
   carEra: '2026',
-  carVariantId: 'jr26-corsa',
+  carVariantId: 'jr26-studio',
 };
+
+const DEPRECATED_VARIANTS = new Set(['jr26-corsa', 'jr26-papaya', 'jr26-stealth']);
 
 export function loadSettings(): GameSettings {
   try {
@@ -106,11 +108,16 @@ export function loadRaceConfig(): RaceConfig {
         : rawDiff === 'Rookie'
           ? 'Rookie'
           : 'Pro';
+    const safeVariantId =
+      parsed.carVariantId && !DEPRECATED_VARIANTS.has(parsed.carVariantId)
+        ? parsed.carVariantId
+        : 'jr26-studio';
     return {
       ...DEFAULT_RACE_CONFIG,
       ...parsed,
       difficulty: diff,
       carEra: parsed.carEra ?? '2026',
+      carVariantId: safeVariantId,
     };
   } catch {
     return structuredClone(DEFAULT_RACE_CONFIG);

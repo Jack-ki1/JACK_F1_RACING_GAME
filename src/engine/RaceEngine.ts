@@ -22,6 +22,7 @@ import { AiFieldManager } from './aiField';
 import { ProceduralAudioEngine } from './audioEngine';
 import { CarInputState, F1PhysicsController } from './carPhysics';
 import { createF1Car, F1CarRig } from './f1CarBuilder';
+import { createGlbF1CarRig, preloadCarGlb } from './glbCarRig';
 import { RaceParticleSystem } from './particleSystem';
 import { createProceduralTextures, ProceduralTexturePack } from './proceduralTextures';
 import { createSkyAndLighting, SkyLightingRig } from './skyAndLighting';
@@ -74,6 +75,7 @@ export class RaceEngine {
   private trackHandle: TrackSceneHandle | null = null;
   private currentTrack: TrackData | null = null;
   private loadingCircuitId: string | null = null;
+  private playerCarLoadSeq = 0;
 
   private phase: GamePhase = 'home';
   private homeOrbitAngle = 0.72;
@@ -187,7 +189,7 @@ export class RaceEngine {
     this.skyRig.applyPreset(this.timePreset, this.renderer, this.raceConfig.weather);
 
     this.playerCar = createF1Car(this.selectedLivery, this.textures, false, this.raceConfig.carEra, '16');
-    this.ghostCar = createF1Car(this.selectedLivery, this.textures, true, this.raceConfig.carEra, '16');
+    this.ghostCar = createF1Car(this.selectedLivery, this.textures, true, this.raceConfig.carEra, '16', true);
     this.ghostCar.group.visible = false;
 
     this.aiField = new AiFieldManager(this.textures);
@@ -210,6 +212,10 @@ export class RaceEngine {
 
     const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
     void this.selectCircuit(monza);
+    void preloadCarGlb();
+    if (this.raceConfig.carEra === '2026') {
+      void this.loadGlbPlayerCar('2026');
+    }
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -236,6 +242,7 @@ export class RaceEngine {
       this.renderer.setPixelRatio(targetPr);
       this.renderer.shadowMap.enabled = next.graphicsQuality !== 'Performance';
     }
+    this.skyRig.setShadowQuality(next.graphicsQuality);
   }
 
   public applyRaceConfig(cfg: RaceConfig): void {
@@ -261,7 +268,33 @@ export class RaceEngine {
     }
   }
 
+  private async loadGlbPlayerCar(eraId: CarEraId): Promise<void> {
+    const seq = ++this.playerCarLoadSeq;
+    try {
+      const glbRig = await createGlbF1CarRig(
+        this.selectedLivery,
+        this.textures,
+        eraId,
+        this.renderer.capabilities.getMaxAnisotropy()
+      );
+      if (this.disposed || seq !== this.playerCarLoadSeq) {
+        glbRig.dispose();
+        return;
+      }
+      glbRig.setTireCompound(this.raceConfig.tireCompound);
+      glbRig.group.position.copy(this.playerCar.group.position);
+      glbRig.group.quaternion.copy(this.playerCar.group.quaternion);
+      this.scene.remove(this.playerCar.group);
+      this.playerCar.dispose();
+      this.playerCar = glbRig;
+      this.scene.add(this.playerCar.group);
+    } catch {
+      // Fall back to procedural F1 rig if GLB fails to load
+    }
+  }
+
   private rebuildPlayerCar(eraId: CarEraId, variantId?: string): void {
+    ++this.playerCarLoadSeq;
     const eraSpec = getCarEraSpec(eraId);
     const variant = eraSpec.variants.find((v) => v.id === variantId) ?? eraSpec.variants[0];
     const num = variant?.number ?? '16';
@@ -272,9 +305,13 @@ export class RaceEngine {
 
     this.playerCar = createF1Car(this.selectedLivery, this.textures, false, eraId, num);
     this.playerCar.setTireCompound(this.raceConfig.tireCompound);
-    this.ghostCar = createF1Car(this.selectedLivery, this.textures, true, eraId, num);
+    this.ghostCar = createF1Car(this.selectedLivery, this.textures, true, eraId, num, true);
     this.ghostCar.group.visible = false;
     this.scene.add(this.playerCar.group, this.ghostCar.group);
+
+    if (eraId === '2026') {
+      void this.loadGlbPlayerCar('2026');
+    }
   }
 
   public async selectCircuit(circuit: CircuitMeta): Promise<void> {
@@ -707,20 +744,20 @@ export class RaceEngine {
       lookDamp = 14;
     } else if (this.cameraMode === 'T-cam') {
       targetFov = THREE.MathUtils.lerp(66, 76, speedRatio) + tune.fovOffset + portraitBoost * 0.78;
-      _camDesiredPos.copy(p).addScaledVector(f, -0.18).addScaledVector(_carUp, 1.12);
+      _camDesiredPos.copy(p).addScaledVector(f, -0.22).addScaledVector(_carUp, 1.3);
       _camDesiredLook
         .copy(p)
         .addScaledVector(f, 24 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.72);
+        .addScaledVector(_carUp, 0.86);
       posDamp = 60;
       lookDamp = 45;
     } else if (this.cameraMode === 'Cockpit') {
       targetFov = THREE.MathUtils.lerp(68, 76, speedRatio) + tune.fovOffset + portraitBoost * 0.78;
-      _camDesiredPos.copy(p).addScaledVector(f, 0.06).addScaledVector(_carUp, 0.66);
+      _camDesiredPos.copy(p).addScaledVector(f, 0.04).addScaledVector(_carUp, 0.82);
       _camDesiredLook
         .copy(p)
         .addScaledVector(f, 22 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.56);
+        .addScaledVector(_carUp, 0.7);
       posDamp = 60;
       lookDamp = 50;
     } else if (this.cameraMode === 'Hood') {
@@ -1025,10 +1062,14 @@ export class RaceEngine {
         this.physics.drsOpen,
         rainBlink
       );
-      if (this.cameraMode === 'Cockpit') {
+      if (this.cameraMode === 'Cockpit' || this.cameraMode === 'T-cam' || this.phase === 'home') {
         this.playerCar.updateCockpitDisplay(
           Math.abs(this.physics.speedMs) * 3.6,
-          this.physics.gear
+          this.physics.gear,
+          this.physics.rpmRatio,
+          this.physics.ersEnergy,
+          this.physics.drsOpen,
+          this.physics.drsAvailable
         );
       }
 
@@ -1099,7 +1140,7 @@ export class RaceEngine {
       }
 
       this.hudEmitAccum += dt;
-      if (this.hudEmitAccum >= 0.048) {
+      if (this.phase !== 'home' && this.hudEmitAccum >= 0.066) {
         this.hudEmitAccum = 0;
         this.emitTelemetry();
       }

@@ -49,12 +49,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterPaddock, onOrbitDrag 
           </h1>
 
           <p className="mt-3 md:mt-4 text-[14.5px] sm:text-[16px] leading-[1.5] text-[#2f353b]">
-            Pick any modern circuit from 2020 to 2026, choose your car era, and drive right in your
-            browser.
+            Pick any 2024–2026 Grand Prix or multi-level Custom circuit, choose your car era, and
+            drive right in your browser.
           </p>
 
           <div className="mt-4 hidden md:block text-[12px] font-medium text-[#4b5259] tracking-[0.02em]">
-            31 Circuits · 5 Car Eras · Phone, Desktop & TV
+            30 Circuits · 5 Car Eras · Phone, Desktop & TV
           </div>
 
           {/* Desktop CTA */}
@@ -76,7 +76,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterPaddock, onOrbitDrag 
         {/* Mobile Bottom CTA — Keeps center 55%+ clear for the live 3D car */}
         <div className="md:hidden flex flex-col items-center gap-2">
           <div className="text-[11.5px] font-medium text-[#3b4248]">
-            31 Circuits · 5 Car Eras · Drag to inspect car
+            30 Circuits · 5 Car Eras · Drag to inspect car
           </div>
           <button
             type="button"

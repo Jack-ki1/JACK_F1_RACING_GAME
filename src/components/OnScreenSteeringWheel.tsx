@@ -65,23 +65,42 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
     [maxAngleDeg, onAnalogChange]
   );
 
-  // Smooth spring self-centering when released
-  useEffect(() => {
-    let raf = 0;
+  const rafRef = useRef<number>(0);
+
+  const stopSpring = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+  }, []);
+
+  const startSpring = useCallback(() => {
+    if (rafRef.current) return;
     const step = () => {
-      if (!draggingRef.current && Math.abs(currentDegRef.current) > 0.25) {
-        const next = currentDegRef.current * 0.78;
-        applyWheelDeg(Math.abs(next) < 0.4 ? 0 : next);
+      if (draggingRef.current) {
+        rafRef.current = 0;
+        return;
       }
-      raf = requestAnimationFrame(step);
+      if (Math.abs(currentDegRef.current) <= 0.25) {
+        if (currentDegRef.current !== 0) {
+          applyWheelDeg(0);
+        }
+        rafRef.current = 0;
+        return;
+      }
+      const next = currentDegRef.current * 0.78;
+      applyWheelDeg(Math.abs(next) < 0.4 ? 0 : next);
+      rafRef.current = requestAnimationFrame(step);
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    rafRef.current = requestAnimationFrame(step);
   }, [applyWheelDeg]);
+
+  useEffect(() => stopSpring, [stopSpring]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
+    stopSpring();
     draggingRef.current = true;
     startAngleRef.current = getPointerAngle(e.clientX, e.clientY) - currentDegRef.current;
   };
@@ -99,6 +118,7 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     draggingRef.current = false;
+    startSpring();
   };
 
   const displaySpeed = speedUnit === 'mph' ? Math.round(speedKmh * 0.621371) : speedKmh;

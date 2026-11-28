@@ -69,13 +69,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
   onChangeCamera,
   onChangeLivery,
 }) => {
-  const [seasonFilter, setSeasonFilter] = useState<number | 'All'>('All');
+  const [seasonFilter, setSeasonFilter] = useState<number | 'All' | 'Custom'>('All');
   const eraSectionRef = useRef<HTMLDivElement | null>(null);
   const activeCar = getCarEraSpec(raceConfig.carEra);
   const activeVariant = getCarVariantSpec(raceConfig.carEra, raceConfig.carVariantId);
 
   const filteredCircuits = useMemo(() => {
     if (seasonFilter === 'All') return CIRCUITS;
+    if (seasonFilter === 'Custom') return CIRCUITS.filter((c) => c.isCustom);
     return CIRCUITS.filter((c) => c.seasons.includes(seasonFilter));
   }, [seasonFilter]);
 
@@ -102,7 +103,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
       }`}
     >
       <div className="w-full max-w-[1560px] mx-auto flex flex-col gap-5 sm:gap-6 pb-[max(28px,env(safe-area-inset-bottom))]">
-        {/* Top Two Sections: Left Controls Card + Right 2020-2026 Circuit Catalog */}
+        {/* Top Two Sections: Left Controls Card + Right 2024-2026 & Custom Circuit Catalog */}
         <div className="w-full lg:h-[min(810px,calc(100dvh-56px))] flex flex-col lg:flex-row gap-5">
           {/* Section 1: Left Control & Circuit Detail Card (No Settings/Docs Icons, Drive Moved to Bottom) */}
           <aside className="gorace-glass rounded-[22px] p-6 md:p-7 w-full lg:w-[390px] xl:w-[416px] shrink-0 flex flex-col justify-between overflow-y-auto gorace-scroll">
@@ -114,7 +115,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     jack race
                   </h1>
                   <p className="mt-2 text-[12.5px] leading-[1.4] text-[#4c5258]">
-                    Grand Prix circuits from 2020–2026. Pick a track, inspect your chassis below, then drive.
+                    2024–2026 Grand Prix & Custom circuits. Pick a track, inspect your chassis below, then drive.
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -150,9 +151,11 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     {selectedCircuit.direction}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] text-[11.5px] text-[#3c4147] whitespace-nowrap">
-                    {selectedCircuit.seasons.length}{' '}
-                    {selectedCircuit.seasons.length === 1 ? 'season' : 'seasons'}:{' '}
-                    {selectedCircuit.seasonsLabel}
+                    {selectedCircuit.isCustom
+                      ? 'Custom Multi-Level Circuit'
+                      : `${selectedCircuit.seasons.length} ${
+                          selectedCircuit.seasons.length === 1 ? 'season' : 'seasons'
+                        }: ${selectedCircuit.seasonsLabel}`}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-black/[0.06] text-[11.5px] text-[#3c4147] whitespace-nowrap tabular-nums">
                     ↕ {elevationDisplayM} m
@@ -444,10 +447,21 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     {year}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setSeasonFilter('Custom')}
+                  className={`px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    seasonFilter === 'Custom'
+                      ? 'bg-[#1a1d20] text-white'
+                      : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
+                  }`}
+                >
+                  Custom
+                </button>
               </div>
 
               <div className="text-[12.5px] text-[#5b6269] whitespace-nowrap shrink-0 tabular-nums">
-                {filteredCircuits.length} circuits · 2020–2026
+                {filteredCircuits.length} circuits · 2024–2026 & Custom
               </div>
             </div>
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TrackData } from '../types/racing';
+import { CustomTrackTheme, TrackData } from '../types/racing';
 import { ProceduralTexturePack } from './proceduralTextures';
 
 export interface TrackSceneHandle {
@@ -22,6 +22,15 @@ interface VenueProfile {
   hasWater: boolean;
   hasPalms: boolean;
   ridgeScale: number;
+  customTheme?: CustomTrackTheme;
+  cVerge: string;
+  cMid: string;
+  cLush: string;
+  cRock: string;
+  waterColor: number;
+  waterEmissive: number;
+  waterEmissiveIntensity: number;
+  vergeTint: number;
 }
 
 const DESERT_IDS = new Set(['bh-2002', 'qa-2004', 'ae-2009', 'sa-2021']);
@@ -31,11 +40,8 @@ const ALPINE_IDS = new Set([
   'at-1969',
   'it-1922',
   'it-1953',
-  'it-1914',
-  'de-1927',
   'jp-1962',
   'br-1940',
-  'pt-2008',
 ]);
 const COASTAL_IDS = new Set(['au-1953', 'ca-1978', 'mc-1929', 'ae-2009', 'sa-2021', 'nl-1948', 'sg-2008']);
 const PALM_IDS = new Set([
@@ -49,7 +55,95 @@ const PALM_IDS = new Set([
   'au-1953',
 ]);
 
-function getCircuitVenueProfile(circuitId: string): VenueProfile {
+function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProfile {
+  const customTheme = circuit.customTheme;
+  if (customTheme === 'orbital') {
+    return {
+      biome: 'street',
+      hasWater: true,
+      hasPalms: false,
+      ridgeScale: 1.55,
+      customTheme,
+      cVerge: '#475569',
+      cMid: '#334155',
+      cLush: '#1e293b',
+      cRock: '#64748b',
+      waterColor: 0x0f3b5c,
+      waterEmissive: 0x000000,
+      waterEmissiveIntensity: 0,
+      vergeTint: 0x7a8594,
+    };
+  }
+  if (customTheme === 'caldera') {
+    return {
+      biome: 'desert',
+      hasWater: true,
+      hasPalms: false,
+      ridgeScale: 1.75,
+      customTheme,
+      cVerge: '#3f3b38',
+      cMid: '#292524',
+      cLush: '#451a14',
+      cRock: '#57534e',
+      waterColor: 0x3a0f08,
+      waterEmissive: 0xea580c,
+      waterEmissiveIntensity: 0.45,
+      vergeTint: 0x827871,
+    };
+  }
+  if (customTheme === 'canyon') {
+    return {
+      biome: 'desert',
+      hasWater: false,
+      hasPalms: false,
+      ridgeScale: 1.65,
+      customTheme,
+      cVerge: '#b47449',
+      cMid: '#c26d42',
+      cLush: '#9a4f2c',
+      cRock: '#7c3f26',
+      waterColor: 0x0e4f6e,
+      waterEmissive: 0x000000,
+      waterEmissiveIntensity: 0,
+      vergeTint: 0xc29874,
+    };
+  }
+  if (customTheme === 'glacier') {
+    return {
+      biome: 'alpine',
+      hasWater: true,
+      hasPalms: false,
+      ridgeScale: 1.5,
+      customTheme,
+      cVerge: '#cbd5e1',
+      cMid: '#e2e8f0',
+      cLush: '#94a3b8',
+      cRock: '#64748b',
+      waterColor: 0x5fa8d3,
+      waterEmissive: 0x000000,
+      waterEmissiveIntensity: 0,
+      vergeTint: 0xdbe4ef,
+    };
+  }
+  if (customTheme === 'quantum') {
+    return {
+      biome: 'street',
+      hasWater: false,
+      hasPalms: false,
+      ridgeScale: 1.4,
+      customTheme,
+      cVerge: '#272b3b',
+      cMid: '#1a1e2e',
+      cLush: '#141726',
+      cRock: '#3b4261',
+      waterColor: 0x0e4f6e,
+      waterEmissive: 0x000000,
+      waterEmissiveIntensity: 0,
+      vergeTint: 0x566074,
+    };
+  }
+
+  const circuitId = circuit.id;
   const biome: VenueBiome = DESERT_IDS.has(circuitId)
     ? 'desert'
     : STREET_IDS.has(circuitId)
@@ -63,6 +157,21 @@ function getCircuitVenueProfile(circuitId: string): VenueProfile {
     hasWater: COASTAL_IDS.has(circuitId),
     hasPalms: PALM_IDS.has(circuitId),
     ridgeScale: biome === 'alpine' ? 1.35 : biome === 'desert' ? 0.65 : biome === 'street' ? 0.45 : 0.85,
+    cVerge: biome === 'desert' ? '#baa682' : biome === 'street' ? '#3a4149' : '#657546',
+    cMid:
+      biome === 'desert'
+        ? '#ceb88e'
+        : biome === 'street'
+          ? '#48525e'
+          : biome === 'alpine'
+            ? '#4b6e35'
+            : '#587e3c',
+    cLush: biome === 'desert' ? '#b39567' : biome === 'street' ? '#3f533e' : '#335228',
+    cRock: biome === 'desert' ? '#9e8462' : '#646b73',
+    waterColor: 0x0e4f6e,
+    waterEmissive: 0x000000,
+    waterEmissiveIntensity: 0,
+    vergeTint: biome === 'desert' ? 0xc2b294 : biome === 'street' ? 0x646b73 : 0xffffff,
   };
 }
 
@@ -77,6 +186,15 @@ function safeLateralOffset(offset: number, curvature: number, minInnerOffset = 1
   }
   return offset;
 }
+
+const _tmpPL = new THREE.Vector3();
+const _tmpPR = new THREE.Vector3();
+const _tmpC0 = new THREE.Vector3();
+const _tmpC1 = new THREE.Vector3();
+const _tmpIn0 = new THREE.Vector3();
+const _tmpOut0 = new THREE.Vector3();
+const _tmpIn1 = new THREE.Vector3();
+const _tmpOut1 = new THREE.Vector3();
 
 function buildRibbonGeometry(
   samples: TrackData['samples'],
@@ -93,19 +211,21 @@ function buildRibbonGeometry(
   const normals: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+  const leftDelta = Math.abs(offsetLeft) > Math.abs(offsetRight) ? yOuterDelta : 0;
+  const rightDelta = Math.abs(offsetRight) > Math.abs(offsetLeft) ? yOuterDelta : 0;
 
   for (let i = 0; i <= n; i++) {
     const s = samples[i % n];
     const effL = clampInner ? safeLateralOffset(offsetLeft, s.curvature, 0.8) : offsetLeft;
     const effR = clampInner ? safeLateralOffset(offsetRight, s.curvature, 0.8) : offsetRight;
 
-    const pL = s.position.clone().addScaledVector(s.right, effL);
-    const pR = s.position.clone().addScaledVector(s.right, effR);
-    pL.y += yOffset + (Math.abs(offsetLeft) > Math.abs(offsetRight) ? yOuterDelta : 0);
-    pR.y += yOffset + (Math.abs(offsetRight) > Math.abs(offsetLeft) ? yOuterDelta : 0);
+    _tmpPL.copy(s.position).addScaledVector(s.right, effL);
+    _tmpPR.copy(s.position).addScaledVector(s.right, effR);
+    _tmpPL.y += yOffset + leftDelta;
+    _tmpPR.y += yOffset + rightDelta;
 
-    positions.push(pL.x, pL.y, pL.z);
-    positions.push(pR.x, pR.y, pR.z);
+    positions.push(_tmpPL.x, _tmpPL.y, _tmpPL.z);
+    positions.push(_tmpPR.x, _tmpPR.y, _tmpPR.z);
 
     normals.push(s.normal.x, s.normal.y, s.normal.z);
     normals.push(s.normal.x, s.normal.y, s.normal.z);
@@ -149,6 +269,8 @@ function buildWallStripGeometry(
   const indices: number[] = [];
 
   const halfT = thickness * 0.5;
+  const innerSign = lateralOffset > 0 ? -halfT : halfT;
+  const outerSign = lateralOffset > 0 ? halfT : -halfT;
   let vertCount = 0;
 
   for (let i = 0; i < n; i++) {
@@ -159,35 +281,35 @@ function buildWallStripGeometry(
     const off0 = safeLateralOffset(lateralOffset, s0.curvature, 3.0);
     const off1 = safeLateralOffset(lateralOffset, s1.curvature, 3.0);
 
-    const c0 = s0.position.clone().addScaledVector(s0.right, off0);
-    const c1 = s1.position.clone().addScaledVector(s1.right, off1);
+    _tmpC0.copy(s0.position).addScaledVector(s0.right, off0);
+    _tmpC1.copy(s1.position).addScaledVector(s1.right, off1);
 
-    const in0 = c0.clone().addScaledVector(s0.right, lateralOffset > 0 ? -halfT : halfT);
-    const out0 = c0.clone().addScaledVector(s0.right, lateralOffset > 0 ? halfT : -halfT);
-    const in1 = c1.clone().addScaledVector(s1.right, lateralOffset > 0 ? -halfT : halfT);
-    const out1 = c1.clone().addScaledVector(s1.right, lateralOffset > 0 ? halfT : -halfT);
+    _tmpIn0.copy(_tmpC0).addScaledVector(s0.right, innerSign);
+    _tmpOut0.copy(_tmpC0).addScaledVector(s0.right, outerSign);
+    _tmpIn1.copy(_tmpC1).addScaledVector(s1.right, innerSign);
+    _tmpOut1.copy(_tmpC1).addScaledVector(s1.right, outerSign);
 
     const base = vertCount;
     const v0 = (i / n) * vScale;
     const v1 = ((i + 1) / n) * vScale;
-    const yBot0 = in0.y + yBase - 0.14;
-    const yBot1 = in1.y + yBase - 0.14;
-    const yTop0 = in0.y + yBase + height;
-    const yTop1 = in1.y + yBase + height;
+    const yBot0 = _tmpIn0.y + yBase - 0.14;
+    const yBot1 = _tmpIn1.y + yBase - 0.14;
+    const yTop0 = _tmpIn0.y + yBase + height;
+    const yTop1 = _tmpIn1.y + yBase + height;
 
     positions.push(
-      in0.x, yBot0, in0.z,
-      in1.x, yBot1, in1.z,
-      in1.x, yTop1, in1.z,
-      in0.x, yTop0, in0.z,
-      out1.x, yBot1, out1.z,
-      out0.x, yBot0, out0.z,
-      out0.x, yTop0, out0.z,
-      out1.x, yTop1, out1.z,
-      in0.x, yTop0, in0.z,
-      in1.x, yTop1, in1.z,
-      out1.x, yTop1, out1.z,
-      out0.x, yTop0, out0.z
+      _tmpIn0.x, yBot0, _tmpIn0.z,
+      _tmpIn1.x, yBot1, _tmpIn1.z,
+      _tmpIn1.x, yTop1, _tmpIn1.z,
+      _tmpIn0.x, yTop0, _tmpIn0.z,
+      _tmpOut1.x, yBot1, _tmpOut1.z,
+      _tmpOut0.x, yBot0, _tmpOut0.z,
+      _tmpOut0.x, yTop0, _tmpOut0.z,
+      _tmpOut1.x, yTop1, _tmpOut1.z,
+      _tmpIn0.x, yTop0, _tmpIn0.z,
+      _tmpIn1.x, yTop1, _tmpIn1.z,
+      _tmpOut1.x, yTop1, _tmpOut1.z,
+      _tmpOut0.x, yTop0, _tmpOut0.z
     );
 
     uvs.push(
@@ -246,7 +368,7 @@ export function buildTrackScene(
   const group = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
-  const profile = getCircuitVenueProfile(track.circuit.id);
+  const profile = getCircuitVenueProfile(track.circuit);
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -262,48 +384,43 @@ export function buildTrackScene(
 
   // 1. Vertex-Colored Multi-Biome Terrain + Distant Mountain Horizon Ridges
   const extent = Math.max(track.bounds.radius * 4.6, 2500);
-  const segs = 148;
+  const segs = 96;
   const terrainGeo = trackGeo(new THREE.PlaneGeometry(extent * 2, extent * 2, segs, segs));
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(track.bounds.centerX, 0, track.bounds.centerZ);
 
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const vColors = new Float32Array(posAttr.count * 3);
-  const stride = 3;
+  const stride = Math.max(4, Math.floor(n / 180));
   const tmpCol = new THREE.Color();
-  const cVerge = new THREE.Color(
-    profile.biome === 'desert' ? '#baa682' : profile.biome === 'street' ? '#3a4149' : '#657546'
-  );
-  const cMid = new THREE.Color(
-    profile.biome === 'desert'
-      ? '#ceb88e'
-      : profile.biome === 'street'
-        ? '#48525e'
-        : profile.biome === 'alpine'
-          ? '#4b6e35'
-          : '#587e3c'
-  );
-  const cLush = new THREE.Color(
-    profile.biome === 'desert' ? '#b39567' : profile.biome === 'street' ? '#3f533e' : '#335228'
-  );
-  const cRock = new THREE.Color(profile.biome === 'desert' ? '#9e8462' : '#646b73');
+  const cVerge = new THREE.Color(profile.cVerge);
+  const cMid = new THREE.Color(profile.cMid);
+  const cLush = new THREE.Color(profile.cLush);
+  const cRock = new THREE.Color(profile.cRock);
 
   for (let i = 0; i < posAttr.count; i++) {
     const vx = posAttr.getX(i);
     const vz = posAttr.getZ(i);
-    let bestDistSq = Infinity;
+    let bestDistSq = 250 * 250;
     let bestY = 0;
+    let minNearbyY = Infinity;
     for (let j = 0; j < n; j += stride) {
       const sp = samples[j].position;
       const dx = sp.x - vx;
+      if (dx > 250 || dx < -250) continue;
       const dz = sp.z - vz;
+      if (dz > 250 || dz < -250) continue;
       const d2 = dx * dx + dz * dz;
       if (d2 < bestDistSq) {
         bestDistSq = d2;
         bestY = sp.y;
       }
+      if (d2 < 75 * 75 && sp.y < minNearbyY) {
+        minNearbyY = sp.y;
+      }
     }
     const dist = Math.sqrt(bestDistSq);
+    const datumY = minNearbyY < Infinity ? minNearbyY : bestY;
     const blend = Math.max(0, Math.min(1, 1 - (dist - 32) / 160));
     const smoothBlend = blend * blend * (3 - 2 * blend);
 
@@ -321,9 +438,9 @@ export function buildTrackScene(
       Math.sin(vx * 0.0055) * Math.cos(vz * 0.0055) * 3.1 +
       mountainRidge;
 
-    const roadDatum = bestY - 0.56;
+    const roadDatum = datumY - 0.56;
     const terrainH = roadDatum * smoothBlend + (farRoll - 0.5) * (1 - smoothBlend);
-    const finalY = dist < 44 ? Math.min(terrainH, bestY - 0.44) : terrainH;
+    const finalY = dist < 44 ? Math.min(terrainH, datumY - 0.44) : terrainH;
     posAttr.setY(i, finalY);
 
     // Organic vertex biome tinting (eliminates flat grass carpet tiling)
@@ -346,11 +463,20 @@ export function buildTrackScene(
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(vColors, 3));
   terrainGeo.computeVertexNormals();
 
+  const useMineralTexture =
+    profile.customTheme === 'glacier' ||
+    profile.customTheme === 'orbital' ||
+    profile.customTheme === 'quantum' ||
+    profile.customTheme === 'caldera';
   const terrainMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: profile.biome === 'desert' ? textures.sandMap : textures.grassMap,
+      map: useMineralTexture
+        ? textures.gravelMap
+        : profile.biome === 'desert'
+          ? textures.sandMap
+          : textures.grassMap,
       vertexColors: true,
-      roughness: 0.94,
+      roughness: profile.customTheme === 'glacier' ? 0.85 : 0.94,
       metalness: 0.0,
     })
   );
@@ -358,25 +484,30 @@ export function buildTrackScene(
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // 1a-water. Shimmering Coastal Lake / Harbor Plane on Waterfront Venues
+  // 1a-water. Shimmering Coastal Lake / Harbor / Caldera Plane on Waterfront Venues
   if (profile.hasWater) {
     const waterSize = track.bounds.radius * 3.2;
     const waterGeo = trackGeo(new THREE.PlaneGeometry(waterSize, waterSize));
     waterGeo.rotateX(-Math.PI / 2);
     const waterMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x0e4f6e,
-        roughness: 0.14,
-        metalness: 0.28,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.1,
+      new THREE.MeshStandardMaterial({
+        color: profile.waterColor,
+        emissive: profile.waterEmissive,
+        emissiveIntensity: profile.waterEmissiveIntensity,
+        roughness: profile.customTheme === 'caldera' ? 0.35 : 0.14,
+        metalness: profile.customTheme === 'caldera' ? 0.18 : 0.42,
+        envMapIntensity: 1.4,
       })
     );
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.position.set(
-      track.bounds.centerX + track.bounds.radius * 1.48,
+      profile.customTheme === 'caldera' || profile.customTheme === 'glacier'
+        ? track.bounds.centerX
+        : track.bounds.centerX + track.bounds.radius * 1.48,
       track.minElevationM - 1.2,
-      track.bounds.centerZ - track.bounds.radius * 0.45
+      profile.customTheme === 'caldera' || profile.customTheme === 'glacier'
+        ? track.bounds.centerZ
+        : track.bounds.centerZ - track.bounds.radius * 0.45
     );
     waterMesh.receiveShadow = true;
     group.add(waterMesh);
@@ -393,7 +524,7 @@ export function buildTrackScene(
   const vergeMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.vergeMap,
-      color: profile.biome === 'desert' ? 0xc2b294 : profile.biome === 'street' ? 0x646b73 : 0xffffff,
+      color: profile.vergeTint,
       roughness: 0.9,
       metalness: 0.02,
       polygonOffset: true,
@@ -413,15 +544,14 @@ export function buildTrackScene(
     buildRibbonGeometry(samples, -TRACK_HALF_WIDTH, TRACK_HALF_WIDTH, 0.02, vRepeatAsphalt)
   );
   const asphaltMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       map: textures.asphaltMap,
       normalMap: textures.asphaltNormalMap,
       normalScale: new THREE.Vector2(0.5, 0.5),
       roughnessMap: textures.asphaltRoughnessMap,
       roughness: 0.78,
       metalness: 0.06,
-      clearcoat: 0.05,
-      clearcoatRoughness: 0.35,
+      envMapIntensity: 1.0,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -999,7 +1129,7 @@ export function buildTrackScene(
     towerBase.castShadow = true;
     const towerDeckGeo = trackGeo(new THREE.BoxGeometry(7.2, 3.0, 7.2));
     const towerGlassMat = trackMat(
-      new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.14, clearcoat: 1.0 })
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.78, roughness: 0.12, envMapIntensity: 1.5 })
     );
     const towerDeck = new THREE.Mesh(towerDeckGeo, towerGlassMat);
     towerDeck.position.set(22.5, 17.6, 44);
@@ -1028,6 +1158,161 @@ export function buildTrackScene(
 
   group.add(sfGroup);
 
+  // 5c. Multi-Level Overpass Viaduct Bridge Decks, Structural Fascias & Support Piers
+  const rawBridgeMask = new Array<boolean>(n).fill(false);
+  const bridgeFloorY = new Float32Array(n).fill(track.minElevationM - 1.2);
+  for (let i = 0; i < n; i++) {
+    const sp = samples[i].position;
+    let minOtherY = Infinity;
+    for (let j = 0; j < n; j += 2) {
+      const diff = Math.min(Math.abs(j - i), n - Math.abs(j - i));
+      if (diff < 16) continue;
+      const op = samples[j].position;
+      const dx = op.x - sp.x;
+      if (dx > 68 || dx < -68) continue;
+      const dz = op.z - sp.z;
+      if (dz > 68 || dz < -68) continue;
+      if (dx * dx + dz * dz < 68 * 68 && op.y < minOtherY) {
+        minOtherY = op.y;
+      }
+    }
+    if (sp.y - minOtherY > 6.0) {
+      rawBridgeMask[i] = true;
+      bridgeFloorY[i] = minOtherY;
+    }
+  }
+  const bridgeMask = dilate(rawBridgeMask, 5);
+  let hasBridge = false;
+  for (let i = 0; i < n; i++) {
+    if (bridgeMask[i]) {
+      hasBridge = true;
+      if (!rawBridgeMask[i]) {
+        // Propagate nearest overpass floor datum onto transition spans
+        for (let d = 1; d <= 5; d++) {
+          const prev = (i - d + n) % n;
+          const next = (i + d) % n;
+          if (rawBridgeMask[prev]) {
+            bridgeFloorY[i] = bridgeFloorY[prev];
+            break;
+          }
+          if (rawBridgeMask[next]) {
+            bridgeFloorY[i] = bridgeFloorY[next];
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (hasBridge) {
+    const deckMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1f2937,
+        roughness: 0.72,
+        metalness: 0.32,
+        side: THREE.DoubleSide,
+      })
+    );
+    const soffitGeo = trackGeo(
+      buildRibbonGeometry(
+        samples,
+        -RUNOFF_HALF_WIDTH + 0.35,
+        RUNOFF_HALF_WIDTH - 0.35,
+        -1.08,
+        vRepeatAsphalt,
+        bridgeMask
+      )
+    );
+    const soffitMesh = new THREE.Mesh(soffitGeo, deckMat);
+    soffitMesh.castShadow = true;
+    soffitMesh.receiveShadow = true;
+
+    const fasciaLGeo = trackGeo(
+      buildWallStripGeometry(
+        samples,
+        -RUNOFF_HALF_WIDTH + 0.32,
+        1.08,
+        0.55,
+        bridgeMask,
+        barrierRepeat,
+        -1.08
+      )
+    );
+    const fasciaRGeo = trackGeo(
+      buildWallStripGeometry(
+        samples,
+        RUNOFF_HALF_WIDTH - 0.32,
+        1.08,
+        0.55,
+        bridgeMask,
+        barrierRepeat,
+        -1.08
+      )
+    );
+    const fasciaL = new THREE.Mesh(fasciaLGeo, deckMat);
+    const fasciaR = new THREE.Mesh(fasciaRGeo, deckMat);
+    fasciaL.castShadow = true;
+    fasciaR.castShadow = true;
+    group.add(soffitMesh, fasciaL, fasciaR);
+
+    const pierTransforms: THREE.Matrix4[] = [];
+    const pierDummy = new THREE.Object3D();
+    const pierInterval = Math.max(4, Math.round(45 / segLen));
+    const pierClearSq = (TRACK_HALF_WIDTH + 2.8) * (TRACK_HALF_WIDTH + 2.8);
+
+    for (let i = 0; i < n; i += pierInterval) {
+      if (!bridgeMask[i]) continue;
+      const s = samples[i];
+      const topY = s.position.y - 0.95;
+      const botY = bridgeFloorY[i] - 1.4;
+      const pierH = topY - botY;
+      if (pierH < 3.5) continue;
+
+      for (const side of [-1, 1]) {
+        const off = safeLateralOffset(side * (TRACK_HALF_WIDTH + 1.8), s.curvature, 3.0);
+        const px = s.position.x + s.right.x * off;
+        const pz = s.position.z + s.right.z * off;
+
+        let pierHitsLowerRoad = false;
+        for (let j = 0; j < n; j += 2) {
+          const other = samples[j];
+          if (other.position.y >= s.position.y - 2.0) continue;
+          const dx = other.position.x - px;
+          const dz = other.position.z - pz;
+          if (dx * dx + dz * dz < pierClearSq) {
+            pierHitsLowerRoad = true;
+            break;
+          }
+        }
+        if (pierHitsLowerRoad) continue;
+
+        pierDummy.position.set(px, botY + pierH * 0.5, pz);
+        pierDummy.rotation.set(0, 0, 0);
+        pierDummy.scale.set(1, pierH, 1);
+        pierDummy.updateMatrix();
+        pierTransforms.push(pierDummy.matrix.clone());
+      }
+    }
+
+    if (pierTransforms.length > 0) {
+      const pierGeo = trackGeo(new THREE.CylinderGeometry(0.95, 1.2, 1, 10));
+      const pierMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.76,
+          metalness: 0.22,
+        })
+      );
+      const piers = new THREE.InstancedMesh(pierGeo, pierMat, pierTransforms.length);
+      piers.castShadow = true;
+      piers.receiveShadow = true;
+      pierTransforms.forEach((m, idx) => piers.setMatrixAt(idx, m));
+      piers.instanceMatrix.needsUpdate = true;
+      piers.computeBoundingSphere();
+      group.add(piers);
+    }
+  }
+
   // 5b. Street-Circuit City Skyline Towers (Monaco, Marina Bay, Baku, Las Vegas, Miami, Madring)
   let cityFacadeMat: THREE.MeshStandardMaterial | null = null;
   if (profile.biome === 'street') {
@@ -1040,6 +1325,7 @@ export function buildTrackScene(
 
     const stepB = Math.max(4, Math.floor(n / 65));
     for (let i = 0; i < n; i += stepB) {
+      if (bridgeMask[i]) continue;
       const s = samples[i];
       for (const side of [-1, 1]) {
         const dist = 28 + bRng(i * 3 + (side > 0 ? 1 : 2)) * 46;
@@ -1105,6 +1391,7 @@ export function buildTrackScene(
 
   const treeDensity = profile.biome === 'desert' ? 6 : profile.biome === 'street' ? 5 : 2;
   for (let i = 0; i < n; i += treeDensity) {
+    if (bridgeMask[i]) continue;
     const s = samples[i];
     const side = i % 4 === 0 ? 1 : -1;
     const dist = 21 + treeRng(i + 1) * 58;
@@ -1301,10 +1588,9 @@ export function buildTrackScene(
       }
     },
     setWetMode: (wet: boolean) => {
-      asphaltMat.roughness = wet ? 0.18 : 0.78;
-      asphaltMat.metalness = wet ? 0.4 : 0.06;
-      asphaltMat.clearcoat = wet ? 0.95 : 0.05;
-      asphaltMat.clearcoatRoughness = wet ? 0.08 : 0.35;
+      asphaltMat.roughness = wet ? 0.16 : 0.78;
+      asphaltMat.metalness = wet ? 0.38 : 0.06;
+      asphaltMat.envMapIntensity = wet ? 1.5 : 1.0;
       asphaltMat.color.setHex(wet ? 0x9aa2ab : 0xffffff);
       asphaltMat.needsUpdate = true;
     },

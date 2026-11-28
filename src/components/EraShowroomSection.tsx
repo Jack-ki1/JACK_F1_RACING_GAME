@@ -14,6 +14,7 @@ import {
   getAllExplorerPartKeys,
   getExplorerPartInfo,
 } from '../engine/explorerCarBuilder';
+import { createGlbExplorerCar } from '../engine/glbCarRig';
 import { CarEraId, CarVariantSpec, LiveryOption } from '../types/racing';
 
 interface EraShowroomSectionProps {
@@ -31,6 +32,27 @@ const LAYER_LABELS: Record<ExplorerLayerId, string> = {
 };
 const MODE_NAMES = ['Solid', 'Ghost', 'Hidden'] as const;
 
+const GLB_PART_KEYS = [
+  'fw',
+  'rw',
+  'rwf',
+  'tub',
+  'pod',
+  'whl',
+  'lt',
+  'tyF',
+  'tyR',
+  'rim',
+  'disc',
+  'cal',
+  'wb',
+  'pr',
+  'ice',
+  'mgu',
+  'es',
+  'exh',
+];
+
 export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
   selectedEra,
   selectedVariantId,
@@ -40,11 +62,8 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const carHandleRef = useRef<ExplorerCarHandle | null>(null);
 
-  const [aeroMode, setAeroMode] = useState<'Z' | 'X'>('Z');
   const [showAirflow, setShowAirflow] = useState(true);
   const [showEnergy, setShowEnergy] = useState(false);
-  const [momBoost, setMomBoost] = useState(false);
-  const [lapSim, setLapSim] = useState(false);
   const [explodePct, setExplodePct] = useState(0);
   const [isolate, setIsolate] = useState<ExplorerIsolateMode>(null);
   const [layers, setLayers] = useState<Record<ExplorerLayerId, ExplorerLayerMode>>({
@@ -57,22 +76,18 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
   const [hoverInfo, setHoverInfo] = useState<{ label: string; x: number; y: number } | null>(null);
 
   const [liveStats, setLiveStats] = useState({
-    speed: 112,
-    gear: 3,
-    mode: 'Z',
-    iceKw: 180,
-    mgukKw: 90,
+    speed: 248,
+    gear: 6,
+    iceKw: 400,
+    mgukKw: 185,
     dfIdx: 100,
     dragIdx: 100,
   });
 
   // Mutable live refs read by the rAF loop without tearing down WebGL context
   const stateRef = useRef({
-    aeroMode,
     showAirflow,
     showEnergy,
-    momBoost,
-    lapSim,
     explodePct,
     isolate,
     layers,
@@ -84,16 +99,13 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
   });
 
   useEffect(() => {
-    stateRef.current.aeroMode = aeroMode;
     stateRef.current.showAirflow = showAirflow;
     stateRef.current.showEnergy = showEnergy;
-    stateRef.current.momBoost = momBoost;
-    stateRef.current.lapSim = lapSim;
     stateRef.current.explodePct = explodePct;
     stateRef.current.isolate = isolate;
     stateRef.current.layers = layers;
     stateRef.current.selectedPartKey = selectedPartKey;
-  }, [aeroMode, showAirflow, showEnergy, momBoost, lapSim, explodePct, isolate, layers, selectedPartKey]);
+  }, [showAirflow, showEnergy, explodePct, isolate, layers, selectedPartKey]);
 
   const eraSpec = useMemo(() => getCarEraSpec(selectedEra), [selectedEra]);
   const activeVariant = useMemo(
@@ -107,10 +119,11 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
   );
 
   const partKeys = useMemo(() => {
-    return getAllExplorerPartKeys();
-  }, []);
+    return selectedEra === '2026' ? GLB_PART_KEYS : getAllExplorerPartKeys();
+  }, [selectedEra]);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
 
@@ -118,6 +131,7 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
     <ExplorerCanvasWrapper
       mountRef={mountRef}
       sceneRef={sceneRef}
+      rendererRef={rendererRef}
       cameraRef={cameraRef}
       controlsRef={controlsRef}
       carHandleRef={carHandleRef}
@@ -131,16 +145,10 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
       activeVariant={activeVariant}
       inspectedPart={inspectedPart}
       partKeys={partKeys}
-      aeroMode={aeroMode}
-      setAeroMode={setAeroMode}
       showAirflow={showAirflow}
       setShowAirflow={setShowAirflow}
       showEnergy={showEnergy}
       setShowEnergy={setShowEnergy}
-      momBoost={momBoost}
-      setMomBoost={setMomBoost}
-      lapSim={lapSim}
-      setLapSim={setLapSim}
       explodePct={explodePct}
       setExplodePct={setExplodePct}
       isolate={isolate}
@@ -159,15 +167,13 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
 const ExplorerCanvasWrapper: React.FC<{
   mountRef: React.RefObject<HTMLDivElement | null>;
   sceneRef: React.MutableRefObject<THREE.Scene | null>;
+  rendererRef: React.MutableRefObject<THREE.WebGLRenderer | null>;
   cameraRef: React.MutableRefObject<THREE.PerspectiveCamera | null>;
   controlsRef: React.MutableRefObject<OrbitControls | null>;
   carHandleRef: React.MutableRefObject<ExplorerCarHandle | null>;
   stateRef: React.MutableRefObject<{
-    aeroMode: 'Z' | 'X';
     showAirflow: boolean;
     showEnergy: boolean;
-    momBoost: boolean;
-    lapSim: boolean;
     explodePct: number;
     isolate: ExplorerIsolateMode;
     layers: Record<ExplorerLayerId, ExplorerLayerMode>;
@@ -185,7 +191,6 @@ const ExplorerCanvasWrapper: React.FC<{
     React.SetStateAction<{
       speed: number;
       gear: number;
-      mode: string;
       iceKw: number;
       mgukKw: number;
       dfIdx: number;
@@ -196,16 +201,10 @@ const ExplorerCanvasWrapper: React.FC<{
   activeVariant: CarVariantSpec;
   inspectedPart: ReturnType<typeof getExplorerPartInfo> | null;
   partKeys: string[];
-  aeroMode: 'Z' | 'X';
-  setAeroMode: (m: 'Z' | 'X') => void;
   showAirflow: boolean;
   setShowAirflow: React.Dispatch<React.SetStateAction<boolean>>;
   showEnergy: boolean;
   setShowEnergy: React.Dispatch<React.SetStateAction<boolean>>;
-  momBoost: boolean;
-  setMomBoost: React.Dispatch<React.SetStateAction<boolean>>;
-  lapSim: boolean;
-  setLapSim: React.Dispatch<React.SetStateAction<boolean>>;
   explodePct: number;
   setExplodePct: (n: number) => void;
   isolate: ExplorerIsolateMode;
@@ -217,7 +216,6 @@ const ExplorerCanvasWrapper: React.FC<{
   liveStats: {
     speed: number;
     gear: number;
-    mode: string;
     iceKw: number;
     mgukKw: number;
     dfIdx: number;
@@ -227,6 +225,7 @@ const ExplorerCanvasWrapper: React.FC<{
 }> = ({
   mountRef,
   sceneRef,
+  rendererRef,
   cameraRef,
   controlsRef,
   carHandleRef,
@@ -240,16 +239,10 @@ const ExplorerCanvasWrapper: React.FC<{
   activeVariant,
   inspectedPart,
   partKeys,
-  aeroMode,
-  setAeroMode,
   showAirflow,
   setShowAirflow,
   showEnergy,
   setShowEnergy,
-  momBoost,
-  setMomBoost,
-  lapSim,
-  setLapSim,
   explodePct,
   setExplodePct,
   isolate,
@@ -263,6 +256,7 @@ const ExplorerCanvasWrapper: React.FC<{
 }) => {
   const eraRef = useRef(selectedEra);
   eraRef.current = selectedEra;
+  const loadSeqRef = useRef(0);
 
   // Initialize single WebGL viewport once
   useEffect(() => {
@@ -278,6 +272,7 @@ const ExplorerCanvasWrapper: React.FC<{
     renderer.toneMappingExposure = 1.15;
     renderer.setSize(mount.clientWidth || 800, mount.clientHeight || 460);
     mount.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -392,9 +387,7 @@ const ExplorerCanvasWrapper: React.FC<{
     let disposed = false;
     let frameId = 0;
     let simTime = 0;
-    let aeroBlend = 0;
     let explodeBlend = 0;
-    let speedSim = 112;
     let frameCount = 0;
     let lastTime = performance.now();
 
@@ -408,11 +401,6 @@ const ExplorerCanvasWrapper: React.FC<{
       simTime += dt;
 
       const st = stateRef.current;
-      let targetX = st.aeroMode === 'X' ? 1 : 0;
-      if (st.lapSim) {
-        targetX = simTime % 10 < 3.5 || simTime % 10 > 7 ? 1 : 0;
-      }
-      aeroBlend += (targetX - aeroBlend) * Math.min(1, dt * 4.5);
       explodeBlend += (st.explodePct / 100 - explodeBlend) * Math.min(1, dt * 6);
 
       if (carHandleRef.current) {
@@ -422,10 +410,10 @@ const ExplorerCanvasWrapper: React.FC<{
           explode: explodeBlend,
           iso: st.isolate,
           layers: st.layers,
-          aeroXRatio: aeroBlend,
+          aeroXRatio: 0.25,
           showAirflow: st.showAirflow,
           showEnergy: st.showEnergy,
-          momBoost: st.momBoost,
+          momBoost: false,
           selectedKey: st.selectedPartKey,
           hoveredKey: st.hoveredKey,
         });
@@ -439,28 +427,16 @@ const ExplorerCanvasWrapper: React.FC<{
         camera.position.copy(controls.target).add(dir);
       }
 
-      if (++frameCount % 6 === 0) {
+      if (++frameCount % 8 === 0) {
         const currentEra = getCarEraSpec(eraRef.current);
-        const top = currentEra.topSpeedKmh;
-        const targetSpd = 108 + (top - 135) * aeroBlend + (st.momBoost ? 10 : 0);
-        speedSim += (targetSpd - speedSim) * 0.14;
-        const iceKw = Math.round(currentEra.icePowerKw * (0.35 + 0.65 * aeroBlend));
-        const mgukKw =
-          currentEra.mguKPowerKw === 0
-            ? 0
-            : Math.round(
-                st.momBoost
-                  ? currentEra.mguKPowerKw * Math.max(0.4, aeroBlend)
-                  : currentEra.mguKPowerKw * 0.8 * aeroBlend + 25
-              );
+        const spd = Math.round(currentEra.topSpeedKmh * 0.78);
         setLiveStats({
-          speed: Math.round(speedSim),
-          gear: Math.max(2, Math.min(8, Math.round(speedSim / 42))),
-          mode: aeroBlend > 0.5 ? 'X' : 'Z',
-          iceKw,
-          mgukKw,
-          dfIdx: Math.round(100 - 48 * aeroBlend),
-          dragIdx: Math.round(100 - 42 * aeroBlend),
+          speed: spd,
+          gear: Math.max(5, Math.min(8, Math.round(spd / 42))),
+          iceKw: currentEra.icePowerKw,
+          mgukKw: currentEra.mguKPowerKw,
+          dfIdx: Math.round(currentEra.physics.downforceScale * 100),
+          dragIdx: Math.round((currentEra.physics.dragCoeff / 0.0005) * 100),
         });
       }
 
@@ -494,6 +470,7 @@ const ExplorerCanvasWrapper: React.FC<{
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
+    const seq = ++loadSeqRef.current;
 
     if (carHandleRef.current) {
       scene.remove(carHandleRef.current.root);
@@ -501,10 +478,23 @@ const ExplorerCanvasWrapper: React.FC<{
       carHandleRef.current = null;
     }
 
-    const nextCar = createExplorerCar(selectedEra, selectedLivery);
-    scene.add(nextCar.root);
-    carHandleRef.current = nextCar;
     setSelectedPartKey(null);
+
+    if (selectedEra === '2026') {
+      const aniso = rendererRef.current?.capabilities.getMaxAnisotropy() ?? 8;
+      void createGlbExplorerCar(selectedLivery, aniso).then((glbHandle) => {
+        if (seq !== loadSeqRef.current || !sceneRef.current) {
+          glbHandle.dispose();
+          return;
+        }
+        sceneRef.current.add(glbHandle.root);
+        carHandleRef.current = glbHandle;
+      });
+    } else {
+      const nextCar = createExplorerCar(selectedEra, selectedLivery);
+      scene.add(nextCar.root);
+      carHandleRef.current = nextCar;
+    }
   }, [selectedEra, selectedLivery]);
 
   const handleSelectPartFromChip = (key: string) => {
@@ -662,48 +652,16 @@ const ExplorerCanvasWrapper: React.FC<{
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* Left Explorer Controls Panel */}
         <div className="lg:col-span-3 rounded-[16px] bg-white/65 border border-black/[0.07] p-3.5 space-y-3.5 text-[12px]">
-          {/* Active Aero */}
+          {/* Visualization Flows */}
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5">
-              Active Aero Mode
+              Telemetry Overlays
             </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setLapSim(false);
-                  setAeroMode('Z');
-                }}
-                className={`py-1.5 px-2 rounded-lg font-semibold cursor-pointer border transition-colors ${
-                  aeroMode === 'Z' && !lapSim
-                    ? 'bg-[#dc2626] text-white border-[#dc2626]'
-                    : 'bg-white/70 border-black/10 text-[#1a1d20]'
-                }`}
-              >
-                Z-MODE
-                <span className="block text-[10px] font-normal opacity-80">Cornering</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLapSim(false);
-                  setAeroMode('X');
-                }}
-                className={`py-1.5 px-2 rounded-lg font-semibold cursor-pointer border transition-colors ${
-                  aeroMode === 'X' && !lapSim
-                    ? 'bg-[#dc2626] text-white border-[#dc2626]'
-                    : 'bg-white/70 border-black/10 text-[#1a1d20]'
-                }`}
-              >
-                X-MODE
-                <span className="block text-[10px] font-normal opacity-80">Straight-line</span>
-              </button>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
               <button
                 type="button"
                 onClick={() => setShowAirflow((v) => !v)}
-                className={`py-1 px-2 rounded-lg border cursor-pointer ${
+                className={`py-1.5 px-2 rounded-lg border cursor-pointer font-medium ${
                   showAirflow ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/60 border-black/10'
                 }`}
               >
@@ -712,29 +670,11 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => setShowEnergy((v) => !v)}
-                className={`py-1 px-2 rounded-lg border cursor-pointer ${
+                className={`py-1.5 px-2 rounded-lg border cursor-pointer font-medium ${
                   showEnergy ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/60 border-black/10'
                 }`}
               >
                 Energy Flow
-              </button>
-              <button
-                type="button"
-                onClick={() => setMomBoost((v) => !v)}
-                className={`py-1 px-2 rounded-lg border cursor-pointer ${
-                  momBoost ? 'bg-[#16a34a] text-white border-[#16a34a]' : 'bg-white/60 border-black/10'
-                }`}
-              >
-                MOM Boost
-              </button>
-              <button
-                type="button"
-                onClick={() => setLapSim((v) => !v)}
-                className={`py-1 px-2 rounded-lg border cursor-pointer ${
-                  lapSim ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/60 border-black/10'
-                }`}
-              >
-                Auto Cycle
               </button>
             </div>
           </div>
@@ -926,7 +866,6 @@ const ExplorerCanvasWrapper: React.FC<{
               {[
                 { k: 'SPEED', v: `${liveStats.speed} km/h` },
                 { k: 'GEAR', v: String(liveStats.gear) },
-                { k: 'AERO', v: `${liveStats.mode}-Mode` },
                 { k: 'ICE', v: `${liveStats.iceKw} kW` },
                 { k: 'MGU-K', v: `${liveStats.mgukKw} kW` },
                 { k: 'DOWNFORCE', v: `${liveStats.dfIdx}` },

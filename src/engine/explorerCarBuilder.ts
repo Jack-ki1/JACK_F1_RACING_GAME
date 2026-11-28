@@ -124,11 +124,11 @@ const RAW_PART_SPECS: Record<string, [string, string, string, string, string]> =
     'Sets baseline front axle downforce and conditions airflow heading under the floor.',
   ],
   fwf: [
-    'Front Wing Active Flaps',
-    'Active Aero',
-    'Movable upper elements pitching open in X-Mode and closed in Z-Mode',
-    'Carbon-fiber elements with hydraulic/electric linkages',
-    'Sheds front drag on straights to stay balanced with rear X-Mode stall.',
+    'Front Wing Flaps',
+    'Aero',
+    'Sculpted upper wing elements shaping front wheel wake and diveplane vortices',
+    'Carbon-fiber elements with aerodynamic slot gaps',
+    'Balances front-axle bite against rear wing loading across slow and fast corners.',
   ],
   fwe: [
     'Front Endplates & Diveplanes',
@@ -145,11 +145,11 @@ const RAW_PART_SPECS: Record<string, [string, string, string, string, string]> =
     'Provides foundational rear-axle stability in high-speed sweeping corners.',
   ],
   rwf: [
-    'Rear Wing Active Flaps',
+    'Rear Wing DRS Upper Flap',
     'Active Aero',
-    'Dual movable upper flaps transitioning between Z-Mode and X-Mode',
-    'Carbon-fiber flaps with actuator linkage',
-    'Opens flat in X-Mode (or DRS zone) for huge straight-line drag reduction.',
+    'Pivoting upper rear airfoil reducing chordwise camber when DRS opens on straights',
+    'Carbon-fiber flap with hydraulic actuator linkage',
+    'Opens flat along straight-line zones to trim aerodynamic drag without sacrificing corner grip.',
   ],
   beam: [
     'Beam Wing',
@@ -310,14 +310,14 @@ const RAW_PART_SPECS: Record<string, [string, string, string, string, string]> =
     'ERS',
     'Cell array packaged low beneath the fuel tank for minimal center of gravity',
     'High-discharge Li-ion cells in carbon enclosure',
-    'Stores harvested lap energy and powers instant Manual Override boosts.',
+    'Stores harvested lap energy to feed peak electric deployment under acceleration.',
   ],
   ce: [
     'Control Electronics & Inverters',
     'ERS',
     'Liquid-cooled silicon-carbide inverter governing battery ↔ motor power',
     'Machined aluminum housing',
-    'Modulates torque maps, traction regen, and active override boost.',
+    'Modulates torque maps, traction regen, and high-voltage power delivery.',
   ],
   hv: [
     'High-Voltage Harness',
@@ -368,7 +368,7 @@ export function getExplorerPartInfo(key: string, eraId: CarEraId): ExplorerPartI
   if (key === 'fwf' || key === 'rwf') {
     eraSpec =
       eraId === '2026'
-        ? 'Synchronized dual active flaps: closed in Z-Mode, pivoted open in X-Mode'
+        ? 'Active low-drag rear wing DRS flap synchronized with sleek multi-element front wing'
         : eraId === '2004'
           ? 'Fixed multi-element cascade (pre-DRS static aerodynamic wing)'
           : 'Rear slot-gap DRS flap; front elements fixed per era rules';
@@ -418,6 +418,49 @@ function makeCarbonTexture(): THREE.CanvasTexture {
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(6, 6);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeGroovedTireTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#181a1f';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#07080a';
+  for (const gx of [46, 98, 150, 202]) {
+    ctx.fillRect(gx, 0, 10, 256);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1, 2);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeAlloyRimTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 256;
+  cv.height = 256;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 10;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(128 + Math.cos(a) * 32, 128 + Math.sin(a) * 32);
+    ctx.lineTo(128 + Math.cos(a) * 116, 128 + Math.sin(a) * 116);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(128, 128, 118, 0, Math.PI * 2);
+  ctx.stroke();
+  const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -491,6 +534,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const localTex = makeCarbonTexture();
+  const grooveTex = era.hasGroovedTires ? makeGroovedTireTexture() : null;
+  const alloyTex = era.hasWheelCovers ? null : makeAlloyRimTexture();
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -518,8 +563,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     cowl: M(era.hasTwoToneCowl ? '#f8fafc' : livery.primary, 0.25, 0.26, { clearcoat: 1.0 }),
     accent: M(livery.accent, 0.35, 0.3),
     ti: M(0xb4b9c0, 0.95, 0.3),
-    al: M(0x3b82f6, 0.85, 0.28),
-    rb: M(0x111317, 0.04, 0.84),
+    al: M(era.hasWheelCovers ? 0x3b82f6 : 0xe2e8f0, 0.85, 0.26, alloyTex ? { map: alloyTex } : {}),
+    rb: M(era.hasGroovedTires ? 0xffffff : 0x111317, 0.04, 0.84, grooveTex ? { map: grooveTex } : {}),
     inc: M(0x9a7a3c, 0.9, 0.38, { emissive: 0x501400, emissiveIntensity: 0.55 }),
     or: M(0xff6a00, 0.3, 0.4, { emissive: 0x401a00, emissiveIntensity: 0.4 }),
     cu: M(0xb87333, 0.95, 0.3),
@@ -625,13 +670,14 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
 
   // ---- Chassis & Bodywork
   const highNose = eraId === '2009';
+  const spoonNose = eraId === '2004';
   registerPart(
     'nose',
     makeMesh(
       loftSuperellipse([
-        [2.58 * scaleLen, 0.035, highNose ? 0.26 : 0.17, highNose ? 0.34 : 0.23],
-        [2.3 * scaleLen, 0.09, highNose ? 0.24 : 0.15, highNose ? 0.39 : 0.29],
-        [1.95 * scaleLen, 0.14, 0.13, 0.36],
+        [(spoonNose ? 2.48 : 2.58) * scaleLen, 0.035, highNose ? 0.31 : spoonNose ? 0.12 : 0.17, highNose ? 0.39 : spoonNose ? 0.19 : 0.23],
+        [2.3 * scaleLen, 0.09, highNose ? 0.28 : 0.15, highNose ? 0.43 : 0.29],
+        [1.95 * scaleLen, 0.14, highNose ? 0.21 : 0.13, highNose ? 0.46 : 0.36],
         [1.55 * scaleLen, 0.2, 0.12, 0.42],
       ]),
       mat.body
@@ -702,9 +748,12 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
         ]),
         mat.cowl
       ),
-      era.hasSharkFin
-        ? bx(1.65, 0.015, eraId === '2017' ? 0.36 : 0.28, mat.body, [-1.35, 0, 0.62], [0, 0.06, 0])
-        : bx(0.5, 0.015, 0.12, mat.body, [-0.9, 0, 0.68])
+      ...(era.hasSharkFin
+        ? [
+            bx(1.65, 0.015, eraId === '2017' ? 0.38 : 0.28, mat.body, [-1.35, 0, 0.62], [0, 0.06, 0]),
+            ...(eraId === '2017' ? [bx(0.09, 0.7, 0.015, mat.cf, [-1.95 * scaleLen, 0, 0.88])] : []),
+          ]
+        : [bx(0.42, 0.015, 0.09, mat.body, [-0.85, 0, 0.66])])
     ),
     { layer: 'body', d: [-0.4, 0, 0.8] }
   );
@@ -723,7 +772,12 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
           ]),
           mat.body
         ),
-        ...[0, 1, 2, 3, 4].map((i) => bx(0.12, 0.2, 0.008, mat.cf, [-0.45 - 0.14 * i, 0, 0.39 - 0.02 * i]))
+        ...(eraId === '2004'
+          ? [
+              bx(0.16, 0.09, 0.15, mat.body, [-0.22, 0, 0.46], [0, 0.28, 0]),
+              cl(0.04, 0.22, mat.inc, [-0.62, 0, 0.44], [0, 0.24, Math.PI / 2]),
+            ]
+          : [0, 1, 2, 3, 4].map((i) => bx(0.12, 0.2, 0.008, mat.cf, [-0.45 - 0.14 * i, 0, 0.39 - 0.02 * i])))
       ),
       { p: [0, s * 0.4, 0], layer: 'body', d: [0, s * 0.65, 0.1] }
     )
@@ -763,12 +817,24 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     d: [-0.3, 0, 0],
   });
 
-  [1, -1].forEach((s) =>
-    registerPart('wake', bx(0.4, 0.012, 0.2, mat.cf, [1.7 * scaleLen, s * 0.55, 0.12], [0, 0, s * 0.15]), {
-      layer: 'body',
-      d: [0.2, s * 0.45, 0],
-    })
-  );
+  [1, -1].forEach((s) => {
+    if (eraId === '2017') {
+      registerPart(
+        'wake',
+        grp(
+          bx(0.32, 0.012, 0.22, mat.cf, [0.98 * scaleLen, s * 0.44, 0.16], [0, 0, s * 0.18]),
+          bx(0.26, 0.012, 0.18, mat.cf, [0.78 * scaleLen, s * 0.56, 0.15], [0, 0, s * 0.12]),
+          bx(0.08, 0.26, 0.014, mat.cf, [0.85 * scaleLen, s * 0.52, 0.28])
+        ),
+        { layer: 'body', d: [0.2, s * 0.45, 0] }
+      );
+    } else {
+      registerPart('wake', bx(0.4, 0.012, 0.2, mat.cf, [1.7 * scaleLen, s * 0.55, 0.12], [0, 0, s * 0.15]), {
+        layer: 'body',
+        d: [0.2, s * 0.45, 0],
+      });
+    }
+  });
 
   registerPart(
     'whl',
@@ -784,12 +850,14 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
   // ---- Wings (cambered airfoils + active flaps)
   const fwSpan = eraId === '2026' ? 1.76 : eraId === '2004' ? 1.52 : 1.94;
   const fwX = 2.72 * scaleLen;
+  const fwPylonH = highNose ? 0.23 : 0.13;
+  const fwPylonZ = highNose ? 0.21 : 0.13;
   registerPart(
     'fw',
     grp(
       makeMesh(airfoilGeo(0.32, 0.045, fwSpan), mat.cf, [fwX - 0.08, 0, 0.07]),
-      bx(0.1, 0.03, 0.13, mat.cf, [fwX - 0.38, 0.12, 0.13]),
-      bx(0.1, 0.03, 0.13, mat.cf, [fwX - 0.38, -0.12, 0.13])
+      bx(0.1, 0.025, fwPylonH, mat.cf, [fwX - 0.38, 0.12, fwPylonZ]),
+      bx(0.1, 0.025, fwPylonH, mat.cf, [fwX - 0.38, -0.12, fwPylonZ])
     ),
     { layer: 'aero', d: [0.85, 0, -0.1] }
   );
@@ -804,8 +872,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     { layer: 'aero', d: [0.5, 0, 0.55] }
   );
 
-  const rwSpan = eraId === '2009' || eraId === '2004' ? 0.94 : 1.2;
-  const rwZ = eraId === '2009' ? 0.88 : 0.74;
+  const rwSpan = eraId === '2009' ? 0.8 : eraId === '2004' ? 1.0 : 1.2;
+  const rwZ = eraId === '2009' ? 0.94 : eraId === '2004' ? 0.72 : 0.74;
   const rwX = -2.14 * scaleLen;
 
   [1, -1].forEach((s) => {
@@ -1337,6 +1405,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     },
     dispose: () => {
       localTex.dispose();
+      grooveTex?.dispose();
+      alloyTex?.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
     },
