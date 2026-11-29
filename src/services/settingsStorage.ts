@@ -1,7 +1,81 @@
-import { GameSettings, RaceConfig } from '../types/racing';
+import { AiTuningCapabilities, CarTuningSetup, GameSettings, RaceConfig } from '../types/racing';
 
 const SETTINGS_KEY = 'jackrace_settings_v1';
 const RACE_CFG_KEY = 'jackrace_racecfg_v1';
+
+export const DEFAULT_CAR_SETUP: CarTuningSetup = {
+  frontWing: 26,
+  rearWing: 24,
+  rideHeightMm: 24,
+  brakeBiasPct: 56,
+  antiRollStiffness: 6,
+  diffLockPct: 68,
+  gearRatio: 'Balanced',
+  ersMode: 'Balanced',
+};
+
+export const CAR_SETUP_PRESETS: { id: string; label: string; desc: string; setup: CarTuningSetup }[] = [
+  {
+    id: 'low-drag',
+    label: 'Monza Low Drag',
+    desc: 'Minimal wing drag, tall top gear & forward brake stability for 340+ km/h straights',
+    setup: {
+      frontWing: 12,
+      rearWing: 10,
+      rideHeightMm: 21,
+      brakeBiasPct: 58,
+      antiRollStiffness: 7,
+      diffLockPct: 74,
+      gearRatio: 'Tall',
+      ersMode: 'Attack',
+    },
+  },
+  {
+    id: 'balanced',
+    label: 'Balanced GP',
+    desc: 'All-round cornering load, neutral diff & steady tire preservation over full stints',
+    setup: { ...DEFAULT_CAR_SETUP },
+  },
+  {
+    id: 'high-df',
+    label: 'High Downforce',
+    desc: 'Max front/rear aero & short acceleration gears for tight hairpins or wet asphalt',
+    setup: {
+      frontWing: 44,
+      rearWing: 46,
+      rideHeightMm: 27,
+      brakeBiasPct: 54,
+      antiRollStiffness: 4,
+      diffLockPct: 58,
+      gearRatio: 'Short',
+      ersMode: 'Balanced',
+    },
+  },
+  {
+    id: 'quali',
+    label: 'Quali Hotlap',
+    desc: 'Low Venturi floor height, aggressive rear diff lock & maximum MGU-K Quali deployment',
+    setup: {
+      frontWing: 31,
+      rearWing: 27,
+      rideHeightMm: 19,
+      brakeBiasPct: 55,
+      antiRollStiffness: 9,
+      diffLockPct: 82,
+      gearRatio: 'Balanced',
+      ersMode: 'Quali',
+    },
+  },
+];
+
+export const DEFAULT_AI_TUNING: AiTuningCapabilities = {
+  aggression: 1.0,
+  brakingPrecision: 1.0,
+  apexAdherence: 1.0,
+  tireConservation: 1.0,
+  ersStrategy: 1.0,
+  neuralPaceScale: 1.0,
+};
 
 export const DEFAULT_SETTINGS: GameSettings = {
   controlScheme: 'auto',
@@ -23,6 +97,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   autoThrottle: false,
   stabilityAssist: 'Low',
   brakingAssist: false,
+  copilotAssist: false,
   cameraTuning: {
     fovOffset: 0,
     distanceScale: 1.0,
@@ -46,6 +121,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   sfxVolume: 0.8,
   graphicsQuality: 'Auto',
   tvMode: false,
+  carSetup: { ...DEFAULT_CAR_SETUP },
+  aiTuning: { ...DEFAULT_AI_TUNING },
+  autoApplyAiRecommendations: false,
 };
 
 export const DEFAULT_RACE_CONFIG: RaceConfig = {
@@ -79,6 +157,14 @@ export function loadSettings(): GameSettings {
       hudLayout: {
         ...DEFAULT_SETTINGS.hudLayout,
         ...(parsed.hudLayout ?? {}),
+      },
+      carSetup: {
+        ...DEFAULT_CAR_SETUP,
+        ...(parsed.carSetup ?? {}),
+      },
+      aiTuning: {
+        ...DEFAULT_AI_TUNING,
+        ...(parsed.aiTuning ?? {}),
       },
     };
   } catch {

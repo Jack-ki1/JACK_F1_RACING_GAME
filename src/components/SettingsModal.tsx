@@ -1,27 +1,45 @@
-import React, { useEffect, useState } from 'react';
-import { DEFAULT_SETTINGS, formatKeyCode } from '../services/settingsStorage';
+import React, { useEffect, useMemo, useState } from 'react';
+import { LayoutGrid, Play, RotateCcw, Sparkles } from 'lucide-react';
+import { buildTrackAiAnalysisReport } from '../engine/ai/trackLearningAnalyzer';
+import {
+  CAR_SETUP_PRESETS,
+  DEFAULT_CAR_SETUP,
+  DEFAULT_SETTINGS,
+  formatKeyCode,
+} from '../services/settingsStorage';
 import {
   AssistLevel,
   CameraMode,
+  CarTuningSetup,
+  CircuitMeta,
   ControlScheme,
+  ErsDeployMode,
   GameSettings,
+  GearRatioPreset,
   GraphicsQuality,
   KeyBindings,
+  RaceConfig,
   SpeedUnit,
   SteeringSensitivity,
+  TrackData,
 } from '../types/racing';
 
 interface SettingsModalProps {
   settings: GameSettings;
+  circuit: CircuitMeta;
+  loadedTrack: TrackData | null;
+  raceConfig: RaceConfig;
   cameraMode: CameraMode;
   steeringSensitivity: SteeringSensitivity;
   onUpdateSettings: (next: GameSettings) => void;
   onChangeCamera: (mode: CameraMode) => void;
   onChangeSteering: (s: SteeringSensitivity) => void;
-  onClose: () => void;
+  onRestartRace: () => void;
+  onBackToPaddock: () => void;
+  onContinue: () => void;
 }
 
-type SettingsTab = 'controls' | 'views' | 'audio';
+type SettingsTab = 'tuning' | 'controls' | 'views' | 'audio';
 
 const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
   { id: 'auto', label: 'Auto Detect', desc: 'Keyboard/Gamepad on desktop, Touch on mobile' },
@@ -33,6 +51,8 @@ const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
 ];
 
 const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
+const GEAR_RATIOS: GearRatioPreset[] = ['Short', 'Balanced', 'Tall'];
+const ERS_MODES: ErsDeployMode[] = ['Harvest', 'Balanced', 'Attack', 'Quali'];
 
 const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
   { key: 'throttle', label: 'Throttle / Gas' },
@@ -49,16 +69,26 @@ const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
+  circuit,
+  loadedTrack,
+  raceConfig,
   cameraMode,
   steeringSensitivity,
   onUpdateSettings,
   onChangeCamera,
   onChangeSteering,
-  onClose,
+  onRestartRace,
+  onBackToPaddock,
+  onContinue,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>('controls');
+  const [tab, setTab] = useState<SettingsTab>('tuning');
   const [listeningKey, setListeningKey] = useState<keyof KeyBindings | null>(null);
   const [gyroNotice, setGyroNotice] = useState<string | null>(null);
+
+  const aiReport = useMemo(
+    () => buildTrackAiAnalysisReport(circuit, loadedTrack, raceConfig, settings.carSetup, settings.aiTuning),
+    [circuit, loadedTrack, raceConfig, settings.carSetup, settings.aiTuning]
+  );
 
   const handleSelectControlScheme = async (scheme: ControlScheme) => {
     setGyroNotice(null);
@@ -108,12 +138,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if (e.code === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onContinue();
       }
     };
     window.addEventListener('keydown', onEscape, true);
     return () => window.removeEventListener('keydown', onEscape, true);
-  }, [listeningKey, onClose]);
+  }, [listeningKey, onContinue]);
 
   const setHudFlag = (key: keyof GameSettings['hudLayout'], val: boolean | number) => {
     onUpdateSettings({
@@ -135,34 +165,115 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
   };
 
+  const updateCarSetup = (patch: Partial<CarTuningSetup>) => {
+    onUpdateSettings({
+      ...settings,
+      carSetup: {
+        ...settings.carSetup,
+        ...patch,
+      },
+    });
+  };
+
+  // Live computed Car Performance Metrics (0..100) from current tuning setup
+  const setup = settings.carSetup;
+  const perfMetrics = useMemo(() => {
+    const topSpeed = Math.round(
+      Math.max(
+        35,
+        Math.min(
+          99,
+          82 -
+            (setup.rearWing - 24) * 0.65 -
+            (setup.frontWing - 24) * 0.25 +
+            (setup.gearRatio === 'Tall' ? 9 : setup.gearRatio === 'Short' ? -8 : 0) +
+            (setup.ersMode === 'Quali' ? 6 : setup.ersMode === 'Attack' ? 4 : 0)
+        )
+      )
+    );
+    const downforce = Math.round(
+      Math.max(
+        30,
+        Math.min(
+          99,
+          55 +
+            (setup.frontWing + setup.rearWing) * 0.42 +
+            (28 - setup.rideHeightMm) * 0.75
+        )
+      )
+    );
+    const braking = Math.round(
+      Math.max(
+        40,
+        Math.min(
+          99,
+          72 + (setup.frontWing - 20) * 0.25 + (setup.brakeBiasPct - 54) * 2.1
+        )
+      )
+    );
+    const traction = Math.round(
+      Math.max(
+        35,
+        Math.min(
+          99,
+          64 +
+            (setup.diffLockPct - 55) * 0.45 +
+            (setup.gearRatio === 'Short' ? 8 : setup.gearRatio === 'Tall' ? -5 : 2) +
+            (10 - setup.antiRollStiffness) * 1.1
+        )
+      )
+    );
+    const tireLife = Math.round(
+      Math.max(
+        35,
+        Math.min(
+          99,
+          84 -
+            Math.abs(setup.antiRollStiffness - 5) * 2.4 -
+            Math.max(0, setup.diffLockPct - 75) * 0.6 -
+            (setup.ersMode === 'Quali' ? 6 : 0)
+        )
+      )
+    );
+    return [
+      { label: 'Top Speed Vmax', val: topSpeed },
+      { label: 'Corner Downforce', val: downforce },
+      { label: 'Braking Stability', val: braking },
+      { label: 'Exit Traction', val: traction },
+      { label: 'Tire Preservation', val: tireLife },
+    ];
+  }, [setup]);
+
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 md:p-8 bg-black/45 pointer-events-auto">
-      <div className="gorace-glass rounded-[22px] sm:rounded-[24px] w-full max-w-[860px] max-h-[92dvh] flex flex-col overflow-hidden text-[#1a1d20] shadow-2xl">
-        {/* Header */}
-        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-black/[0.08] flex items-center justify-between gap-3">
+    <div className="fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 md:p-8 bg-black/62 pointer-events-auto">
+      <div className="gorace-glass rounded-[22px] sm:rounded-[24px] w-full max-w-[900px] max-h-[92dvh] flex flex-col overflow-hidden text-[#1a1d20] shadow-2xl">
+        {/* Pause Header */}
+        <div className="px-4 sm:px-6 py-4 border-b border-black/[0.08] flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-[10.5px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
-              JACK RACE · CONFIGURATION
+              RACE PAUSED · {circuit.name} · JR-{raceConfig.carEra.slice(-2)}
             </div>
             <h2 className="text-[22px] sm:text-[26px] font-light tracking-[-0.02em] leading-tight">
-              Game Settings
+              Car Setup & Race Settings
             </h2>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => onUpdateSettings(structuredClone(DEFAULT_SETTINGS))}
-              className="px-3 sm:px-4 min-h-[40px] rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[12px] sm:text-[12.5px] font-medium transition-colors cursor-pointer"
+              onClick={onRestartRace}
+              className="px-3.5 min-h-[38px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              Reset
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Restart</span>
             </button>
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 sm:px-5 min-h-[40px] rounded-full bg-[#1a1d20] hover:bg-[#2c3136] text-white text-[12.5px] sm:text-[13px] font-medium transition-colors cursor-pointer"
+              onClick={onBackToPaddock}
+              className="px-3.5 min-h-[38px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              Done
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Paddock</span>
             </button>
           </div>
         </div>
@@ -171,9 +282,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="px-4 sm:px-6 pt-3 pb-2 flex items-center gap-2 border-b border-black/[0.06] overflow-x-auto no-scrollbar shrink-0">
           {(
             [
-              { id: 'controls', label: 'Controls & Devices' },
-              { id: 'views', label: 'View Areas & Camera' },
-              { id: 'audio', label: 'Audio, TV & Graphics' },
+              { id: 'tuning', label: 'Car Tuning & Setup' },
+              { id: 'controls', label: 'Controls & Assists' },
+              { id: 'views', label: 'Camera & HUD' },
+              { id: 'audio', label: 'Audio & Display' },
             ] as const
           ).map((t) => (
             <button
@@ -191,11 +303,214 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           ))}
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto gorace-scroll p-4 sm:p-6 space-y-6">
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto gorace-scroll p-4 sm:p-6 space-y-5">
+          {tab === 'tuning' && (
+            <>
+              {/* Quick Engineering Presets + AI Track Setup Button */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {CAR_SETUP_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => updateCarSetup(preset.setup)}
+                      title={preset.desc}
+                      className="px-3 py-1.5 rounded-xl bg-white/70 hover:bg-white text-[12px] font-medium border border-black/10 transition-colors cursor-pointer"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => updateCarSetup(aiReport.recommendedSetup)}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Apply AI {circuit.name} Setup</span>
+                </button>
+              </div>
+
+              {/* Live Calculated Car Balance & Performance Profile */}
+              <div className="p-4 rounded-[16px] bg-white/60 grid grid-cols-2 sm:grid-cols-5 gap-3">
+                {perfMetrics.map((m) => (
+                  <div key={m.label}>
+                    <div className="flex items-center justify-between text-[11px] font-medium text-[#3d4349]">
+                      <span className="truncate">{m.label}</span>
+                      <span className="font-mono-tabular font-semibold">{m.val}</span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-black/10 overflow-hidden mt-1.5">
+                      <div
+                        className="h-full rounded-full bg-[#1a1d20] transition-[width] duration-150"
+                        style={{ width: `${m.val}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 4 Deep F1 Setup Subsystems */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* 1. Aerodynamics & Wings */}
+                <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+                  <h4 className="text-[13px] font-semibold">1. Aerodynamics & Ground Effect</h4>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Front Wing Angle (Turn-in Bite)</span>
+                      <span className="font-mono-tabular font-semibold">{setup.frontWing} / 50</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={50}
+                      step={1}
+                      value={setup.frontWing}
+                      onChange={(e) => updateCarSetup({ frontWing: +e.target.value })}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Rear Wing Angle (Stability vs Drag)</span>
+                      <span className="font-mono-tabular font-semibold">{setup.rearWing} / 50</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={50}
+                      step={1}
+                      value={setup.rearWing}
+                      onChange={(e) => updateCarSetup({ rearWing: +e.target.value })}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Underfloor Ride Height (Venturi Suction)</span>
+                      <span className="font-mono-tabular font-semibold">{setup.rideHeightMm} mm</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={18}
+                      max={42}
+                      step={1}
+                      value={setup.rideHeightMm}
+                      onChange={(e) => updateCarSetup({ rideHeightMm: +e.target.value })}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* 2. Brakes & Suspension Geometry */}
+                <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+                  <h4 className="text-[13px] font-semibold">2. Braking & Suspension Geometry</h4>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Front Brake Bias</span>
+                      <span className="font-mono-tabular font-semibold">{setup.brakeBiasPct}% Front</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={50}
+                      max={62}
+                      step={0.5}
+                      value={setup.brakeBiasPct}
+                      onChange={(e) => updateCarSetup({ brakeBiasPct: +e.target.value })}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>Anti-Roll Bar Stiffness (Roll vs Curbs)</span>
+                      <span className="font-mono-tabular font-semibold">{setup.antiRollStiffness} / 10</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      step={1}
+                      value={setup.antiRollStiffness}
+                      onChange={(e) => updateCarSetup({ antiRollStiffness: +e.target.value })}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between text-[12px] mb-1">
+                      <span>On-Throttle Differential Lock</span>
+                      <span className="font-mono-tabular font-semibold">{setup.diffLockPct}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={40}
+                      max={95}
+                      step={1}
+                      value={setup.diffLockPct}
+                      onChange={(e) => updateCarSetup({ diffLockPct: +e.target.value })}
+                      className="w-full accent-[#1a1d20] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                {/* 3. Gearbox Final Drive */}
+                <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
+                  <h4 className="text-[13px] font-semibold">3. 8-Speed Gearbox Final Drive</h4>
+                  <p className="text-[11.5px] text-[#555b62]">
+                    Short boosts corner-exit punch; Tall raises straight-line Vmax.
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
+                    {GEAR_RATIOS.map((gr) => (
+                      <button
+                        key={gr}
+                        type="button"
+                        onClick={() => updateCarSetup({ gearRatio: gr })}
+                        className={`py-2 rounded-lg text-[12px] cursor-pointer ${
+                          setup.gearRatio === gr
+                            ? 'bg-white font-semibold shadow-xs'
+                            : 'text-[#4c5258]'
+                        }`}
+                      >
+                        {gr}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4. Powertrain ERS Energy Map */}
+                <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
+                  <h4 className="text-[13px] font-semibold">4. MGU-K Hybrid ERS Deployment Map</h4>
+                  <p className="text-[11.5px] text-[#555b62]">
+                    Balances battery regeneration on braking against full-straight electrical output.
+                  </p>
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/[0.07]">
+                    {ERS_MODES.map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => updateCarSetup({ ersMode: mode })}
+                        className={`py-2 rounded-lg text-[11.5px] cursor-pointer ${
+                          setup.ersMode === mode
+                            ? 'bg-white font-semibold shadow-xs'
+                            : 'text-[#4c5258]'
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
           {tab === 'controls' && (
             <>
-              {/* Control Scheme Picker */}
               <div>
                 <h3 className="text-[14px] font-semibold mb-2.5">Preferred Control Method</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -227,7 +542,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 )}
               </div>
 
-              {/* Steering & Assists Tuning */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
                   <h4 className="text-[13px] font-semibold">Steering Calibration</h4>
@@ -312,7 +626,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                {/* Assists */}
                 <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
                   <h4 className="text-[13px] font-semibold">Driving Assists</h4>
 
@@ -350,6 +663,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </label>
 
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div>
+                      <div className="text-[13px] font-medium">AI Adaptive Co-Pilot</div>
+                      <div className="text-[11px] text-[#555b62]">
+                        Blends neural safety inputs during oversteer risk and fades as skill grows
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={settings.copilotAssist}
+                      onChange={(e) =>
+                        onUpdateSettings({ ...settings, copilotAssist: e.target.checked })
+                      }
+                      className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    />
+                  </label>
+
                   <div>
                     <div className="text-[12px] font-medium mb-1">Stability Control</div>
                     <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
@@ -372,7 +702,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Keyboard / Remote Remapper */}
               <div className="p-4 rounded-[16px] bg-white/55">
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="text-[13px] font-semibold">Custom Key & TV D-Pad Bindings</h4>
@@ -412,7 +741,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {tab === 'views' && (
             <>
-              {/* Camera Perspective & Framing */}
               <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
                 <h3 className="text-[14px] font-semibold">Camera View & Framing</h3>
 
@@ -524,9 +852,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
               </div>
 
-              {/* HUD View Areas & TV Overscan Safe Margins */}
               <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
-                <h3 className="text-[14px] font-semibold">HUD View Areas & Screen Safe Zone</h3>
+                <h3 className="text-[14px] font-semibold">HUD Terrain & Screen Safe Zone</h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -564,15 +891,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-2 gap-2.5 pt-1">
                   {(
                     [
-                      { key: 'showLeaderboard', label: 'Race Leaderboard' },
-                      { key: 'showTiming', label: 'Lap & Sector Timing' },
                       { key: 'showMinimap', label: 'Track Minimap' },
-                      { key: 'showElevation', label: 'Elevation Graph' },
-                      { key: 'showTelemetry', label: 'Speedo & ERS/DRS' },
-                      { key: 'showKeybinds', label: 'Controls Legend' },
+                      { key: 'showElevation', label: 'Elevation Terrain Graph' },
                     ] as const
                   ).map((panel) => (
                     <label
@@ -595,7 +918,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {tab === 'audio' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {/* Audio Mixer */}
               <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
                 <h3 className="text-[14px] font-semibold">Procedural Audio Mixer</h3>
 
@@ -621,7 +943,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div>
                   <div className="flex justify-between text-[12px] mb-1">
-                    <span>V6 Hybrid Engine & ERS</span>
+                    <span>Engine & ERS Synthesizer</span>
                     <span className="font-mono-tabular">
                       {Math.round(settings.engineVolume * 100)}%
                     </span>
@@ -660,7 +982,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              {/* Units, Graphics & TV Mode */}
               <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
                 <h3 className="text-[14px] font-semibold">Display, TV & Units</h3>
 
@@ -732,6 +1053,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           )}
+        </div>
+
+        {/* Sticky Bottom Footer with Continue Button */}
+        <div className="px-4 sm:px-6 py-3.5 border-t border-black/[0.08] bg-white/40 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                onUpdateSettings(
+                  tab === 'tuning'
+                    ? { ...settings, carSetup: { ...DEFAULT_CAR_SETUP } }
+                    : structuredClone(DEFAULT_SETTINGS)
+                )
+              }
+              className="px-3.5 min-h-[40px] rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[12.5px] font-medium transition-colors cursor-pointer"
+            >
+              {tab === 'tuning' ? 'Reset Car Setup' : 'Reset All'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onContinue}
+            className="px-6 min-h-[42px] rounded-full bg-[#1a1d20] hover:bg-[#2c3136] text-white text-[13.5px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-md"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>Continue Race</span>
+          </button>
         </div>
       </div>
     </div>

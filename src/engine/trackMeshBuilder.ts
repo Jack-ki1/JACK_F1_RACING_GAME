@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CustomTrackTheme, TrackData } from '../types/racing';
+import { getDeviceProfile } from './deviceProfile';
 import { ProceduralTexturePack } from './proceduralTextures';
+import { TrackAssetPool } from './trackAssetPool';
 
 export interface TrackSceneHandle {
   group: THREE.Group;
@@ -14,6 +16,24 @@ export interface TrackSceneHandle {
 
 export const TRACK_HALF_WIDTH = 7.0;
 export const RUNOFF_HALF_WIDTH = 12.6;
+
+// Pre-computed trigonometric LUT for terrain height & biome noise (eliminates thousands of Math.sin/cos calls)
+const TRIG_LUT_SIZE = 4096;
+const TRIG_LUT_MASK = TRIG_LUT_SIZE - 1;
+const RAD_TO_LUT = TRIG_LUT_SIZE / (Math.PI * 2);
+const SIN_LUT = new Float32Array(TRIG_LUT_SIZE);
+const COS_LUT = new Float32Array(TRIG_LUT_SIZE);
+for (let i = 0; i < TRIG_LUT_SIZE; i++) {
+  const angle = (i / TRIG_LUT_SIZE) * Math.PI * 2;
+  SIN_LUT[i] = Math.sin(angle);
+  COS_LUT[i] = Math.cos(angle);
+}
+function fastSin(rad: number): number {
+  return SIN_LUT[((rad * RAD_TO_LUT) | 0) & TRIG_LUT_MASK];
+}
+function fastCos(rad: number): number {
+  return COS_LUT[((rad * RAD_TO_LUT) | 0) & TRIG_LUT_MASK];
+}
 
 type VenueBiome = 'alpine' | 'desert' | 'street' | 'parkland';
 
@@ -363,8 +383,10 @@ function isOffsetClearOfTrack(
 
 export function buildTrackScene(
   track: TrackData,
-  textures: ProceduralTexturePack
+  textures: ProceduralTexturePack,
+  externalPool?: TrackAssetPool
 ): TrackSceneHandle {
+  const pool = externalPool ?? new TrackAssetPool();
   const group = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -379,19 +401,20 @@ export function buildTrackScene(
     return m;
   };
 
+  const device = getDeviceProfile();
   const samples = track.samples;
   const n = samples.length;
 
   // 1. Vertex-Colored Multi-Biome Terrain + Distant Mountain Horizon Ridges
   const extent = Math.max(track.bounds.radius * 4.6, 2500);
-  const segs = 96;
+  const segs = device.isMobileOrTablet ? 48 : 80;
   const terrainGeo = trackGeo(new THREE.PlaneGeometry(extent * 2, extent * 2, segs, segs));
   terrainGeo.rotateX(-Math.PI / 2);
   terrainGeo.translate(track.bounds.centerX, 0, track.bounds.centerZ);
 
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const vColors = new Float32Array(posAttr.count * 3);
-  const stride = Math.max(4, Math.floor(n / 180));
+  const stride = Math.max(4, Math.floor(n / (device.isMobileOrTablet ? 110 : 160)));
   const tmpCol = new THREE.Color();
   const cVerge = new THREE.Color(profile.cVerge);
   const cMid = new THREE.Color(profile.cMid);
@@ -419,7 +442,7 @@ export function buildTrackScene(
         minNearbyY = sp.y;
       }
     }
-    const dist = Math.sqrt(bestDistSq);
+    const dist = bestDistSq >= 192 * 192 ? 192 : Math.sqrt(bestDistSq);
     const datumY = minNearbyY < Infinity ? minNearbyY : bestY;
     const blend = Math.max(0, Math.min(1, 1 - (dist - 32) / 160));
     const smoothBlend = blend * blend * (3 - 2 * blend);
@@ -431,11 +454,11 @@ export function buildTrackScene(
       ridgeZone *
       profile.ridgeScale *
       (84 +
-        Math.sin(vx * 0.0042) * Math.cos(vz * 0.0038) * 42 +
-        Math.sin(vx * 0.011 + vz * 0.009) * 20);
+        fastSin(vx * 0.0042) * fastCos(vz * 0.0038) * 42 +
+        fastSin(vx * 0.011 + vz * 0.009) * 20);
 
     const farRoll =
-      Math.sin(vx * 0.0055) * Math.cos(vz * 0.0055) * 3.1 +
+      fastSin(vx * 0.0055) * fastCos(vz * 0.0055) * 3.1 +
       mountainRidge;
 
     const roadDatum = datumY - 0.56;
@@ -445,8 +468,8 @@ export function buildTrackScene(
 
     // Organic vertex biome tinting (eliminates flat grass carpet tiling)
     const patchNoise =
-      Math.sin(vx * 0.023 + vz * 0.017) * 0.5 +
-      Math.cos(vx * 0.051 - vz * 0.044) * 0.5;
+      fastSin(vx * 0.023 + vz * 0.017) * 0.5 +
+      fastCos(vx * 0.051 - vz * 0.044) * 0.5;
     tmpCol.copy(cMid);
     if (dist < 48) {
       tmpCol.lerp(cVerge, Math.max(0, 1 - (dist - 16) / 32) * 0.65);
@@ -538,17 +561,18 @@ export function buildTrackScene(
   rightVerge.receiveShadow = true;
   group.add(leftVerge, rightVerge);
 
-  // 2. Asphalt Track Ribbon (14m wide with micro-grain normal map & specular clearcoat)
+  // 2. Asphalt Track Ribbon (14m wide with micro-grain normal map + dynamic wet puddle shader)
   const vRepeatAsphalt = track.totalLength / 14;
   const asphaltGeo = trackGeo(
     buildRibbonGeometry(samples, -TRACK_HALF_WIDTH, TRACK_HALF_WIDTH, 0.02, vRepeatAsphalt)
   );
+  const wetUniform = { value: 0 };
   const asphaltMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.asphaltMap,
-      normalMap: textures.asphaltNormalMap,
+      normalMap: device.isMobilePhone ? undefined : textures.asphaltNormalMap,
       normalScale: new THREE.Vector2(0.5, 0.5),
-      roughnessMap: textures.asphaltRoughnessMap,
+      roughnessMap: device.isMobilePhone ? undefined : textures.asphaltRoughnessMap,
       roughness: 0.78,
       metalness: 0.06,
       envMapIntensity: 1.0,
@@ -557,6 +581,43 @@ export function buildTrackScene(
       polygonOffsetUnits: -1,
     })
   );
+  asphaltMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = wetUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec2 vTrackUv;
+varying vec3 vTrackWPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vTrackUv = uv;
+vTrackWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uWetness;
+varying vec2 vTrackUv;
+varying vec3 vTrackWPos;
+float puddleNoise(vec2 p) {
+  return sin(p.x * 0.28 + sin(p.y * 0.17)) * 0.5 + cos(p.y * 0.21 - p.x * 0.19) * 0.5;
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+if (uWetness > 0.01) {
+  float groove = 1.0 - smoothstep(0.18, 0.44, abs(vTrackUv.x - 0.5));
+  float nPuddle = puddleNoise(vTrackWPos.xz * 0.65);
+  float puddle = smoothstep(-0.1, 0.55, nPuddle + groove * 0.28);
+  roughnessFactor = mix(roughnessFactor, 0.04, puddle * uWetness * 0.92);
+}`
+      );
+  };
   const asphaltMesh = new THREE.Mesh(asphaltGeo, asphaltMat);
   asphaltMesh.receiveShadow = true;
   group.add(asphaltMesh);
@@ -736,8 +797,8 @@ export function buildTrackScene(
   const leftTecproMesh = new THREE.Mesh(leftTecproGeo, tecproMat);
   const rightTecproMesh = new THREE.Mesh(rightTecproGeo, tecproMat);
   [leftBarrierMesh, rightBarrierMesh, leftTecproMesh, rightTecproMesh].forEach((m) => {
-    m.castShadow = true;
-    m.receiveShadow = true;
+    m.castShadow = false;
+    m.receiveShadow = !device.isMobilePhone;
   });
   group.add(leftBarrierMesh, rightBarrierMesh, leftTecproMesh, rightTecproMesh);
 
@@ -755,10 +816,10 @@ export function buildTrackScene(
   const rightFenceMesh = new THREE.Mesh(rightFenceGeo, fenceMat);
   group.add(leftFenceMesh, rightFenceMesh);
 
-  // Instanced Catch Fence Support Posts + Digital Marshal LED Panels
-  const postPositions: THREE.Matrix4[] = [];
-  const marshalPanelTransforms: THREE.Matrix4[] = [];
-  const tireStackTransforms: THREE.Matrix4[] = [];
+  // Instanced Catch Fence Support Posts + Digital Marshal LED Panels (pooled)
+  pool.resetMatrixScratch('fencePosts');
+  pool.resetMatrixScratch('marshalPanels');
+  pool.resetMatrixScratch('tireStacks');
   const fPostDummy = new THREE.Object3D();
   const postStep = Math.max(4, Math.floor(n / 130));
   for (let i = 0; i < n; i += postStep) {
@@ -776,7 +837,7 @@ export function buildTrackScene(
       fPostDummy.rotation.set(0, yaw, side * -0.14);
       fPostDummy.scale.set(1, 1, 1);
       fPostDummy.updateMatrix();
-      postPositions.push(fPostDummy.matrix.clone());
+      pool.pushMatrixScratch('fencePosts', fPostDummy.matrix);
 
       // Periodic LED Marshal Flag Panels
       if (i % (postStep * 6) === 0 && side === 1) {
@@ -788,7 +849,7 @@ export function buildTrackScene(
         fPostDummy.rotation.set(0, yaw, 0);
         fPostDummy.scale.set(1, 1, 1);
         fPostDummy.updateMatrix();
-        marshalPanelTransforms.push(fPostDummy.matrix.clone());
+        pool.pushMatrixScratch('marshalPanels', fPostDummy.matrix);
       }
     }
 
@@ -805,58 +866,93 @@ export function buildTrackScene(
         fPostDummy.rotation.set(0, yaw, 0);
         fPostDummy.scale.set(1, 1, 1);
         fPostDummy.updateMatrix();
-        tireStackTransforms.push(fPostDummy.matrix.clone());
+        pool.pushMatrixScratch('tireStacks', fPostDummy.matrix);
       }
     }
   }
-  if (postPositions.length > 0) {
-    const fPostGeo = trackGeo(new THREE.BoxGeometry(0.11, 3.3, 0.11));
-    const fPostMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.78, roughness: 0.36 }));
-    const fPosts = new THREE.InstancedMesh(fPostGeo, fPostMat, postPositions.length);
-    postPositions.forEach((m, idx) => fPosts.setMatrixAt(idx, m));
+  const postScratch = pool.getMatrixScratch('fencePosts');
+  if (postScratch.count > 0) {
+    const fPostGeo = pool.getGeometry('prop:fencePost', () => new THREE.BoxGeometry(0.11, 3.3, 0.11));
+    const fPostMat = pool.getMaterial(
+      'prop:fencePost',
+      () => new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.78, roughness: 0.36 })
+    );
+    const fPosts = pool.acquireInstancedMesh('im:fencePosts', fPostGeo, fPostMat, postScratch.count);
+    for (let idx = 0; idx < postScratch.count; idx++) fPosts.setMatrixAt(idx, postScratch.list[idx]);
     fPosts.instanceMatrix.needsUpdate = true;
     fPosts.computeBoundingSphere();
     group.add(fPosts);
   }
-  if (marshalPanelTransforms.length > 0) {
-    const mpGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.9, 1.1));
-    const mpMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x052e16,
-        emissive: 0x10b981,
-        emissiveIntensity: 1.25,
-        roughness: 0.3,
-      })
+  const marshalScratch = pool.getMatrixScratch('marshalPanels');
+  if (marshalScratch.count > 0) {
+    const mpGeo = pool.getGeometry('prop:marshalPanel', () => new THREE.BoxGeometry(0.18, 0.9, 1.1));
+    const mpMat = pool.getMaterial(
+      'prop:marshalPanel',
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: 0x052e16,
+          emissive: 0x10b981,
+          emissiveIntensity: 1.25,
+          roughness: 0.3,
+        })
     );
-    const panels = new THREE.InstancedMesh(mpGeo, mpMat, marshalPanelTransforms.length);
-    marshalPanelTransforms.forEach((m, idx) => panels.setMatrixAt(idx, m));
+    const panels = pool.acquireInstancedMesh('im:marshalPanels', mpGeo, mpMat, marshalScratch.count);
+    for (let idx = 0; idx < marshalScratch.count; idx++) panels.setMatrixAt(idx, marshalScratch.list[idx]);
     panels.instanceMatrix.needsUpdate = true;
     panels.computeBoundingSphere();
     group.add(panels);
   }
-  if (tireStackTransforms.length > 0) {
-    const tireWallGeo = trackGeo(new THREE.CylinderGeometry(0.45, 0.45, 0.92, 12));
-    const tireWallMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x181a1e, roughness: 0.88 }));
-    const tireStacks = new THREE.InstancedMesh(tireWallGeo, tireWallMat, tireStackTransforms.length);
-    tireStackTransforms.forEach((m, idx) => tireStacks.setMatrixAt(idx, m));
+  const tireScratch = pool.getMatrixScratch('tireStacks');
+  if (tireScratch.count > 0) {
+    const tireWallGeo = pool.getGeometry(
+      'prop:tireStack',
+      () => new THREE.CylinderGeometry(0.45, 0.45, 0.92, 12)
+    );
+    const tireWallMat = pool.getMaterial(
+      'prop:tireStack',
+      () => new THREE.MeshStandardMaterial({ color: 0x181a1e, roughness: 0.88 })
+    );
+    const tireStacks = pool.acquireInstancedMesh(
+      'im:tireStacks',
+      tireWallGeo,
+      tireWallMat,
+      tireScratch.count
+    );
+    for (let idx = 0; idx < tireScratch.count; idx++) tireStacks.setMatrixAt(idx, tireScratch.list[idx]);
     tireStacks.instanceMatrix.needsUpdate = true;
     tireStacks.computeBoundingSphere();
     group.add(tireStacks);
   }
 
-  // 4b. Braking Distance Marker Boards (150m, 100m, 50m) + Corner Chevron Boards + DRS Zone Signs
+  // 4b. Braking Distance Marker Boards (150m, 100m, 50m) + Corner Chevron Boards + DRS Zone Signs (pooled)
   const segLen = track.totalLength / n;
-  const boardGeo = trackGeo(new THREE.BoxGeometry(1.18, 1.18, 0.14));
+  const boardGeo = pool.getGeometry('prop:markerBoard', () => new THREE.BoxGeometry(1.18, 1.18, 0.14));
   const boardMats = [
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.board150Map, roughness: 0.4 })),
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.board100Map, roughness: 0.4 })),
-    trackMat(new THREE.MeshStandardMaterial({ map: textures.board50Map, roughness: 0.4 })),
+    pool.getMaterial('prop:board150', () => new THREE.MeshStandardMaterial({ map: textures.board150Map, roughness: 0.4 })),
+    pool.getMaterial('prop:board100', () => new THREE.MeshStandardMaterial({ map: textures.board100Map, roughness: 0.4 })),
+    pool.getMaterial('prop:board50', () => new THREE.MeshStandardMaterial({ map: textures.board50Map, roughness: 0.4 })),
   ];
-  const drsBoardMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.drsBoardMap, roughness: 0.4 }));
-  const postGeo = trackGeo(new THREE.BoxGeometry(0.12, 1.65, 0.12));
-  const postMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 }));
-  const chevGeo = trackGeo(new THREE.BoxGeometry(3.2, 1.4, 0.16));
-  const chevMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.chevronMap, roughness: 0.45 }));
+  const drsBoardMat = pool.getMaterial(
+    'prop:drsBoard',
+    () => new THREE.MeshStandardMaterial({ map: textures.drsBoardMap, roughness: 0.4 })
+  );
+  const postGeo = pool.getGeometry('prop:signPost', () => new THREE.BoxGeometry(0.12, 1.65, 0.12));
+  const postMat = pool.getMaterial(
+    'prop:signPost',
+    () => new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.4 })
+  );
+  const chevGeo = pool.getGeometry('prop:chevron', () => new THREE.BoxGeometry(3.2, 1.4, 0.16));
+  const chevMat = pool.getMaterial(
+    'prop:chevron',
+    () => new THREE.MeshStandardMaterial({ map: textures.chevronMap, roughness: 0.45 })
+  );
+
+  const boardScratchKeys = ['board150', 'board100', 'board50'] as const;
+  boardScratchKeys.forEach((k) => pool.resetMatrixScratch(k));
+  pool.resetMatrixScratch('drsBoard');
+  pool.resetMatrixScratch('signPosts');
+  pool.resetMatrixScratch('chevrons');
+  const signDummy = new THREE.Object3D();
 
   let lastBrakeZoneIdx = -999;
   for (let i = 10; i < n - 10; i++) {
@@ -879,14 +975,15 @@ export function buildTrackScene(
         const bz = bs.position.z + bs.right.z * off;
         const yaw = Math.atan2(bs.tangent.x, bs.tangent.z);
 
-        const boardMesh = new THREE.Mesh(boardGeo, boardMats[b.matIdx]);
-        boardMesh.position.set(bx, bs.position.y + 1.68, bz);
-        boardMesh.rotation.y = yaw;
-        boardMesh.castShadow = true;
+        signDummy.position.set(bx, bs.position.y + 1.68, bz);
+        signDummy.rotation.set(0, yaw, 0);
+        signDummy.scale.set(1, 1, 1);
+        signDummy.updateMatrix();
+        pool.pushMatrixScratch(boardScratchKeys[b.matIdx], signDummy.matrix);
 
-        const postMesh = new THREE.Mesh(postGeo, postMat);
-        postMesh.position.set(bx, bs.position.y + 0.82, bz);
-        group.add(boardMesh, postMesh);
+        signDummy.position.set(bx, bs.position.y + 0.82, bz);
+        signDummy.updateMatrix();
+        pool.pushMatrixScratch('signPosts', signDummy.matrix);
       }
 
       const apexOff = side * (RUNOFF_HALF_WIDTH + 0.6);
@@ -894,11 +991,11 @@ export function buildTrackScene(
         const as = samples[i];
         const ax = as.position.x + as.right.x * apexOff;
         const az = as.position.z + as.right.z * apexOff;
-        const chevMesh = new THREE.Mesh(chevGeo, chevMat);
-        chevMesh.position.set(ax, as.position.y + 1.75, az);
-        chevMesh.rotation.y = Math.atan2(as.tangent.x, as.tangent.z) + side * 0.35;
-        chevMesh.castShadow = true;
-        group.add(chevMesh);
+        signDummy.position.set(ax, as.position.y + 1.75, az);
+        signDummy.rotation.set(0, Math.atan2(as.tangent.x, as.tangent.z) + side * 0.35, 0);
+        signDummy.scale.set(1, 1, 1);
+        signDummy.updateMatrix();
+        pool.pushMatrixScratch('chevrons', signDummy.matrix);
       }
     }
   }
@@ -911,34 +1008,69 @@ export function buildTrackScene(
     if (Math.abs(ds.curvature) < 0.0028 && isOffsetClearOfTrack(samples, dIdx, dOff, TRACK_HALF_WIDTH + 2)) {
       const dx = ds.position.x + ds.right.x * dOff;
       const dz = ds.position.z + ds.right.z * dOff;
-      const drsMesh = new THREE.Mesh(boardGeo, drsBoardMat);
-      drsMesh.position.set(dx, ds.position.y + 1.65, dz);
-      drsMesh.rotation.y = Math.atan2(ds.tangent.x, ds.tangent.z);
-      const dPost = new THREE.Mesh(postGeo, postMat);
-      dPost.position.set(dx, ds.position.y + 0.82, dz);
-      group.add(drsMesh, dPost);
+      const yaw = Math.atan2(ds.tangent.x, ds.tangent.z);
+
+      signDummy.position.set(dx, ds.position.y + 1.65, dz);
+      signDummy.rotation.set(0, yaw, 0);
+      signDummy.scale.set(1, 1, 1);
+      signDummy.updateMatrix();
+      pool.pushMatrixScratch('drsBoard', signDummy.matrix);
+
+      signDummy.position.set(dx, ds.position.y + 0.82, dz);
+      signDummy.updateMatrix();
+      pool.pushMatrixScratch('signPosts', signDummy.matrix);
     }
   }
+
+  const addInstancedGroup = (
+    imKey: string,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    scratchKey: string
+  ) => {
+    const scratch = pool.getMatrixScratch(scratchKey);
+    if (scratch.count === 0) return;
+    const im = pool.acquireInstancedMesh(imKey, geo, mat, scratch.count);
+    for (let i = 0; i < scratch.count; i++) im.setMatrixAt(i, scratch.list[i]);
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    group.add(im);
+  };
+  boardScratchKeys.forEach((key, idx) =>
+    addInstancedGroup(`im:${key}`, boardGeo, boardMats[idx], key)
+  );
+  addInstancedGroup('im:drsBoard', boardGeo, drsBoardMat, 'drsBoard');
+  addInstancedGroup('im:signPosts', postGeo, postMat, 'signPosts');
+  addInstancedGroup('im:chevrons', chevGeo, chevMat, 'chevrons');
 
   // 4c. Overhead Trackside Sponsor/Marshal Bridge (~36% around circuit)
   const bridgeIdx = Math.floor(n * 0.36);
   const brSample = samples[bridgeIdx];
+  const bannerMat = pool.getMaterial(
+    'prop:banner',
+    () => new THREE.MeshStandardMaterial({ map: textures.bannerMap, roughness: 0.55 })
+  );
   if (Math.abs(brSample.curvature) < 0.004 && isOffsetClearOfTrack(samples, bridgeIdx, -11, 8)) {
     const brGroup = new THREE.Group();
     brGroup.position.copy(brSample.position);
     brGroup.rotation.y = Math.atan2(brSample.tangent.x, brSample.tangent.z);
 
-    const brMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.35 }));
-    const brFaceMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.bannerMap, roughness: 0.5 }));
-    const colGeo = trackGeo(new THREE.BoxGeometry(0.9, 7.0, 1.4));
+    const brMat = pool.getMaterial(
+      'prop:bridgeSteel',
+      () => new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.35 })
+    );
+    const colGeo = pool.getGeometry('prop:bridgeCol', () => new THREE.BoxGeometry(0.9, 7.0, 1.4));
     const brL = new THREE.Mesh(colGeo, brMat);
     brL.position.set(-RUNOFF_HALF_WIDTH + 1.0, 3.5, 0);
     const brR = new THREE.Mesh(colGeo, brMat);
     brR.position.set(RUNOFF_HALF_WIDTH - 1.0, 3.5, 0);
-    const deckGeo = trackGeo(new THREE.BoxGeometry(RUNOFF_HALF_WIDTH * 2 - 0.8, 1.6, 2.2));
-    const deck = new THREE.Mesh(deckGeo, brFaceMat);
+    const deckGeo = pool.getGeometry(
+      'prop:bridgeDeck',
+      () => new THREE.BoxGeometry(RUNOFF_HALF_WIDTH * 2 - 0.8, 1.6, 2.2)
+    );
+    const deck = new THREE.Mesh(deckGeo, bannerMat);
     deck.position.set(0, 6.8, 0);
-    deck.castShadow = true;
+    deck.castShadow = !device.isMobileOrTablet;
     brGroup.add(brL, brR, deck);
     group.add(brGroup);
   }
@@ -949,77 +1081,119 @@ export function buildTrackScene(
   sfGroup.position.copy(sf.position);
   sfGroup.rotation.y = Math.atan2(sf.tangent.x, sf.tangent.z);
 
-  const sfGeo = trackGeo(new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.6, 2.8));
-  sfGeo.rotateX(-Math.PI / 2);
-  const sfMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: textures.startFinishMap,
-      roughness: 0.7,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    })
+  const sfGeo = pool.getGeometry('sf:strip', () => {
+    const g = new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.6, 2.8);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  });
+  const sfMat = pool.getMaterial(
+    'sf:strip',
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: textures.startFinishMap,
+        roughness: 0.7,
+        polygonOffset: true,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+      })
   );
   const sfStrip = new THREE.Mesh(sfGeo, sfMat);
   sfStrip.position.y = 0.04;
   sfStrip.receiveShadow = true;
   sfGroup.add(sfStrip);
 
-  // Staggered Starting Grid Boxes (12 grid slots)
-  const gridLineMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.58 }));
-  const gridFrontGeo = trackGeo(new THREE.PlaneGeometry(2.5, 0.16));
-  gridFrontGeo.rotateX(-Math.PI / 2);
-  const gridSideGeo = trackGeo(new THREE.PlaneGeometry(0.16, 1.9));
-  gridSideGeo.rotateX(-Math.PI / 2);
+  // Staggered Starting Grid Boxes (12 grid slots batched into 2 pooled InstancedMeshes)
+  const gridLineMat = pool.getMaterial(
+    'sf:gridLine',
+    () => new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.58 })
+  );
+  const gridFrontGeo = pool.getGeometry('sf:gridFront', () => {
+    const g = new THREE.PlaneGeometry(2.5, 0.16);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  });
+  const gridSideGeo = pool.getGeometry('sf:gridSide', () => {
+    const g = new THREE.PlaneGeometry(0.16, 1.9);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  });
 
+  const gridFrontIm = pool.acquireInstancedMesh('im:gridFront', gridFrontGeo, gridLineMat, 12);
+  const gridSideIm = pool.acquireInstancedMesh('im:gridSide', gridSideGeo, gridLineMat, 24);
+  const gDummy = new THREE.Object3D();
   for (let slot = 0; slot < 12; slot++) {
     const laneX = slot % 2 === 0 ? -2.4 : 2.4;
     const slotZ = -5.6 - slot * 7.2;
-    const gF = new THREE.Mesh(gridFrontGeo, gridLineMat);
-    gF.position.set(laneX, 0.042, slotZ);
-    const gL = new THREE.Mesh(gridSideGeo, gridLineMat);
-    gL.position.set(laneX - 1.17, 0.042, slotZ - 0.9);
-    const gR = new THREE.Mesh(gridSideGeo, gridLineMat);
-    gR.position.set(laneX + 1.17, 0.042, slotZ - 0.9);
-    sfGroup.add(gF, gL, gR);
+    gDummy.position.set(laneX, 0.042, slotZ);
+    gDummy.updateMatrix();
+    gridFrontIm.setMatrixAt(slot, gDummy.matrix);
+
+    gDummy.position.set(laneX - 1.17, 0.042, slotZ - 0.9);
+    gDummy.updateMatrix();
+    gridSideIm.setMatrixAt(slot * 2, gDummy.matrix);
+
+    gDummy.position.set(laneX + 1.17, 0.042, slotZ - 0.9);
+    gDummy.updateMatrix();
+    gridSideIm.setMatrixAt(slot * 2 + 1, gDummy.matrix);
   }
+  gridFrontIm.instanceMatrix.needsUpdate = true;
+  gridSideIm.instanceMatrix.needsUpdate = true;
+  gridFrontIm.computeBoundingSphere();
+  gridSideIm.computeBoundingSphere();
+  sfGroup.add(gridFrontIm, gridSideIm);
 
   // Overhead Gantry + 5 Start Lights
-  const gantryMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.38, metalness: 0.72 })
+  const gantryMat = pool.getMaterial(
+    'prop:gantry',
+    () => new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.38, metalness: 0.72 })
   );
-  const pillarGeo = trackGeo(new THREE.BoxGeometry(0.68, 6.4, 0.68));
+  const pillarGeo = pool.getGeometry('prop:gantryPillar', () => new THREE.BoxGeometry(0.68, 6.4, 0.68));
   const leftPillar = new THREE.Mesh(pillarGeo, gantryMat);
   leftPillar.position.set(-TRACK_HALF_WIDTH - 1.5, 3.2, 0);
   leftPillar.castShadow = true;
   const rightPillar = new THREE.Mesh(pillarGeo, gantryMat);
   rightPillar.position.set(TRACK_HALF_WIDTH + 1.5, 3.2, 0);
   rightPillar.castShadow = true;
-  const beamGeo = trackGeo(new THREE.BoxGeometry(TRACK_HALF_WIDTH * 2 + 4.0, 0.72, 0.75));
+  const beamGeo = pool.getGeometry(
+    'prop:gantryBeam',
+    () => new THREE.BoxGeometry(TRACK_HALF_WIDTH * 2 + 4.0, 0.72, 0.75)
+  );
   const beam = new THREE.Mesh(beamGeo, gantryMat);
   beam.position.set(0, 6.25, 0);
   beam.castShadow = true;
   sfGroup.add(leftPillar, rightPillar, beam);
 
-  const lightBoxGeo = trackGeo(new THREE.BoxGeometry(4.5, 0.92, 0.38));
+  const gantryAccentMat = pool.getMaterial(
+    'prop:gantryAccent',
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      })
+  );
+  const gantryStripGeo = pool.getGeometry(
+    'prop:gantryStrip',
+    () => new THREE.BoxGeometry(TRACK_HALF_WIDTH * 2 + 3.6, 0.12, 0.79)
+  );
+  const gantryStrip = new THREE.Mesh(gantryStripGeo, gantryAccentMat);
+  gantryStrip.position.set(0, 6.62, 0);
+  sfGroup.add(gantryStrip);
+
+  const lightBoxGeo = pool.getGeometry('prop:lightBox', () => new THREE.BoxGeometry(4.5, 0.92, 0.38));
   const lightBox = new THREE.Mesh(lightBoxGeo, gantryMat);
   lightBox.position.set(0, 5.32, 0);
   sfGroup.add(lightBox);
 
-  const startLightMaterials: THREE.MeshStandardMaterial[] = [];
-  const podGeo = trackGeo(new THREE.CylinderGeometry(0.21, 0.21, 0.42, 16));
-  podGeo.rotateX(Math.PI / 2);
+  const startLightMaterials = pool.getStartLightMaterials();
+  const podGeo = pool.getGeometry('prop:startPod', () => {
+    const g = new THREE.CylinderGeometry(0.21, 0.21, 0.42, 16);
+    g.rotateX(Math.PI / 2);
+    return g;
+  });
   for (let i = 0; i < 5; i++) {
-    const mat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x261010,
-        emissive: 0xff1e1e,
-        emissiveIntensity: 0.0,
-        roughness: 0.3,
-      })
-    );
-    startLightMaterials.push(mat);
-    const pod = new THREE.Mesh(podGeo, mat);
+    const pod = new THREE.Mesh(podGeo, startLightMaterials[i]);
     pod.position.set(-1.6 + i * 0.8, 5.32, 0.05);
     sfGroup.add(pod);
   }
@@ -1029,47 +1203,59 @@ export function buildTrackScene(
     const standGroup = new THREE.Group();
     standGroup.position.set(-19.5, 0, -8);
 
-    const wallGeo = trackGeo(new THREE.BoxGeometry(2.0, 2.1, 76));
-    const wallMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.bannerMap, roughness: 0.65 }));
-    const wall = new THREE.Mesh(wallGeo, wallMat);
+    const wallGeo = pool.getGeometry('prop:standWall', () => new THREE.BoxGeometry(2.0, 2.1, 76));
+    const wall = new THREE.Mesh(wallGeo, bannerMat);
     wall.position.set(0, 1.05, 0);
-    wall.castShadow = true;
+    wall.castShadow = !device.isMobileOrTablet;
     wall.receiveShadow = true;
     standGroup.add(wall);
 
-    const concreteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.86 }));
-    const seatDeckMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 }));
+    const concreteMat = pool.getMaterial(
+      'prop:standConcrete',
+      () => new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.86 })
+    );
+    const seatDeckMat = pool.getMaterial(
+      'prop:standDeck',
+      () => new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 })
+    );
     for (let t = 0; t < 5; t++) {
-      const tierGeo = trackGeo(new THREE.BoxGeometry(2.1, 1.05 + t * 0.95, 74));
+      const tierGeo = pool.getGeometry(
+        `prop:standTier:${t}`,
+        () => new THREE.BoxGeometry(2.1, 1.05 + t * 0.95, 74)
+      );
       const tier = new THREE.Mesh(tierGeo, t % 2 === 0 ? seatDeckMat : concreteMat);
       tier.position.set(-2.0 - t * 2.0, (1.05 + t * 0.95) * 0.5 + 1.35, 0);
-      tier.castShadow = true;
+      tier.castShadow = !device.isMobileOrTablet;
       tier.receiveShadow = true;
       standGroup.add(tier);
     }
 
-    const colGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 10.6, 8));
+    const colGeo = pool.getGeometry('prop:standCol', () => new THREE.CylinderGeometry(0.18, 0.22, 10.6, 8));
     for (let cz = -33; cz <= 33; cz += 11) {
       const col = new THREE.Mesh(colGeo, gantryMat);
       col.position.set(-11.2, 5.3, cz);
-      col.castShadow = true;
+      col.castShadow = false;
       standGroup.add(col);
     }
 
-    const roofGeo = trackGeo(new THREE.BoxGeometry(13.2, 0.34, 76));
-    const roofMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.45 })
+    const roofGeo = pool.getGeometry('prop:standRoof', () => new THREE.BoxGeometry(13.2, 0.34, 76));
+    const roofMat = pool.getMaterial(
+      'prop:standRoof',
+      () => new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.45 })
     );
     const roof = new THREE.Mesh(roofGeo, roofMat);
     roof.position.set(-6.0, 10.6, 0);
     roof.rotation.z = -0.13;
-    roof.castShadow = true;
+    roof.castShadow = !device.isMobileOrTablet;
     standGroup.add(roof);
 
-    const spectatorGeo = trackGeo(new THREE.BoxGeometry(0.46, 0.72, 0.46));
-    const spectatorMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }));
-    const crowdCount = 360;
-    const crowd = new THREE.InstancedMesh(spectatorGeo, spectatorMat, crowdCount);
+    const spectatorGeo = pool.getGeometry('prop:spectator', () => new THREE.BoxGeometry(0.46, 0.72, 0.46));
+    const spectatorMat = pool.getMaterial(
+      'prop:spectator',
+      () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 })
+    );
+    const crowdCount = device.isMobileOrTablet ? 180 : 360;
+    const crowd = pool.acquireInstancedMesh('im:crowd', spectatorGeo, spectatorMat, crowdCount, true);
     const dummy = new THREE.Object3D();
     const palette = [0xef4444, 0x3b82f6, 0xfacc15, 0xf8fafc, 0x10b981, 0xf97316, 0x334155];
     const col = new THREE.Color();
@@ -1091,69 +1277,92 @@ export function buildTrackScene(
 
   // Modern Pit Complex + Concrete Pit Wall + Pit Lane Markings + Race Control Tower
   if (isOffsetClearOfTrack(samples, 0, 23, 14)) {
-    const pitGeo = trackGeo(new THREE.BoxGeometry(11, 8.2, 86));
-    const pitMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.pitBuildingMap, roughness: 0.48, metalness: 0.25 }));
+    const pitGeo = pool.getGeometry('prop:pitBldg', () => new THREE.BoxGeometry(11, 8.2, 86));
+    const pitMat = pool.getMaterial(
+      'prop:pitBldg',
+      () => new THREE.MeshStandardMaterial({ map: textures.pitBuildingMap, roughness: 0.48, metalness: 0.25 })
+    );
     const pitMesh = new THREE.Mesh(pitGeo, pitMat);
     pitMesh.position.set(24.5, 4.1, -6);
-    pitMesh.castShadow = true;
+    pitMesh.castShadow = !device.isMobileOrTablet;
     pitMesh.receiveShadow = true;
     sfGroup.add(pitMesh);
 
-    const pitRoofGeo = trackGeo(new THREE.BoxGeometry(12.8, 0.4, 88));
-    const pitRoofMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.32 }));
+    const pitRoofGeo = pool.getGeometry('prop:pitRoof', () => new THREE.BoxGeometry(12.8, 0.4, 88));
+    const pitRoofMat = pool.getMaterial(
+      'prop:pitRoof',
+      () => new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.32 })
+    );
     const pitRoof = new THREE.Mesh(pitRoofGeo, pitRoofMat);
     pitRoof.position.set(24.2, 8.4, -6);
-    pitRoof.castShadow = true;
+    pitRoof.castShadow = !device.isMobileOrTablet;
     sfGroup.add(pitRoof);
 
-    // Concrete Pit Wall + Pit-Wall Engineer Canopies
-    const pitWallGeo = trackGeo(new THREE.BoxGeometry(0.45, 1.15, 94));
-    const pitWallMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.bannerMap, roughness: 0.55 }));
-    const pitWall = new THREE.Mesh(pitWallGeo, pitWallMat);
+    // Concrete Pit Wall + Pit-Wall Engineer Canopies (Pooled InstancedMesh)
+    const pitWallGeo = pool.getGeometry('prop:pitWall', () => new THREE.BoxGeometry(0.45, 1.15, 94));
+    const pitWall = new THREE.Mesh(pitWallGeo, bannerMat);
     pitWall.position.set(10.6, 0.57, -6);
-    pitWall.castShadow = true;
+    pitWall.castShadow = false;
     sfGroup.add(pitWall);
 
-    for (let pz = -36; pz <= 24; pz += 15) {
-      const podCanopyGeo = trackGeo(new THREE.BoxGeometry(1.7, 0.16, 4.4));
-      const podCanopy = new THREE.Mesh(podCanopyGeo, gantryMat);
-      podCanopy.position.set(11.3, 2.55, pz);
-      podCanopy.castShadow = true;
-      sfGroup.add(podCanopy);
+    const podCanopyGeo = pool.getGeometry('prop:pitCanopy', () => new THREE.BoxGeometry(1.7, 0.16, 4.4));
+    const podCanopies = pool.acquireInstancedMesh('im:podCanopies', podCanopyGeo, gantryMat, 5);
+    const pitDummy = new THREE.Object3D();
+    for (let idx = 0; idx < 5; idx++) {
+      pitDummy.position.set(11.3, 2.55, -36 + idx * 15);
+      pitDummy.updateMatrix();
+      podCanopies.setMatrixAt(idx, pitDummy.matrix);
     }
+    podCanopies.instanceMatrix.needsUpdate = true;
+    podCanopies.computeBoundingSphere();
+    sfGroup.add(podCanopies);
 
     // Glass Race Control & Timing Tower
-    const towerBaseGeo = trackGeo(new THREE.BoxGeometry(5.5, 16.5, 5.5));
+    const towerBaseGeo = pool.getGeometry('prop:towerBase', () => new THREE.BoxGeometry(5.5, 16.5, 5.5));
     const towerBase = new THREE.Mesh(towerBaseGeo, gantryMat);
     towerBase.position.set(22.5, 8.25, 44);
-    towerBase.castShadow = true;
-    const towerDeckGeo = trackGeo(new THREE.BoxGeometry(7.2, 3.0, 7.2));
-    const towerGlassMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.78, roughness: 0.12, envMapIntensity: 1.5 })
+    towerBase.castShadow = !device.isMobileOrTablet;
+    const towerDeckGeo = pool.getGeometry('prop:towerDeck', () => new THREE.BoxGeometry(7.2, 3.0, 7.2));
+    const towerGlassMat = pool.getMaterial(
+      'prop:towerGlass',
+      () => new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.78, roughness: 0.12, envMapIntensity: 1.5 })
     );
     const towerDeck = new THREE.Mesh(towerDeckGeo, towerGlassMat);
     towerDeck.position.set(22.5, 17.6, 44);
-    const towerCapGeo = trackGeo(new THREE.BoxGeometry(8.0, 0.5, 8.0));
+    const towerCapGeo = pool.getGeometry('prop:towerCap', () => new THREE.BoxGeometry(8.0, 0.5, 8.0));
     const towerCap = new THREE.Mesh(towerCapGeo, pitRoofMat);
     towerCap.position.set(22.5, 19.3, 44);
     sfGroup.add(towerBase, towerDeck, towerCap);
 
-    // Pit Lane Asphalt Strip + Pit Stop Box Markings
-    const pitLaneGeo = trackGeo(new THREE.PlaneGeometry(8.4, 114));
-    pitLaneGeo.rotateX(-Math.PI / 2);
+    // Pit Lane Asphalt Strip + Pit Stop Box Markings (Pooled InstancedMesh)
+    const pitLaneGeo = pool.getGeometry('prop:pitLane', () => {
+      const g = new THREE.PlaneGeometry(8.4, 114);
+      g.rotateX(-Math.PI / 2);
+      return g;
+    });
     const pitLaneMesh = new THREE.Mesh(pitLaneGeo, asphaltMat);
     pitLaneMesh.position.set(15.2, 0.014, -6);
     pitLaneMesh.receiveShadow = true;
     sfGroup.add(pitLaneMesh);
 
-    const pitBoxMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 }));
-    const pitBoxGeo = trackGeo(new THREE.PlaneGeometry(2.6, 0.22));
-    pitBoxGeo.rotateX(-Math.PI / 2);
-    for (let pz = -36; pz <= 24; pz += 12) {
-      const mark = new THREE.Mesh(pitBoxGeo, pitBoxMat);
-      mark.position.set(17.5, 0.025, pz);
-      sfGroup.add(mark);
+    const pitBoxMat = pool.getMaterial(
+      'prop:pitBox',
+      () => new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.55 })
+    );
+    const pitBoxGeo = pool.getGeometry('prop:pitBox', () => {
+      const g = new THREE.PlaneGeometry(2.6, 0.22);
+      g.rotateX(-Math.PI / 2);
+      return g;
+    });
+    const pitBoxMarks = pool.acquireInstancedMesh('im:pitBoxMarks', pitBoxGeo, pitBoxMat, 6);
+    for (let idx = 0; idx < 6; idx++) {
+      pitDummy.position.set(17.5, 0.025, -36 + idx * 12);
+      pitDummy.updateMatrix();
+      pitBoxMarks.setMatrixAt(idx, pitDummy.matrix);
     }
+    pitBoxMarks.instanceMatrix.needsUpdate = true;
+    pitBoxMarks.computeBoundingSphere();
+    sfGroup.add(pitBoxMarks);
   }
 
   group.add(sfGroup);
@@ -1224,7 +1433,7 @@ export function buildTrackScene(
       )
     );
     const soffitMesh = new THREE.Mesh(soffitGeo, deckMat);
-    soffitMesh.castShadow = true;
+    soffitMesh.castShadow = false;
     soffitMesh.receiveShadow = true;
 
     const fasciaLGeo = trackGeo(
@@ -1251,11 +1460,11 @@ export function buildTrackScene(
     );
     const fasciaL = new THREE.Mesh(fasciaLGeo, deckMat);
     const fasciaR = new THREE.Mesh(fasciaRGeo, deckMat);
-    fasciaL.castShadow = true;
-    fasciaR.castShadow = true;
+    fasciaL.castShadow = false;
+    fasciaR.castShadow = false;
     group.add(soffitMesh, fasciaL, fasciaR);
 
-    const pierTransforms: THREE.Matrix4[] = [];
+    pool.resetMatrixScratch('bridgePiers');
     const pierDummy = new THREE.Object3D();
     const pierInterval = Math.max(4, Math.round(45 / segLen));
     const pierClearSq = (TRACK_HALF_WIDTH + 2.8) * (TRACK_HALF_WIDTH + 2.8);
@@ -1290,45 +1499,56 @@ export function buildTrackScene(
         pierDummy.rotation.set(0, 0, 0);
         pierDummy.scale.set(1, pierH, 1);
         pierDummy.updateMatrix();
-        pierTransforms.push(pierDummy.matrix.clone());
+        pool.pushMatrixScratch('bridgePiers', pierDummy.matrix);
       }
     }
 
-    if (pierTransforms.length > 0) {
-      const pierGeo = trackGeo(new THREE.CylinderGeometry(0.95, 1.2, 1, 10));
-      const pierMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x334155,
-          roughness: 0.76,
-          metalness: 0.22,
-        })
+    const pierScratch = pool.getMatrixScratch('bridgePiers');
+    if (pierScratch.count > 0) {
+      const pierGeo = pool.getGeometry(
+        'prop:bridgePier',
+        () => new THREE.CylinderGeometry(0.95, 1.2, 1, 10)
       );
-      const piers = new THREE.InstancedMesh(pierGeo, pierMat, pierTransforms.length);
-      piers.castShadow = true;
+      const pierMat = pool.getMaterial(
+        'prop:bridgePier',
+        () =>
+          new THREE.MeshStandardMaterial({
+            color: 0x334155,
+            roughness: 0.76,
+            metalness: 0.22,
+          })
+      );
+      const piers = pool.acquireInstancedMesh('im:bridgePiers', pierGeo, pierMat, pierScratch.count);
+      piers.castShadow = !device.isMobileOrTablet;
       piers.receiveShadow = true;
-      pierTransforms.forEach((m, idx) => piers.setMatrixAt(idx, m));
+      for (let idx = 0; idx < pierScratch.count; idx++) piers.setMatrixAt(idx, pierScratch.list[idx]);
       piers.instanceMatrix.needsUpdate = true;
       piers.computeBoundingSphere();
       group.add(piers);
     }
   }
 
-  // 5b. Street-Circuit City Skyline Towers (Monaco, Marina Bay, Baku, Las Vegas, Miami, Madring)
+  // 5b. Multi-Tier Modern Street-Circuit Skyline Towers (Podium + Tower + Setback Crown + Neon Beacons)
   let cityFacadeMat: THREE.MeshStandardMaterial | null = null;
+  let cityBeaconMat: THREE.MeshStandardMaterial | null = null;
   if (profile.biome === 'street') {
-    const bldgTransforms: { mat: THREE.Matrix4; shade: number }[] = [];
+    pool.resetMatrixScratch('cityPodium');
+    pool.resetMatrixScratch('citySkyline');
+    pool.resetMatrixScratch('cityCrown');
+    pool.resetMatrixScratch('cityBeacons');
+    const cityShades: number[] = [];
     const bDummy = new THREE.Object3D();
     const bRng = (seed: number) => {
       const x = Math.sin(seed * 91.3458) * 47453.5453;
       return x - Math.floor(x);
     };
 
-    const stepB = Math.max(4, Math.floor(n / 65));
+    const stepB = Math.max(4, Math.floor(n / 64));
     for (let i = 0; i < n; i += stepB) {
       if (bridgeMask[i]) continue;
       const s = samples[i];
       for (const side of [-1, 1]) {
-        const dist = 28 + bRng(i * 3 + (side > 0 ? 1 : 2)) * 46;
+        const dist = 28 + bRng(i * 3 + (side > 0 ? 1 : 2)) * 48;
         const bx = s.position.x + s.right.x * side * dist;
         const bz = s.position.z + s.right.z * side * dist;
         if (Math.hypot(bx - sf.position.x, bz - sf.position.z) < 58) continue;
@@ -1343,53 +1563,240 @@ export function buildTrackScene(
         }
         if (!clear) continue;
 
-        const w = 14 + bRng(i + 11) * 18;
-        const d = 14 + bRng(i + 19) * 18;
-        const h = 22 + bRng(i + 37) * 58;
+        const w = 13 + bRng(i + 11) * 16;
+        const d = 13 + bRng(i + 19) * 16;
+        const h = 24 + bRng(i + 37) * 68;
+        const baseYaw = Math.atan2(s.tangent.x, s.tangent.z);
+        const podH = 6.5 + bRng(i + 7) * 4.5;
+
+        // Ground podium base
+        bDummy.position.set(bx, s.position.y - 0.5 + podH * 0.5, bz);
+        bDummy.rotation.set(0, baseYaw, 0);
+        bDummy.scale.set(w * 1.18, podH, d * 1.18);
+        bDummy.updateMatrix();
+        pool.pushMatrixScratch('cityPodium', bDummy.matrix);
+
+        // Main glazed curtain-wall tower shaft
         bDummy.position.set(bx, s.position.y - 0.5 + h * 0.5, bz);
-        bDummy.rotation.set(0, Math.atan2(s.tangent.x, s.tangent.z), 0);
         bDummy.scale.set(w, h, d);
         bDummy.updateMatrix();
-        bldgTransforms.push({ mat: bDummy.matrix.clone(), shade: 0.72 + bRng(i + 53) * 0.28 });
+        pool.pushMatrixScratch('citySkyline', bDummy.matrix);
+        cityShades.push(0.76 + bRng(i + 53) * 0.24);
+
+        // Setback penthouse crown + illuminated parapet beacon strip
+        const crownH = 3.5 + bRng(i + 61) * 6.0;
+        bDummy.position.set(bx, s.position.y - 0.5 + h + crownH * 0.5, bz);
+        bDummy.scale.set(w * 0.7, crownH, d * 0.7);
+        bDummy.updateMatrix();
+        pool.pushMatrixScratch('cityCrown', bDummy.matrix);
+
+        bDummy.position.set(bx, s.position.y - 0.5 + h + crownH + 0.35, bz);
+        bDummy.scale.set(w * 0.74, 0.7, d * 0.74);
+        bDummy.updateMatrix();
+        pool.pushMatrixScratch('cityBeacons', bDummy.matrix);
       }
     }
 
-    if (bldgTransforms.length > 0) {
-      const bGeo = trackGeo(new THREE.BoxGeometry(1, 1, 1));
-      cityFacadeMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          map: textures.cityFacadeMap,
-          emissiveMap: textures.cityFacadeMap,
-          emissive: 0xffe4b5,
-          emissiveIntensity: 0.08,
-          roughness: 0.42,
-          metalness: 0.35,
-        })
+    const bGeo = pool.getGeometry('prop:cityUnitBox', () => new THREE.BoxGeometry(1, 1, 1));
+    const podiumScratch = pool.getMatrixScratch('cityPodium');
+    if (podiumScratch.count > 0) {
+      const podMat = pool.getMaterial(
+        'prop:cityPodium',
+        () => new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 })
       );
-      const cityMesh = new THREE.InstancedMesh(bGeo, cityFacadeMat, bldgTransforms.length);
-      cityMesh.castShadow = true;
-      cityMesh.receiveShadow = true;
+      const podMesh = pool.acquireInstancedMesh('im:cityPodium', bGeo, podMat, podiumScratch.count);
+      for (let idx = 0; idx < podiumScratch.count; idx++) podMesh.setMatrixAt(idx, podiumScratch.list[idx]);
+      podMesh.instanceMatrix.needsUpdate = true;
+      podMesh.computeBoundingSphere();
+      group.add(podMesh);
+    }
+
+    const cityScratch = pool.getMatrixScratch('citySkyline');
+    if (cityScratch.count > 0) {
+      cityFacadeMat = pool.getMaterial(
+        'prop:cityFacade',
+        () =>
+          new THREE.MeshStandardMaterial({
+            map: textures.cityFacadeMap,
+            emissiveMap: textures.cityFacadeMap,
+            emissive: 0xffe6ba,
+            emissiveIntensity: 0.14,
+            roughness: 0.24,
+            metalness: 0.62,
+            envMapIntensity: 1.35,
+          })
+      );
+      cityFacadeMat.emissiveIntensity = 0.14;
+      const cityMesh = pool.acquireInstancedMesh(
+        'im:citySkyline',
+        bGeo,
+        cityFacadeMat,
+        cityScratch.count,
+        true
+      );
+      cityMesh.castShadow = false;
+      cityMesh.receiveShadow = !device.isMobilePhone;
       const cCol = new THREE.Color();
-      bldgTransforms.forEach((b, idx) => {
-        cityMesh.setMatrixAt(idx, b.mat);
-        cCol.setScalar(b.shade);
+      for (let idx = 0; idx < cityScratch.count; idx++) {
+        cityMesh.setMatrixAt(idx, cityScratch.list[idx]);
+        cCol.setScalar(cityShades[idx]);
         cityMesh.setColorAt(idx, cCol);
-      });
+      }
       cityMesh.instanceMatrix.needsUpdate = true;
       if (cityMesh.instanceColor) cityMesh.instanceColor.needsUpdate = true;
       cityMesh.computeBoundingSphere();
       group.add(cityMesh);
     }
+
+    const crownScratch = pool.getMatrixScratch('cityCrown');
+    if (crownScratch.count > 0) {
+      const crownMat = pool.getMaterial(
+        'prop:cityCrown',
+        () => new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.72 })
+      );
+      const crownMesh = pool.acquireInstancedMesh('im:cityCrown', bGeo, crownMat, crownScratch.count);
+      for (let idx = 0; idx < crownScratch.count; idx++) crownMesh.setMatrixAt(idx, crownScratch.list[idx]);
+      crownMesh.instanceMatrix.needsUpdate = true;
+      crownMesh.computeBoundingSphere();
+      group.add(crownMesh);
+    }
+
+    const beaconScratch = pool.getMatrixScratch('cityBeacons');
+    if (beaconScratch.count > 0) {
+      cityBeaconMat = pool.getMaterial(
+        'prop:cityBeacon',
+        () =>
+          new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 0.45,
+            roughness: 0.25,
+          })
+      );
+      cityBeaconMat.emissiveIntensity = 0.45;
+      const beaconMesh = pool.acquireInstancedMesh('im:cityBeacons', bGeo, cityBeaconMat, beaconScratch.count);
+      for (let idx = 0; idx < beaconScratch.count; idx++) beaconMesh.setMatrixAt(idx, beaconScratch.list[idx]);
+      beaconMesh.instanceMatrix.needsUpdate = true;
+      beaconMesh.computeBoundingSphere();
+      group.add(beaconMesh);
+    }
   }
 
-  // 6. Layered Smooth Organic Trees & Palm Trees (InstancedMesh)
+  // 5d. Coastal Harbor Yachts (on oceanic/bay waterfront venues) + Geological Rock Cliffs
+  if (profile.hasWater && profile.customTheme !== 'caldera' && profile.customTheme !== 'glacier') {
+    const yachtCount = device.isMobileOrTablet ? 10 : 18;
+    const hullGeo = pool.getGeometry('prop:yachtHull', () => {
+      const g = new THREE.BoxGeometry(3.4, 1.4, 12.5);
+      g.translate(0, 0.65, 0);
+      return g;
+    });
+    const cabinGeo = pool.getGeometry('prop:yachtCabin', () => {
+      const g = new THREE.BoxGeometry(2.4, 1.45, 7.2);
+      g.translate(0, 2.0, -0.5);
+      return g;
+    });
+    const hullMat = pool.getMaterial(
+      'prop:yachtHull',
+      () => new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.15 })
+    );
+    const cabinMat = pool.getMaterial(
+      'prop:yachtCabin',
+      () => new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.16, metalness: 0.65 })
+    );
+    const hulls = pool.acquireInstancedMesh('im:yachtHulls', hullGeo, hullMat, yachtCount);
+    const cabins = pool.acquireInstancedMesh('im:yachtCabins', cabinGeo, cabinMat, yachtCount);
+    const yDummy = new THREE.Object3D();
+    const waterCx = track.bounds.centerX + track.bounds.radius * 1.48;
+    const waterCz = track.bounds.centerZ - track.bounds.radius * 0.45;
+    const waterY = track.minElevationM - 1.2;
+
+    for (let idx = 0; idx < yachtCount; idx++) {
+      const ang = (idx / yachtCount) * Math.PI * 1.6 - 0.8;
+      const rad = track.bounds.radius * (0.42 + ((idx * 37) % 100) / 145);
+      const yx = waterCx + fastCos(ang) * rad * 0.65;
+      const yz = waterCz + fastSin(ang) * rad * 0.85;
+      const scale = 0.8 + ((idx * 19) % 7) * 0.12;
+      yDummy.position.set(yx, waterY, yz);
+      yDummy.rotation.set(0, ((idx * 53) % 628) * 0.01, 0);
+      yDummy.scale.setScalar(scale);
+      yDummy.updateMatrix();
+      hulls.setMatrixAt(idx, yDummy.matrix);
+      cabins.setMatrixAt(idx, yDummy.matrix);
+    }
+    hulls.instanceMatrix.needsUpdate = true;
+    cabins.instanceMatrix.needsUpdate = true;
+    hulls.computeBoundingSphere();
+    cabins.computeBoundingSphere();
+    group.add(hulls, cabins);
+  }
+
+  if (profile.biome === 'alpine' || profile.biome === 'desert') {
+    pool.resetMatrixScratch('rockCliffs');
+    const rDummy = new THREE.Object3D();
+    const rockStep = Math.max(8, Math.floor(n / (device.isMobileOrTablet ? 24 : 42)));
+    for (let i = 0; i < n; i += rockStep) {
+      if (bridgeMask[i]) continue;
+      const s = samples[i];
+      const side = (i & 1) === 0 ? 1 : -1;
+      const rDist = 42 + (((i * 29) % 97) / 97) * 85;
+      const rx = s.position.x + s.right.x * side * rDist;
+      const rz = s.position.z + s.right.z * side * rDist;
+      if (Math.hypot(rx - sf.position.x, rz - sf.position.z) < 62) continue;
+
+      let clear = true;
+      for (let j = 0; j < n; j += 8) {
+        const sp = samples[j].position;
+        if ((sp.x - rx) * (sp.x - rx) + (sp.z - rz) * (sp.z - rz) < 30 * 30) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+
+      const sx = 6 + ((i * 17) % 12);
+      const sy = 5 + ((i * 31) % 16);
+      const sz = 6 + ((i * 43) % 12);
+      rDummy.position.set(rx, s.position.y - 1.5, rz);
+      rDummy.rotation.set(0, ((i * 13) % 62) * 0.1, 0);
+      rDummy.scale.set(sx, sy, sz);
+      rDummy.updateMatrix();
+      pool.pushMatrixScratch('rockCliffs', rDummy.matrix);
+    }
+    const rockScratch = pool.getMatrixScratch('rockCliffs');
+    if (rockScratch.count > 0) {
+      const rockGeo = pool.getGeometry('prop:rockCliff', () => new THREE.DodecahedronGeometry(1, 0));
+      const rockMat = pool.getMaterial(
+        'prop:rockCliff',
+        () => new THREE.MeshStandardMaterial({ color: profile.cRock, roughness: 0.92, flatShading: true })
+      );
+      rockMat.color.set(profile.cRock);
+      const rockMesh = pool.acquireInstancedMesh('im:rockCliffs', rockGeo, rockMat, rockScratch.count);
+      for (let idx = 0; idx < rockScratch.count; idx++) rockMesh.setMatrixAt(idx, rockScratch.list[idx]);
+      rockMesh.instanceMatrix.needsUpdate = true;
+      rockMesh.computeBoundingSphere();
+      group.add(rockMesh);
+    }
+  }
+
+  // 6. Layered Smooth Organic Trees & Palm Trees (Pooled InstancedMesh)
   const treePositions: { x: number; y: number; z: number; scale: number; isPalm: boolean }[] = [];
   const treeRng = (seed: number) => {
     const x = Math.sin(seed * 12.9898) * 43758.5453;
     return x - Math.floor(x);
   };
 
-  const treeDensity = profile.biome === 'desert' ? 6 : profile.biome === 'street' ? 5 : 2;
+  const treeDensity =
+    profile.biome === 'desert'
+      ? device.isMobileOrTablet
+        ? 8
+        : 6
+      : profile.biome === 'street'
+        ? device.isMobileOrTablet
+          ? 7
+          : 5
+        : device.isMobileOrTablet
+          ? 4
+          : 2;
   for (let i = 0; i < n; i += treeDensity) {
     if (bridgeMask[i]) continue;
     const s = samples[i];
@@ -1430,33 +1837,59 @@ export function buildTrackScene(
     const color = new THREE.Color();
 
     if (organicTrees.length > 0) {
-      const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.22, 0.38, 3.3, 10));
-      trunkGeo.translate(0, 1.65, 0);
-      const trunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4b3423, roughness: 0.92 }));
-
-      // Smooth multi-sphere layered organic tree canopy (no blocky low-poly cones)
-      const mainCanopyGeo = trackGeo(new THREE.SphereGeometry(2.35, 12, 10));
-      mainCanopyGeo.scale(1.05, 0.92, 1.05);
-      mainCanopyGeo.translate(0, 4.6, 0);
-
-      const upperCanopyGeo = trackGeo(new THREE.SphereGeometry(1.65, 10, 8));
-      upperCanopyGeo.translate(0.45, 5.75, -0.35);
-
-      const canopyMat = trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0xffffff,
-          roughness: 0.86,
-          metalness: 0.0,
-        })
+      const trunkGeo = pool.getGeometry('prop:treeTrunk', () => {
+        const g = new THREE.CylinderGeometry(0.22, 0.38, 3.3, 10);
+        g.translate(0, 1.65, 0);
+        return g;
+      });
+      const trunkMat = pool.getMaterial(
+        'prop:treeTrunk',
+        () => new THREE.MeshStandardMaterial({ color: 0x4b3423, roughness: 0.92 })
       );
 
-      const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, organicTrees.length);
-      const cMain = new THREE.InstancedMesh(mainCanopyGeo, canopyMat, organicTrees.length);
-      const cUpper = new THREE.InstancedMesh(upperCanopyGeo, canopyMat, organicTrees.length);
-      trunks.castShadow = true;
-      cMain.castShadow = true;
-      cUpper.castShadow = true;
-      cMain.receiveShadow = true;
+      // Smooth multi-sphere layered organic tree canopy (no blocky low-poly cones)
+      const mainCanopyGeo = pool.getGeometry('prop:treeMainCanopy', () => {
+        const g = new THREE.SphereGeometry(2.35, 12, 10);
+        g.scale(1.05, 0.92, 1.05);
+        g.translate(0, 4.6, 0);
+        return g;
+      });
+
+      const upperCanopyGeo = pool.getGeometry('prop:treeUpperCanopy', () => {
+        const g = new THREE.SphereGeometry(1.65, 10, 8);
+        g.translate(0.45, 5.75, -0.35);
+        return g;
+      });
+
+      const canopyMat = pool.getMaterial(
+        'prop:treeCanopy',
+        () =>
+          new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.86,
+            metalness: 0.0,
+          })
+      );
+
+      const trunks = pool.acquireInstancedMesh('im:treeTrunks', trunkGeo, trunkMat, organicTrees.length);
+      const cMain = pool.acquireInstancedMesh(
+        'im:treeMainCanopy',
+        mainCanopyGeo,
+        canopyMat,
+        organicTrees.length,
+        true
+      );
+      const cUpper = pool.acquireInstancedMesh(
+        'im:treeUpperCanopy',
+        upperCanopyGeo,
+        canopyMat,
+        organicTrees.length,
+        true
+      );
+      trunks.castShadow = false;
+      cMain.castShadow = false;
+      cUpper.castShadow = false;
+      cMain.receiveShadow = !device.isMobilePhone;
 
       organicTrees.forEach((tp, idx) => {
         dummy.position.set(tp.x, tp.y, tp.z);
@@ -1472,7 +1905,8 @@ export function buildTrackScene(
           0.13 + treeRng(idx + 9) * 0.05
         );
         cMain.setColorAt(idx, color);
-        cUpper.setColorAt(idx, color.clone().offsetHSL(0, 0, 0.04));
+        color.offsetHSL(0, 0, 0.04);
+        cUpper.setColorAt(idx, color);
       });
       trunks.instanceMatrix.needsUpdate = true;
       cMain.instanceMatrix.needsUpdate = true;
@@ -1486,38 +1920,102 @@ export function buildTrackScene(
     }
 
     if (palms.length > 0) {
-      const pTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.28, 6.8, 8));
-      pTrunkGeo.translate(0, 3.4, 0);
-      const pTrunkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 0.9 }));
+      const pTrunkGeo = pool.getGeometry('prop:palmTrunk', () => {
+        const g = new THREE.CylinderGeometry(0.14, 0.3, 7.2, 8);
+        g.translate(0, 3.6, 0);
+        return g;
+      });
+      const pTrunkMat = pool.getMaterial(
+        'prop:palmTrunk',
+        () => new THREE.MeshStandardMaterial({ color: 0x735842, roughness: 0.92 })
+      );
 
-      const frondGeo = trackGeo(new THREE.ConeGeometry(2.6, 1.3, 7));
-      frondGeo.scale(1.15, 0.55, 1.15);
-      frondGeo.translate(0, 6.75, 0);
-      const frondMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b6e2c, roughness: 0.82 }));
+      // Layered wide splayed palm frond star crown (lower drooping arc + upper crown burst)
+      const frondGeo = pool.getGeometry('prop:palmFrond', () => {
+        const g = new THREE.ConeGeometry(3.2, 1.15, 7);
+        g.scale(1.25, 0.45, 1.25);
+        g.translate(0, 7.15, 0);
+        return g;
+      });
+      const upperFrondGeo = pool.getGeometry('prop:palmUpperFrond', () => {
+        const g = new THREE.ConeGeometry(2.15, 1.25, 6);
+        g.scale(1.1, 0.65, 1.1);
+        g.rotateY(Math.PI / 6);
+        g.translate(0, 7.65, 0);
+        return g;
+      });
+      const frondMat = pool.getMaterial(
+        'prop:palmFrond',
+        () => new THREE.MeshStandardMaterial({ color: 0x3f782e, roughness: 0.78 })
+      );
 
-      const pTrunks = new THREE.InstancedMesh(pTrunkGeo, pTrunkMat, palms.length);
-      const pFronds = new THREE.InstancedMesh(frondGeo, frondMat, palms.length);
-      pTrunks.castShadow = true;
-      pFronds.castShadow = true;
+      const pTrunks = pool.acquireInstancedMesh('im:palmTrunks', pTrunkGeo, pTrunkMat, palms.length);
+      const pFronds = pool.acquireInstancedMesh('im:palmFronds', frondGeo, frondMat, palms.length);
+      const pUpperFronds = pool.acquireInstancedMesh('im:palmUpperFronds', upperFrondGeo, frondMat, palms.length);
+      pTrunks.castShadow = false;
+      pFronds.castShadow = false;
+      pUpperFronds.castShadow = false;
       palms.forEach((tp, idx) => {
         dummy.position.set(tp.x, tp.y, tp.z);
-        dummy.rotation.set(0.05 * (treeRng(idx) - 0.5), treeRng(idx + 23) * Math.PI * 2, 0.05 * (treeRng(idx + 7) - 0.5));
+        dummy.rotation.set(0.08 * (treeRng(idx) - 0.5), treeRng(idx + 23) * Math.PI * 2, 0.08 * (treeRng(idx + 7) - 0.5));
         dummy.scale.setScalar(tp.scale);
         dummy.updateMatrix();
         pTrunks.setMatrixAt(idx, dummy.matrix);
         pFronds.setMatrixAt(idx, dummy.matrix);
+        pUpperFronds.setMatrixAt(idx, dummy.matrix);
       });
       pTrunks.instanceMatrix.needsUpdate = true;
       pFronds.instanceMatrix.needsUpdate = true;
+      pUpperFronds.instanceMatrix.needsUpdate = true;
       pTrunks.computeBoundingSphere();
       pFronds.computeBoundingSphere();
-      group.add(pTrunks, pFronds);
+      pUpperFronds.computeBoundingSphere();
+      group.add(pTrunks, pFronds, pUpperFronds);
+    }
+
+    // Trackside organic foreground shrubs on non-desert tracks
+    if (profile.biome !== 'desert') {
+      const shrubCount = Math.min(device.isMobileOrTablet ? 45 : 95, Math.floor(treePositions.length * 0.9));
+      if (shrubCount > 0) {
+        const shrubGeo = pool.getGeometry('prop:shrub', () => {
+          const g = new THREE.SphereGeometry(1.15, 8, 6);
+          g.scale(1.3, 0.75, 1.3);
+          g.translate(0, 0.5, 0);
+          return g;
+        });
+        const shrubMat = pool.getMaterial(
+          'prop:shrub',
+          () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 })
+        );
+        const shrubs = pool.acquireInstancedMesh('im:shrubs', shrubGeo, shrubMat, shrubCount, true);
+        const shCol = new THREE.Color();
+        for (let idx = 0; idx < shrubCount; idx++) {
+          const tp = treePositions[idx % treePositions.length];
+          const jx = (treeRng(idx + 101) - 0.5) * 7.5;
+          const jz = (treeRng(idx + 202) - 0.5) * 7.5;
+          dummy.position.set(tp.x + jx, tp.y, tp.z + jz);
+          dummy.rotation.set(0, treeRng(idx + 303) * Math.PI * 2, 0);
+          dummy.scale.setScalar(0.65 + treeRng(idx + 404) * 0.65);
+          dummy.updateMatrix();
+          shrubs.setMatrixAt(idx, dummy.matrix);
+          shCol.setRGB(
+            0.16 + treeRng(idx + 13) * 0.08,
+            0.34 + treeRng(idx + 29) * 0.14,
+            0.13 + treeRng(idx + 37) * 0.06
+          );
+          shrubs.setColorAt(idx, shCol);
+        }
+        shrubs.instanceMatrix.needsUpdate = true;
+        if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
+        shrubs.computeBoundingSphere();
+        group.add(shrubs);
+      }
     }
   }
 
-  // 7. Circuit Floodlight Poles (for Dusk & Night modes)
-  const poleTransforms: THREE.Matrix4[] = [];
-  const lampTransforms: THREE.Matrix4[] = [];
+  // 7. Circuit Floodlight Poles (for Dusk & Night modes, pooled)
+  pool.resetMatrixScratch('floodPoles');
+  pool.resetMatrixScratch('floodLamps');
   const pDummy = new THREE.Object3D();
   const lDummy = new THREE.Object3D();
   const poleInterval = Math.max(12, Math.floor(n / 44));
@@ -1537,38 +2035,52 @@ export function buildTrackScene(
     pDummy.rotation.set(0, yaw, 0);
     pDummy.scale.set(1, 1, 1);
     pDummy.updateMatrix();
-    poleTransforms.push(pDummy.matrix.clone());
+    pool.pushMatrixScratch('floodPoles', pDummy.matrix);
 
     lDummy.position.set(px - s.right.x * side * 0.9, py + 9.2, pz - s.right.z * side * 0.9);
     lDummy.rotation.set(0, yaw, 0);
     lDummy.scale.set(1, 1, 1);
     lDummy.updateMatrix();
-    lampTransforms.push(lDummy.matrix.clone());
+    pool.pushMatrixScratch('floodLamps', lDummy.matrix);
   }
 
-  const floodlightLampMaterial = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      emissive: 0xfff3d1,
-      emissiveIntensity: 0.0,
-      roughness: 0.3,
-    })
+  const floodlightLampMaterial = pool.getMaterial(
+    'prop:floodLamp',
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        emissive: 0xfff3d1,
+        emissiveIntensity: 0.0,
+        roughness: 0.3,
+      })
   );
+  floodlightLampMaterial.emissiveIntensity = 0.0;
 
-  if (poleTransforms.length > 0) {
-    const poleGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.22, 9.5, 8));
-    poleGeo.translate(0, 4.75, 0);
-    const poleMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.38 })
+  const poleScratch = pool.getMatrixScratch('floodPoles');
+  const lampScratch = pool.getMatrixScratch('floodLamps');
+  if (poleScratch.count > 0) {
+    const poleGeo = pool.getGeometry('prop:floodPole', () => {
+      const g = new THREE.CylinderGeometry(0.14, 0.22, 9.5, 8);
+      g.translate(0, 4.75, 0);
+      return g;
+    });
+    const poleMat = pool.getMaterial(
+      'prop:floodPole',
+      () => new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.72, roughness: 0.38 })
     );
-    const poles = new THREE.InstancedMesh(poleGeo, poleMat, poleTransforms.length);
+    const poles = pool.acquireInstancedMesh('im:floodPoles', poleGeo, poleMat, poleScratch.count);
 
-    const lampGeo = trackGeo(new THREE.BoxGeometry(1.9, 0.52, 0.95));
-    const lamps = new THREE.InstancedMesh(lampGeo, floodlightLampMaterial, lampTransforms.length);
+    const lampGeo = pool.getGeometry('prop:floodLamp', () => new THREE.BoxGeometry(1.9, 0.52, 0.95));
+    const lamps = pool.acquireInstancedMesh(
+      'im:floodLamps',
+      lampGeo,
+      floodlightLampMaterial,
+      lampScratch.count
+    );
 
-    for (let i = 0; i < poleTransforms.length; i++) {
-      poles.setMatrixAt(i, poleTransforms[i]);
-      lamps.setMatrixAt(i, lampTransforms[i]);
+    for (let i = 0; i < poleScratch.count; i++) {
+      poles.setMatrixAt(i, poleScratch.list[i]);
+      lamps.setMatrixAt(i, lampScratch.list[i]);
     }
     poles.instanceMatrix.needsUpdate = true;
     lamps.instanceMatrix.needsUpdate = true;
@@ -1584,14 +2096,18 @@ export function buildTrackScene(
     setNightModeFactor: (factor: number) => {
       floodlightLampMaterial.emissiveIntensity = factor * 2.8;
       if (cityFacadeMat) {
-        cityFacadeMat.emissiveIntensity = 0.08 + factor * 1.15;
+        cityFacadeMat.emissiveIntensity = 0.14 + factor * 1.25;
+      }
+      if (cityBeaconMat) {
+        cityBeaconMat.emissiveIntensity = 0.45 + factor * 1.85;
       }
     },
     setWetMode: (wet: boolean) => {
-      asphaltMat.roughness = wet ? 0.16 : 0.78;
-      asphaltMat.metalness = wet ? 0.38 : 0.06;
-      asphaltMat.envMapIntensity = wet ? 1.5 : 1.0;
-      asphaltMat.color.setHex(wet ? 0x9aa2ab : 0xffffff);
+      wetUniform.value = wet ? 1.0 : 0.0;
+      asphaltMat.roughness = wet ? 0.22 : 0.78;
+      asphaltMat.metalness = wet ? 0.34 : 0.06;
+      asphaltMat.envMapIntensity = wet ? 1.65 : 1.0;
+      asphaltMat.color.setHex(wet ? 0x8f98a3 : 0xffffff);
       asphaltMat.needsUpdate = true;
     },
     setStartLights: (litCount: number) => {
@@ -1602,6 +2118,10 @@ export function buildTrackScene(
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
+      pool.releaseActiveAssets();
+      if (!externalPool) {
+        pool.dispose();
+      }
     },
   };
 }

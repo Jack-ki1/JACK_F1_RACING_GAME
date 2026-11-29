@@ -76,6 +76,14 @@ export interface LiveryOption {
 
 export type CustomTrackTheme = 'orbital' | 'caldera' | 'canyon' | 'glacier' | 'quantum';
 
+export interface CircuitCriticReport {
+  overallScore: number;
+  brakingZones: number;
+  overtakeStraights: number;
+  flowScore: number;
+  hasOverpass: boolean;
+}
+
 export interface CircuitMeta {
   id: string;
   bacingerId?: string;
@@ -92,6 +100,7 @@ export interface CircuitMeta {
   isCustom?: boolean;
   customTheme?: CustomTrackTheme;
   customControlPoints?: [number, number, number][];
+  criticReport?: CircuitCriticReport;
 }
 
 export interface TrackSample {
@@ -185,6 +194,126 @@ export interface HudLayoutSettings {
   showKeybinds: boolean;
 }
 
+export type ErsDeployMode = 'Harvest' | 'Balanced' | 'Attack' | 'Quali';
+export type GearRatioPreset = 'Short' | 'Balanced' | 'Tall';
+
+export interface CarTuningSetup {
+  frontWing: number; // 1..50
+  rearWing: number; // 1..50
+  rideHeightMm: number; // 18..42
+  brakeBiasPct: number; // 50..62
+  antiRollStiffness: number; // 1..10
+  diffLockPct: number; // 40..95
+  gearRatio: GearRatioPreset;
+  ersMode: ErsDeployMode;
+}
+
+export interface AiTuningCapabilities {
+  aggression: number; // 0.5..1.5
+  brakingPrecision: number; // 0.5..1.5
+  apexAdherence: number; // 0.5..1.5
+  tireConservation: number; // 0.5..1.5
+  ersStrategy: number; // 0.5..1.5
+  neuralPaceScale: number; // 0.75..1.25
+}
+
+export interface AiRecommendationPatch {
+  actionLabel: string;
+  carSetup?: Partial<CarTuningSetup>;
+  aiTuning?: Partial<AiTuningCapabilities>;
+  tireCompound?: TireCompound;
+  copilotAssist?: boolean;
+}
+
+export interface AiRecommendationItem {
+  id: string;
+  category:
+    | 'Aerodynamics'
+    | 'Braking'
+    | 'Suspension'
+    | 'Gearbox'
+    | 'Differential'
+    | 'Powertrain & ERS'
+    | 'Tires & Strategy'
+    | 'Racecraft & Wake'
+    | 'Surface Evolution'
+    | 'Neural Policy'
+    | 'Driver Coach';
+  priority: 'Critical' | 'High' | 'Optimization';
+  title: string;
+  finding: string;
+  recommendation: string;
+  targetDelta: string;
+  actionPatch?: AiRecommendationPatch;
+}
+
+export interface TrackLearnedTelemetry {
+  circuitId: string;
+  racesCompleted: number;
+  aiDrivenMeters: number;
+  humanDrivenMeters: number;
+  aiLapsCompleted: number;
+  peakSpeedKmh: number;
+  avgSpeedKmh: number;
+  maxTireTempC: number;
+  minCornerSpeedKmh: number;
+  slipSpikes: number;
+  lockupEvents: number;
+  curbStrikes: number;
+  dirtyAirSamples: number;
+  maxWakeLossPct: number;
+  maxTowGainKmh: number;
+  peakRubberPct: number;
+  lastRaceBestLapMs: number | null;
+  lastRaceFinishPos: number | null;
+  lastRaceTireLeftPct: number | null;
+  lastRaceOvertakes: number;
+  lastRaceSkillScore: number | null;
+  lastRacePeakSpeedKmh: number;
+  lastRaceMaxTireTempC: number;
+  lastRaceLockups: number;
+  lastRaceSlipSpikes: number;
+  lastRaceCurbStrikes: number;
+  lastRaceMaxWakeLossPct: number;
+  lastRaceUpdatedAt: number | null;
+  lastUpdatedAt: number;
+}
+
+export interface TrackAiAnalysisReport {
+  circuitId: string;
+  circuitName: string;
+  racesCompleted: number;
+  lastRaceHeadline: string | null;
+  hasLiveAiDrive: boolean;
+  aiDrivenKm: number;
+  aiLapsCompleted: number;
+  archetypeLabel: string;
+  heavyBrakingZones: number;
+  hairpinCorners: number;
+  highSpeedSweepers: number;
+  longestStraightM: number;
+  maxGradePct: number;
+  elevationDeltaM: number;
+  predictedBestCompound: TireCompound;
+  predictedPitWindow: string;
+  recommendedSetup: CarTuningSetup;
+  recommendedAiTuning: AiTuningCapabilities;
+  recommendations: AiRecommendationItem[];
+}
+
+export interface RaceResultsSummary {
+  standings: DriverStanding[];
+  lapTimeMs: number | null;
+  totalRaceMs: number;
+  topSpeedKmh: number;
+  pitStops: number;
+  overtakes: number;
+  remainingTireWear: number;
+  driverSkillScore: number;
+  engineerDebrief: string;
+  bestSectorsMs: [number | null, number | null, number | null];
+}
+
 export interface GameSettings {
   controlScheme: ControlScheme;
   keyBindings: KeyBindings;
@@ -194,6 +323,7 @@ export interface GameSettings {
   autoThrottle: boolean;
   stabilityAssist: AssistLevel;
   brakingAssist: boolean;
+  copilotAssist: boolean;
   cameraTuning: CameraTuning;
   hudLayout: HudLayoutSettings;
   speedUnit: SpeedUnit;
@@ -202,6 +332,9 @@ export interface GameSettings {
   sfxVolume: number;
   graphicsQuality: GraphicsQuality;
   tvMode: boolean;
+  carSetup: CarTuningSetup;
+  aiTuning: AiTuningCapabilities;
+  autoApplyAiRecommendations: boolean;
 }
 
 export interface DriverStanding {
@@ -231,6 +364,7 @@ export interface RaceConfig {
 
 export interface HudTelemetry {
   speedKmh: number;
+  topSpeedKmh: number;
   gear: number;
   rpmRatio: number;
   lapNumber: number;
@@ -247,6 +381,7 @@ export interface HudTelemetry {
   currentGradePct: number;
   offTrack: boolean;
   autopilot: boolean;
+  paused: boolean;
   ghostEnabled: boolean;
   muted: boolean;
   hudHidden: boolean;
@@ -265,7 +400,31 @@ export interface HudTelemetry {
   tireWear: number;
   pitting: boolean;
   pitTimerSec: number;
+  pitStopCount: number;
+  overtakesCount: number;
   canPitHere: boolean;
   steerVisualDeg: number;
   gamepadConnected: boolean;
+  copilotActive: boolean;
+  lapEventSeq: number;
+  lapEventKind: 'start' | 'lap' | 'final' | 'finish' | null;
+  lapEventTitle: string | null;
+  lapEventSub: string | null;
+  aiLearnedKm: number;
+  aiTelemetry: {
+    tireTempC: number;
+    tirePeakWindowPct: number;
+    dirtyAirLossPct: number;
+    slipstreamGainKmh: number;
+    trackRubberPct: number;
+    grooveGripBonusPct: number;
+    surfaceDrynessPct: number;
+    lapsToCliff: number | null;
+    pitWindowLabel: string;
+    engineerBrief: string;
+    driverSkillScore: number;
+    coachTip: string;
+    copilotInterventionPct: number;
+    aiInferenceMs: number;
+  };
 }

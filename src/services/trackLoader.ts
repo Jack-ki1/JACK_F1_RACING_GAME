@@ -179,6 +179,30 @@ async function fetchElevations(
   return { elevations: circularSmooth(fullElev, 2), source };
 }
 
+function smoothControlPointsXZ(
+  pts: THREE.Vector3[],
+  passes = 1
+): THREE.Vector3[] {
+  const n = pts.length;
+  if (n < 8 || passes <= 0) return pts;
+  let curr = pts.map((p) => p.clone());
+  for (let pass = 0; pass < passes; pass++) {
+    const next = curr.map((p) => p.clone());
+    // Keep index 0 (Start/Finish straight anchor) stable while smoothing track kinks
+    for (let i = 1; i < n; i++) {
+      const prev = curr[(i - 1 + n) % n];
+      const self = curr[i];
+      const fwd = curr[(i + 1) % n];
+      // Preserve long straights cleanly, gently round sharp polygon corners
+      next[i].x = prev.x * 0.16 + self.x * 0.68 + fwd.x * 0.16;
+      next[i].z = prev.z * 0.16 + self.z * 0.68 + fwd.z * 0.16;
+      next[i].y = prev.y * 0.12 + self.y * 0.76 + fwd.y * 0.12;
+    }
+    curr = next;
+  }
+  return curr;
+}
+
 export async function loadTrackData(circuit: CircuitMeta): Promise<TrackData> {
   if (memoryTrackCache.has(circuit.id)) {
     return memoryTrackCache.get(circuit.id)!;
@@ -203,8 +227,11 @@ export async function loadTrackData(circuit: CircuitMeta): Promise<TrackData> {
     const scaleFactor = (circuit.lengthKm * 1000) / prelimLen;
     elevScale = scaleFactor;
 
-    finalControlPts = prelimVecs.map(
-      (v) => new THREE.Vector3(v.x * scaleFactor, v.y * scaleFactor + 0.08, v.z * scaleFactor)
+    finalControlPts = smoothControlPointsXZ(
+      prelimVecs.map(
+        (v) => new THREE.Vector3(v.x * scaleFactor, v.y * scaleFactor + 0.08, v.z * scaleFactor)
+      ),
+      1
     );
   } else {
     const rawCoords = await fetchCircuitCoords(circuit);
@@ -265,13 +292,16 @@ export async function loadTrackData(circuit: CircuitMeta): Promise<TrackData> {
     const targetMaxDelta = Math.max(circuit.elevationDeltaM, 3);
     elevScale = rawDelta > targetMaxDelta * 1.8 ? targetMaxDelta / rawDelta : 1;
 
-    finalControlPts = pts2D.map(
-      (p) =>
-        new THREE.Vector3(
-          p.x * scaleFactor,
-          (p.elev - minRawElev) * elevScale + 0.08,
-          p.z * scaleFactor
-        )
+    finalControlPts = smoothControlPointsXZ(
+      pts2D.map(
+        (p) =>
+          new THREE.Vector3(
+            p.x * scaleFactor,
+            (p.elev - minRawElev) * elevScale + 0.08,
+            p.z * scaleFactor
+          )
+      ),
+      1
     );
   }
 
@@ -319,8 +349,9 @@ export async function loadTrackData(circuit: CircuitMeta): Promise<TrackData> {
     });
   }
 
-  // Second pass: signed horizontal curvature (dHeading / ds)
+  // Second pass: signed horizontal curvature (dHeading / ds), circular-smoothed for clean corner entry
   const ds = totalLength / SAMPLE_COUNT;
+  const rawCurvatures = new Array<number>(SAMPLE_COUNT);
   for (let i = 0; i < SAMPLE_COUNT; i++) {
     const prev = samples[(i - 2 + SAMPLE_COUNT) % SAMPLE_COUNT];
     const next = samples[(i + 2) % SAMPLE_COUNT];
@@ -329,7 +360,28 @@ export async function loadTrackData(circuit: CircuitMeta): Promise<TrackData> {
     let dH = hNext - hPrev;
     while (dH > Math.PI) dH -= Math.PI * 2;
     while (dH < -Math.PI) dH += Math.PI * 2;
-    samples[i].curvature = dH / (ds * 4);
+    rawCurvatures[i] = dH / (ds * 4);
+  }
+  const smoothedCurvatures = circularSmooth(rawCurvatures, 2);
+
+  // Third pass: subtle natural corner banking (fades cleanly to 0 across the Start/Finish straight)
+  const bankStrength = circuit.isCustom ? 13.5 : 8.5;
+  const maxBankRad = circuit.isCustom ? 0.14 : 0.095;
+  const rawBanks = new Array<number>(SAMPLE_COUNT);
+  for (let i = 0; i < SAMPLE_COUNT; i++) {
+    samples[i].curvature = smoothedCurvatures[i];
+    const distFromSf = Math.min(samples[i].t, 1 - samples[i].t);
+    const gridFade = THREE.MathUtils.smoothstep(distFromSf, 0.03, 0.08);
+    // Negative curvature = turning right -> tilt inside edge downward (-bank around tangent)
+    rawBanks[i] = THREE.MathUtils.clamp(-smoothedCurvatures[i] * bankStrength, -maxBankRad, maxBankRad) * gridFade;
+  }
+  const smoothedBanks = circularSmooth(rawBanks, 3);
+  for (let i = 0; i < SAMPLE_COUNT; i++) {
+    const bank = smoothedBanks[i];
+    if (Math.abs(bank) > 0.0005) {
+      samples[i].right.applyAxisAngle(samples[i].tangent, bank).normalize();
+      samples[i].normal.crossVectors(samples[i].right, samples[i].tangent).normalize();
+    }
   }
 
   const centerX = (minX + maxX) / 2;

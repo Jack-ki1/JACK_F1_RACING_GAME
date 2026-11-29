@@ -14,6 +14,7 @@ import {
   getAllExplorerPartKeys,
   getExplorerPartInfo,
 } from '../engine/explorerCarBuilder';
+import { getDeviceProfile, getRecommendedAnisotropy, getRecommendedPixelRatio, shouldUseAntialias } from '../engine/deviceProfile';
 import { createGlbExplorerCar } from '../engine/glbCarRig';
 import { CarEraId, CarVariantSpec, LiveryOption } from '../types/racing';
 
@@ -75,15 +76,6 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
   const [selectedPartKey, setSelectedPartKey] = useState<string | null>(null);
   const [hoverInfo, setHoverInfo] = useState<{ label: string; x: number; y: number } | null>(null);
 
-  const [liveStats, setLiveStats] = useState({
-    speed: 248,
-    gear: 6,
-    iceKw: 400,
-    mgukKw: 185,
-    dfIdx: 100,
-    dragIdx: 100,
-  });
-
   // Mutable live refs read by the rAF loop without tearing down WebGL context
   const stateRef = useRef({
     showAirflow,
@@ -122,6 +114,18 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
     return selectedEra === '2026' ? GLB_PART_KEYS : getAllExplorerPartKeys();
   }, [selectedEra]);
 
+  const liveStats = useMemo(() => {
+    const spd = Math.round(eraSpec.topSpeedKmh * 0.78);
+    return {
+      speed: spd,
+      gear: Math.max(5, Math.min(8, Math.round(spd / 42))),
+      iceKw: eraSpec.icePowerKw,
+      mgukKw: eraSpec.mguKPowerKw,
+      dfIdx: Math.round(eraSpec.physics.downforceScale * 100),
+      dragIdx: Math.round((eraSpec.physics.dragCoeff / 0.0005) * 100),
+    };
+  }, [eraSpec]);
+
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -140,7 +144,6 @@ export const EraShowroomSection: React.FC<EraShowroomSectionProps> = ({
       selectedLivery={selectedLivery}
       setSelectedPartKey={setSelectedPartKey}
       setHoverInfo={setHoverInfo}
-      setLiveStats={setLiveStats}
       eraSpec={eraSpec}
       activeVariant={activeVariant}
       inspectedPart={inspectedPart}
@@ -187,16 +190,6 @@ const ExplorerCanvasWrapper: React.FC<{
   selectedLivery: LiveryOption;
   setSelectedPartKey: (k: string | null) => void;
   setHoverInfo: (info: { label: string; x: number; y: number } | null) => void;
-  setLiveStats: React.Dispatch<
-    React.SetStateAction<{
-      speed: number;
-      gear: number;
-      iceKw: number;
-      mgukKw: number;
-      dfIdx: number;
-      dragIdx: number;
-    }>
-  >;
   eraSpec: ReturnType<typeof getCarEraSpec>;
   activeVariant: CarVariantSpec;
   inspectedPart: ReturnType<typeof getExplorerPartInfo> | null;
@@ -234,7 +227,6 @@ const ExplorerCanvasWrapper: React.FC<{
   selectedLivery,
   setSelectedPartKey,
   setHoverInfo,
-  setLiveStats,
   eraSpec,
   activeVariant,
   inspectedPart,
@@ -265,8 +257,13 @@ const ExplorerCanvasWrapper: React.FC<{
     // Clear any stale canvases if remounted
     mount.innerHTML = '';
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const device = getDeviceProfile();
+    const renderer = new THREE.WebGLRenderer({
+      antialias: shouldUseAntialias(false, device),
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(getRecommendedPixelRatio('Auto', false, device));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
@@ -278,7 +275,9 @@ const ExplorerCanvasWrapper: React.FC<{
     sceneRef.current = scene;
 
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const roomEnv = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    roomEnv.dispose();
     pmrem.dispose();
 
     const aspect = (mount.clientWidth || 800) / Math.max(1, mount.clientHeight || 460);
@@ -388,11 +387,17 @@ const ExplorerCanvasWrapper: React.FC<{
     let frameId = 0;
     let simTime = 0;
     let explodeBlend = 0;
-    let frameCount = 0;
     let lastTime = performance.now();
+    let isVisibleInViewport = true;
+    let isTabVisible = typeof document !== 'undefined' ? !document.hidden : true;
+    let isLoopRunning = false;
+    const focusDir = new THREE.Vector3();
 
     const loop = () => {
-      if (disposed) return;
+      if (disposed || !isVisibleInViewport || !isTabVisible) {
+        isLoopRunning = false;
+        return;
+      }
       frameId = requestAnimationFrame(loop);
 
       const now = performance.now();
@@ -421,34 +426,66 @@ const ExplorerCanvasWrapper: React.FC<{
 
       if (st.focusTarget) {
         controls.target.lerp(st.focusTarget, 0.09);
-        const dir = camera.position.clone().sub(controls.target);
-        const nextLen = THREE.MathUtils.lerp(dir.length(), st.focusDist, 0.09);
-        dir.setLength(nextLen);
-        camera.position.copy(controls.target).add(dir);
-      }
-
-      if (++frameCount % 8 === 0) {
-        const currentEra = getCarEraSpec(eraRef.current);
-        const spd = Math.round(currentEra.topSpeedKmh * 0.78);
-        setLiveStats({
-          speed: spd,
-          gear: Math.max(5, Math.min(8, Math.round(spd / 42))),
-          iceKw: currentEra.icePowerKw,
-          mgukKw: currentEra.mguKPowerKw,
-          dfIdx: Math.round(currentEra.physics.downforceScale * 100),
-          dragIdx: Math.round((currentEra.physics.dragCoeff / 0.0005) * 100),
-        });
+        focusDir.copy(camera.position).sub(controls.target);
+        const nextLen = THREE.MathUtils.lerp(focusDir.length(), st.focusDist, 0.09);
+        if (focusDir.lengthSq() > 1e-6) {
+          focusDir.setLength(nextLen);
+          camera.position.copy(controls.target).add(focusDir);
+        }
       }
 
       controls.update();
       renderer.render(scene, camera);
     };
 
-    loop();
+    const startLoop = () => {
+      if (disposed || isLoopRunning || !isVisibleInViewport || !isTabVisible) return;
+      isLoopRunning = true;
+      lastTime = performance.now();
+      frameId = requestAnimationFrame(loop);
+    };
+
+    const pauseLoop = () => {
+      if (!isLoopRunning) return;
+      isLoopRunning = false;
+      cancelAnimationFrame(frameId);
+      frameId = 0;
+    };
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const visible = entries.some((entry) => entry.isIntersecting);
+              isVisibleInViewport = visible;
+              if (visible) {
+                startLoop();
+              } else {
+                pauseLoop();
+              }
+            },
+            { threshold: 0.04 }
+          )
+        : null;
+    io?.observe(mount);
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (isTabVisible) {
+        startLoop();
+      } else {
+        pauseLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    startLoop();
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frameId);
+      pauseLoop();
+      io?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -466,6 +503,15 @@ const ExplorerCanvasWrapper: React.FC<{
     };
   }, []); // Mount once
 
+  const partOptions = useMemo(
+    () =>
+      partKeys.map((k) => ({
+        key: k,
+        name: getExplorerPartInfo(k, selectedEra).name,
+      })),
+    [partKeys, selectedEra]
+  );
+
   // Rebuild explorer 3D car whenever selectedEra or selectedLivery changes
   useEffect(() => {
     const scene = sceneRef.current;
@@ -481,7 +527,11 @@ const ExplorerCanvasWrapper: React.FC<{
     setSelectedPartKey(null);
 
     if (selectedEra === '2026') {
-      const aniso = rendererRef.current?.capabilities.getMaxAnisotropy() ?? 8;
+      const device = getDeviceProfile();
+      const aniso = getRecommendedAnisotropy(
+        rendererRef.current?.capabilities.getMaxAnisotropy() ?? 4,
+        device
+      );
       void createGlbExplorerCar(selectedLivery, aniso).then((glbHandle) => {
         if (seq !== loadSeqRef.current || !sceneRef.current) {
           glbHandle.dispose();
@@ -536,22 +586,19 @@ const ExplorerCanvasWrapper: React.FC<{
   };
 
   return (
-    <section className="gorace-glass rounded-[22px] p-5 md:p-6 text-[#1a1d20] space-y-5">
-      {/* Era & Car Variant Picker Header */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-black/[0.08] pb-4">
-        <div>
+    <section className="gorace-glass rounded-[22px] p-5 md:p-6 text-[#1a1d20] w-full lg:h-full flex flex-col gap-4 overflow-hidden">
+      {/* Compact Header + Row of Years */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-black/[0.08] pb-3.5 shrink-0">
+        <div className="min-w-0">
           <div className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#5b6269]">
-            SECTION 3 · ERA GARAGE & 3D ENGINEERING EXPLORER
+            3D Engineering Showroom
           </div>
-          <h2 className="mt-1 text-[26px] font-light tracking-[-0.02em] leading-tight">
-            {eraSpec.code} {eraSpec.name} — {activeVariant.name}
+          <h2 className="mt-0.5 text-[24px] font-light tracking-[-0.02em] leading-tight truncate">
+            {eraSpec.code} {eraSpec.name} · {eraSpec.massKg} kg · {eraSpec.topSpeedKmh + activeVariant.speedBonusKmh} km/h
           </h2>
-          <p className="mt-1 text-[12.5px] text-[#4c5258] max-w-3xl">
-            {eraSpec.summary}
-          </p>
         </div>
 
-        {/* 5 Era Tabs */}
+        {/* Row of Years */}
         <div className="flex items-center gap-1.5 p-1 rounded-[14px] bg-black/[0.07] shrink-0 self-start max-w-full overflow-x-auto no-scrollbar">
           {CAR_ERAS.map((era) => {
             const active = era.id === selectedEra;
@@ -564,7 +611,7 @@ const ExplorerCanvasWrapper: React.FC<{
                   const liv = LIVERIES.find((l) => l.id === firstVar.liveryId) ?? selectedLivery;
                   onSelectEraAndCar(era.id, firstVar, liv);
                 }}
-                className={`px-3.5 py-1.5 rounded-[10px] text-[12.5px] font-medium transition-all cursor-pointer tabular-nums shrink-0 ${
+                className={`px-4 py-1.5 rounded-[10px] text-[13px] font-medium transition-all cursor-pointer tabular-nums shrink-0 ${
                   active ? 'bg-[#1a1d20] text-white shadow-xs' : 'text-[#4c5258] hover:text-[#1a1d20]'
                 }`}
               >
@@ -575,94 +622,21 @@ const ExplorerCanvasWrapper: React.FC<{
         </div>
       </div>
 
-      {/* Car Variants Row + Key Era Specs */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {eraSpec.variants.map((variant) => {
-            const isSelected = variant.id === activeVariant.id;
-            const varLivery = LIVERIES.find((l) => l.id === variant.liveryId) ?? LIVERIES[0];
-            return (
-              <button
-                key={variant.id}
-                type="button"
-                onClick={() => onSelectEraAndCar(selectedEra, variant, varLivery)}
-                className={`text-left rounded-[14px] p-3.5 transition-all cursor-pointer border flex flex-col justify-between ${
-                  isSelected
-                    ? 'bg-white/95 border-[#1a1d20] shadow-xs'
-                    : 'bg-black/[0.045] border-transparent hover:bg-white/60'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono-tabular text-[12px] font-semibold text-[#5b6269]">
-                      #{variant.number}
-                    </span>
-                    <span
-                      className="w-3.5 h-3.5 rounded-full border border-black/15"
-                      style={{ backgroundColor: varLivery.primary }}
-                    />
-                  </div>
-                  <div className="mt-1 text-[14px] font-semibold text-[#1a1d20] leading-snug">
-                    {variant.name}
-                  </div>
-                  <div className="text-[11px] font-medium text-[#0f766e] mt-0.5">
-                    {variant.trimFocus}
-                  </div>
-                </div>
-                <p className="mt-2 text-[11px] leading-[1.4] text-[#555c62]">{variant.notes}</p>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Era Engineering Aspects Summary */}
-        <div className="lg:col-span-5 rounded-[14px] bg-white/65 border border-black/[0.06] p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[12px]">
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#646c74]">Dimensions</div>
-            <div className="font-mono-tabular font-semibold mt-0.5">
-              {eraSpec.wheelbaseMm} × {eraSpec.widthMm} mm
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#646c74]">Min. Mass</div>
-            <div className="font-mono-tabular font-semibold mt-0.5">{eraSpec.massKg} kg</div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#646c74]">Peak Speed</div>
-            <div className="font-mono-tabular font-semibold mt-0.5">
-              {eraSpec.topSpeedKmh + activeVariant.speedBonusKmh} km/h
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#646c74]">Power Unit</div>
-            <div className="font-mono-tabular font-semibold mt-0.5">{eraSpec.powertrain}</div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#646c74]">Aero Spec</div>
-            <div className="font-semibold mt-0.5 truncate">{eraSpec.aeroReg}</div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-[#646c74]">Tires</div>
-            <div className="font-semibold mt-0.5 truncate">{eraSpec.tireSpec}</div>
-          </div>
-        </div>
-      </div>
-
       {/* Interactive 3D Engineering Explorer Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left Explorer Controls Panel */}
-        <div className="lg:col-span-3 rounded-[16px] bg-white/65 border border-black/[0.07] p-3.5 space-y-3.5 text-[12px]">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Left Telemetry & Explorer Controls Panel (Slightly Enlarged) */}
+        <div className="lg:col-span-4 lg:h-full overflow-y-auto gorace-scroll rounded-[16px] bg-white/65 border border-black/[0.07] p-4 space-y-4 text-[12.5px]">
           {/* Visualization Flows */}
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-2">
               Telemetry Overlays
             </div>
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div className="grid grid-cols-2 gap-2 text-[12px]">
               <button
                 type="button"
                 onClick={() => setShowAirflow((v) => !v)}
-                className={`py-1.5 px-2 rounded-lg border cursor-pointer font-medium ${
-                  showAirflow ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/60 border-black/10'
+                className={`py-2 px-2.5 rounded-lg border cursor-pointer font-medium transition-colors ${
+                  showAirflow ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/65 border-black/10 hover:bg-white'
                 }`}
               >
                 Airflow
@@ -670,8 +644,8 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => setShowEnergy((v) => !v)}
-                className={`py-1.5 px-2 rounded-lg border cursor-pointer font-medium ${
-                  showEnergy ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/60 border-black/10'
+                className={`py-2 px-2.5 rounded-lg border cursor-pointer font-medium transition-colors ${
+                  showEnergy ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/65 border-black/10 hover:bg-white'
                 }`}
               >
                 Energy Flow
@@ -681,9 +655,9 @@ const ExplorerCanvasWrapper: React.FC<{
 
           {/* Explode Slider */}
           <div>
-            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5">
               <span>Exploded View</span>
-              <span className="font-mono-tabular text-[#1a1d20]">{explodePct}%</span>
+              <span className="font-mono-tabular text-[12px] text-[#1a1d20]">{explodePct}%</span>
             </div>
             <input
               type="range"
@@ -697,10 +671,10 @@ const ExplorerCanvasWrapper: React.FC<{
 
           {/* Layers & X-Ray */}
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-2">
               Layers & X-Ray
             </div>
-            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div className="grid grid-cols-2 gap-2 text-[11.5px]">
               {(Object.keys(LAYER_LABELS) as ExplorerLayerId[]).map((lid) => {
                 const mode = layers[lid];
                 return (
@@ -714,8 +688,8 @@ const ExplorerCanvasWrapper: React.FC<{
                         [lid]: ((prev[lid] + 1) % 3) as ExplorerLayerMode,
                       }));
                     }}
-                    className={`py-1 px-2 rounded-lg border text-left cursor-pointer truncate ${
-                      mode > 0 ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/70 border-black/10'
+                    className={`py-1.5 px-2.5 rounded-lg border text-left cursor-pointer truncate transition-colors ${
+                      mode > 0 ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/75 border-black/10 hover:bg-white'
                     }`}
                   >
                     {LAYER_LABELS[lid]}: {MODE_NAMES[mode]}
@@ -736,7 +710,7 @@ const ExplorerCanvasWrapper: React.FC<{
                 });
                 if (toGhost) setShowEnergy(true);
               }}
-              className="mt-1.5 w-full py-1.5 rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[11.5px] font-medium cursor-pointer"
+              className="mt-2 w-full py-2 rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[12px] font-medium cursor-pointer transition-colors"
             >
               Toggle X-Ray Body Shell
             </button>
@@ -744,15 +718,15 @@ const ExplorerCanvasWrapper: React.FC<{
 
           {/* Isolate Subsystems */}
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-2">
               Isolate Assembly
             </div>
-            <div className="grid grid-cols-3 gap-1 text-[11px]">
+            <div className="grid grid-cols-3 gap-1.5 text-[11.5px]">
               <button
                 type="button"
                 onClick={() => handleIsolate('pu')}
-                className={`py-1.5 px-1 rounded-lg border cursor-pointer ${
-                  isolate === 'pu' ? 'bg-[#dc2626] text-white border-[#dc2626]' : 'bg-white/70 border-black/10'
+                className={`py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
+                  isolate === 'pu' ? 'bg-[#dc2626] text-white border-[#dc2626]' : 'bg-white/75 border-black/10 hover:bg-white'
                 }`}
               >
                 Power Unit
@@ -760,8 +734,8 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => handleIsolate('co')}
-                className={`py-1.5 px-1 rounded-lg border cursor-pointer ${
-                  isolate === 'co' ? 'bg-[#dc2626] text-white border-[#dc2626]' : 'bg-white/70 border-black/10'
+                className={`py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
+                  isolate === 'co' ? 'bg-[#dc2626] text-white border-[#dc2626]' : 'bg-white/75 border-black/10 hover:bg-white'
                 }`}
               >
                 Wheel Corner
@@ -769,8 +743,8 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => handleIsolate(null)}
-                className={`py-1.5 px-1 rounded-lg border cursor-pointer ${
-                  isolate === null ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/70 border-black/10'
+                className={`py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
+                  isolate === null ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/75 border-black/10 hover:bg-white'
                 }`}
               >
                 Full Car
@@ -778,11 +752,11 @@ const ExplorerCanvasWrapper: React.FC<{
             </div>
           </div>
 
-          {/* 42-Part Component Inspector Dropdown */}
+          {/* Component Inspector Dropdown */}
           <div>
             <label
               htmlFor="explorer-component-select"
-              className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5"
+              className="block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-1.5"
             >
               Inspect Component ({partKeys.length})
             </label>
@@ -797,24 +771,21 @@ const ExplorerCanvasWrapper: React.FC<{
                 }
                 handleSelectPartFromChip(val);
               }}
-              className="w-full rounded-lg border border-black/15 bg-white/90 px-2.5 py-2 text-[12px] font-medium text-[#1a1d20] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1a1d20]"
+              className="w-full rounded-lg border border-black/15 bg-white/95 px-3 py-2.5 text-[12.5px] font-medium text-[#1a1d20] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1a1d20]"
             >
               <option value="">Select component...</option>
-              {partKeys.map((k) => {
-                const info = getExplorerPartInfo(k, selectedEra);
-                return (
-                  <option key={k} value={k}>
-                    {info.name}
-                  </option>
-                );
-              })}
+              {partOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.name}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         {/* Center/Right Interactive 3D Viewport + Part Inspector */}
-        <div className="lg:col-span-9 flex flex-col gap-3">
-          <div className="relative h-[300px] sm:h-[420px] md:h-[480px] rounded-[18px] overflow-hidden border border-black/[0.1] bg-[radial-gradient(110%_90%_at_50%_38%,#dce3eb_0%,#b8c3d0_100%)]">
+        <div className="lg:col-span-8 flex flex-col gap-3 min-h-0 lg:h-full">
+          <div className="relative h-[320px] sm:h-[400px] lg:h-auto lg:flex-1 lg:min-h-[360px] rounded-[18px] overflow-hidden border border-black/[0.1] bg-[radial-gradient(110%_90%_at_50%_38%,#dce3eb_0%,#b8c3d0_100%)]">
             <div ref={mountRef} className="w-full h-full" />
 
             {/* Top-left subtle Orbit & Click hint */}

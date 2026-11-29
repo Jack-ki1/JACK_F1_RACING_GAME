@@ -22,7 +22,7 @@ interface OnScreenSteeringWheelProps {
   }) => void;
 }
 
-export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
+export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React.memo(({
   maxAngleDeg,
   speedKmh,
   speedUnit,
@@ -36,10 +36,10 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
   onAnalogChange,
 }) => {
   const wheelRef = useRef<HTMLDivElement | null>(null);
+  const degLabelRef = useRef<HTMLSpanElement | null>(null);
   const draggingRef = useRef(false);
   const startAngleRef = useRef(0);
   const currentDegRef = useRef(0);
-  const [wheelDeg, setWheelDeg] = useState(0);
   const [throttleDown, setThrottleDown] = useState(false);
   const [brakeDown, setBrakeDown] = useState(false);
   const [ersDown, setErsDown] = useState(false);
@@ -57,7 +57,12 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
     (deg: number) => {
       const clamped = Math.max(-maxAngleDeg, Math.min(maxAngleDeg, deg));
       currentDegRef.current = clamped;
-      setWheelDeg(clamped);
+      if (wheelRef.current) {
+        wheelRef.current.style.transform = `rotate(${clamped.toFixed(1)}deg)`;
+      }
+      if (degLabelRef.current) {
+        degLabelRef.current.textContent = `${Math.round(clamped)}°`;
+      }
       // Left turn = negative wheelDeg -> positive steer (+1)
       const steer = -clamped / maxAngleDeg;
       onAnalogChange({ active: true, steer });
@@ -136,12 +141,9 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="relative w-[126px] h-[126px] sm:w-[164px] sm:h-[164px] md:w-[186px] md:h-[186px] touch-none cursor-grab active:cursor-grabbing flex items-center justify-center"
-          style={{
-            transform: `rotate(${wheelDeg.toFixed(1)}deg)`,
-          }}
+          className="relative w-[126px] h-[126px] sm:w-[164px] sm:h-[164px] md:w-[186px] md:h-[186px] touch-none cursor-grab active:cursor-grabbing flex items-center justify-center will-change-transform"
         >
-          <svg viewBox="0 0 200 200" className="w-full h-full drop-shadow-xl">
+          <svg viewBox="0 0 200 200" className="w-full h-full">
             {/* Outer carbon rim */}
             <circle
               cx="100"
@@ -220,8 +222,11 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
             </text>
           </svg>
         </div>
-        <span className="text-[10px] sm:text-[10.5px] font-medium px-2.5 py-0.5 rounded-full bg-black/50 text-white/85">
-          {Math.round(wheelDeg)}°
+        <span
+          ref={degLabelRef}
+          className="text-[10px] sm:text-[10.5px] font-medium px-2.5 py-0.5 rounded-full bg-black/50 text-white/85"
+        >
+          0°
         </span>
       </div>
 
@@ -330,4 +335,4 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = ({
       </div>
     </div>
   );
-};
+});

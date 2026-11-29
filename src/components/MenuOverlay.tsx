@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronDown, Home, Play } from 'lucide-react';
+import { ChevronDown, Home, Play, SlidersHorizontal } from 'lucide-react';
 import { CAR_ERAS, getCarEraSpec, getCarVariantSpec } from '../data/cars';
 import { CIRCUITS, LIVERIES, SEASONS_LIST } from '../data/circuits';
 import { getCircuitSvgOutline } from '../data/fallbackOutlines';
@@ -9,6 +9,7 @@ import {
   CameraMode,
   CircuitMeta,
   GameMode,
+  GameSettings,
   LiveryOption,
   RaceConfig,
   SteeringSensitivity,
@@ -18,6 +19,7 @@ import {
   WeatherMode,
 } from '../types/racing';
 import { EraShowroomSection } from './EraShowroomSection';
+import { TuneAiSection } from './TuneAiSection';
 
 interface MenuOverlayProps {
   selectedCircuit: CircuitMeta;
@@ -27,11 +29,15 @@ interface MenuOverlayProps {
   cameraMode: CameraMode;
   selectedLivery: LiveryOption;
   raceConfig: RaceConfig;
+  settings: GameSettings;
+  driverSkillScore: number;
+  analysisVersion: number;
   tvMode: boolean;
   onSelectCircuit: (circuit: CircuitMeta) => void;
   onStartRace: () => void;
   onOpenHome: () => void;
   onChangeRaceConfig: (cfg: RaceConfig) => void;
+  onUpdateSettings: (next: GameSettings) => void;
   onChangeSteering: (s: SteeringSensitivity) => void;
   onChangeTime: (t: TimePreset) => void;
   onChangeCamera: (c: CameraMode) => void;
@@ -51,6 +57,55 @@ const TIRE_OPTIONS: TireCompound[] = ['Soft', 'Medium', 'Hard'];
 const DIFFICULTY_OPTIONS: AiDifficulty[] = ['Rookie', 'Pro', 'Ace'];
 const LAP_OPTIONS = [3, 5, 10, 20];
 
+const CIRCUIT_OUTLINES = new Map(
+  CIRCUITS.map((c) => [c.id, getCircuitSvgOutline(c.id, undefined, c)])
+);
+
+const CircuitGridCard = React.memo<{
+  circuit: CircuitMeta;
+  isSelected: boolean;
+  onSelect: (circuit: CircuitMeta) => void;
+}>(({ circuit, isSelected, onSelect }) => {
+  const outline = CIRCUIT_OUTLINES.get(circuit.id) ?? getCircuitSvgOutline(circuit.id, undefined, circuit);
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(circuit)}
+      className={`group text-left rounded-[16px] p-3.5 transition-all cursor-pointer flex flex-col justify-between min-h-[186px] focus-visible:ring-2 focus-visible:ring-[#1a1d20] ${
+        isSelected
+          ? 'bg-white/90 border-[1.5px] border-[#1a1d20] shadow-sm'
+          : 'bg-black/[0.055] hover:bg-white/55 border border-transparent'
+      }`}
+    >
+      <div className="w-full h-[96px] flex items-center justify-center">
+        <svg viewBox="0 0 100 100" className="w-[90px] h-[90px] overflow-visible" aria-hidden="true">
+          <path
+            d={outline.pathD}
+            fill="none"
+            stroke="#2d3238"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx={outline.startX} cy={outline.startY} r="3.4" fill="#ef4444" />
+        </svg>
+      </div>
+
+      <div className="mt-2">
+        <div className="text-[13.5px] font-semibold text-[#1a1d20] leading-snug truncate">
+          {circuit.name}
+        </div>
+        <div className="text-[11.5px] text-[#555c63] leading-snug truncate tabular-nums">
+          {circuit.country} · {circuit.lengthKm.toFixed(3)} km
+        </div>
+        <div className="text-[11px] text-[#6b727a] leading-snug truncate mt-0.5">
+          {circuit.seasonsLabel}
+        </div>
+      </div>
+    </button>
+  );
+});
+
 export const MenuOverlay: React.FC<MenuOverlayProps> = ({
   selectedCircuit,
   loadedTrack,
@@ -59,11 +114,15 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
   cameraMode,
   selectedLivery,
   raceConfig,
+  settings,
+  driverSkillScore,
+  analysisVersion,
   tvMode,
   onSelectCircuit,
   onStartRace,
   onOpenHome,
   onChangeRaceConfig,
+  onUpdateSettings,
   onChangeSteering,
   onChangeTime,
   onChangeCamera,
@@ -71,6 +130,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 }) => {
   const [seasonFilter, setSeasonFilter] = useState<number | 'All' | 'Custom'>('All');
   const eraSectionRef = useRef<HTMLDivElement | null>(null);
+  const tuneAiSectionRef = useRef<HTMLDivElement | null>(null);
   const activeCar = getCarEraSpec(raceConfig.carEra);
   const activeVariant = getCarVariantSpec(raceConfig.carEra, raceConfig.carVariantId);
 
@@ -104,7 +164,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
     >
       <div className="w-full max-w-[1560px] mx-auto flex flex-col gap-5 sm:gap-6 pb-[max(28px,env(safe-area-inset-bottom))]">
         {/* Top Two Sections: Left Controls Card + Right 2024-2026 & Custom Circuit Catalog */}
-        <div className="w-full lg:h-[min(810px,calc(100dvh-56px))] flex flex-col lg:flex-row gap-5">
+        <div className="w-full lg:h-[min(810px,calc(100dvh_-_56px))] flex flex-col lg:flex-row gap-5">
           {/* Section 1: Left Control & Circuit Detail Card (No Settings/Docs Icons, Drive Moved to Bottom) */}
           <aside className="gorace-glass rounded-[22px] p-6 md:p-7 w-full lg:w-[390px] xl:w-[416px] shrink-0 flex flex-col justify-between overflow-y-auto gorace-scroll">
             <div>
@@ -161,6 +221,15 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     ↕ {elevationDisplayM} m
                   </span>
                 </div>
+
+                {selectedCircuit.criticReport && (
+                  <div className="mt-2.5 text-[11px] font-medium text-[#2c3136] bg-black/[0.06] rounded-xl px-2.5 py-1.5 tabular-nums">
+                    FIA AI Critic: {selectedCircuit.criticReport.overallScore}/100 ·{' '}
+                    {selectedCircuit.criticReport.brakingZones} Braking Zones ·{' '}
+                    {selectedCircuit.criticReport.overtakeStraights} DRS Straights
+                    {selectedCircuit.criticReport.hasOverpass ? ' · 3D Overpass' : ''}
+                  </div>
+                )}
 
                 <div className="mt-3 text-[12px] text-[#5b6269] font-mono-tabular">
                   {personalBestMs !== null ? `Personal Best: ${formatLapTime(personalBestMs)}` : 'No lap set yet'}
@@ -458,6 +527,16 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 >
                   Custom
                 </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    tuneAiSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                  className="px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#1a1d20] hover:bg-black text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Tune AI</span>
+                </button>
               </div>
 
               <div className="text-[12.5px] text-[#5b6269] whitespace-nowrap shrink-0 tabular-nums">
@@ -466,52 +545,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
             </div>
 
             <div className="flex-1 max-h-[420px] lg:max-h-none overflow-y-auto gorace-scroll pr-1 sm:pr-2 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-3.5 content-start">
-              {filteredCircuits.map((circuit) => {
-                const isSelected = circuit.id === selectedCircuit.id;
-                const outline = getCircuitSvgOutline(circuit.id);
-                return (
-                  <button
-                    key={circuit.id}
-                    type="button"
-                    onClick={() => onSelectCircuit(circuit)}
-                    className={`group text-left rounded-[16px] p-3.5 transition-all cursor-pointer flex flex-col justify-between min-h-[186px] focus-visible:ring-2 focus-visible:ring-[#1a1d20] ${
-                      isSelected
-                        ? 'bg-white/90 border-[1.5px] border-[#1a1d20] shadow-sm'
-                        : 'bg-black/[0.055] hover:bg-white/55 border border-transparent'
-                    }`}
-                  >
-                    <div className="w-full h-[96px] flex items-center justify-center">
-                      <svg
-                        viewBox="0 0 100 100"
-                        className="w-[90px] h-[90px] overflow-visible"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d={outline.pathD}
-                          fill="none"
-                          stroke="#2d3238"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        <circle cx={outline.startX} cy={outline.startY} r="3.4" fill="#ef4444" />
-                      </svg>
-                    </div>
-
-                    <div className="mt-2">
-                      <div className="text-[13.5px] font-semibold text-[#1a1d20] leading-snug truncate">
-                        {circuit.name}
-                      </div>
-                      <div className="text-[11.5px] text-[#555c63] leading-snug truncate tabular-nums">
-                        {circuit.country} · {circuit.lengthKm.toFixed(3)} km
-                      </div>
-                      <div className="text-[11px] text-[#6b727a] leading-snug truncate mt-0.5">
-                        {circuit.seasonsLabel}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+              {filteredCircuits.map((circuit) => (
+                <CircuitGridCard
+                  key={circuit.id}
+                  circuit={circuit}
+                  isSelected={circuit.id === selectedCircuit.id}
+                  onSelect={onSelectCircuit}
+                />
+              ))}
             </div>
 
             <footer className="pt-3.5 mt-1 text-[11px] leading-[1.45] text-[#5b6269] shrink-0">
@@ -547,21 +588,42 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           </section>
         </div>
 
-        {/* Section 3: Era Picker, Car Variants & Interactive 3D Engineering Explorer */}
-        <div ref={eraSectionRef}>
-          <EraShowroomSection
-            selectedEra={raceConfig.carEra}
-            selectedVariantId={raceConfig.carVariantId}
-            selectedLivery={selectedLivery}
-            onSelectEraAndCar={(carEra, variant, livery) => {
-              onChangeRaceConfig({
-                ...raceConfig,
-                carEra,
-                carVariantId: variant.id,
-              });
-              onChangeLivery(livery);
-            }}
-          />
+        {/* Row 2: Left Tune AI Panel (Compact Width) + Right 3D Engineering Explorer (Wide Space, Equal Height) */}
+        <div className="w-full lg:h-[clamp(720px,calc(100dvh_-_56px),810px)] flex flex-col lg:flex-row lg:items-stretch gap-5">
+          <div
+            ref={tuneAiSectionRef}
+            className="w-full lg:w-[390px] xl:w-[416px] shrink-0 flex"
+          >
+            <TuneAiSection
+              circuit={selectedCircuit}
+              loadedTrack={loadedTrack}
+              raceConfig={raceConfig}
+              settings={settings}
+              driverSkillScore={driverSkillScore}
+              analysisVersion={analysisVersion}
+              onUpdateSettings={onUpdateSettings}
+              onChangeRaceConfig={onChangeRaceConfig}
+            />
+          </div>
+
+          <div
+            ref={eraSectionRef}
+            className="flex-1 min-w-0 flex"
+          >
+            <EraShowroomSection
+              selectedEra={raceConfig.carEra}
+              selectedVariantId={raceConfig.carVariantId}
+              selectedLivery={selectedLivery}
+              onSelectEraAndCar={(carEra, variant, livery) => {
+                onChangeRaceConfig({
+                  ...raceConfig,
+                  carEra,
+                  carVariantId: variant.id,
+                });
+                onChangeLivery(livery);
+              }}
+            />
+          </div>
         </div>
 
         {/* Bottom Primary Drive Launch Bar (Positioned at the Very Bottom of Everything) */}

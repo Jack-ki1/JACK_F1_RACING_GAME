@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getDeviceProfile, getRecommendedAnisotropy } from './deviceProfile';
 
 export interface ProceduralTexturePack {
   asphaltMap: THREE.CanvasTexture;
@@ -31,9 +32,97 @@ export interface ProceduralTexturePack {
   dispose: () => void;
 }
 
+// Pre-computed LUTs for mobile-fast texture synthesis
+const LUT_SIZE = 4096;
+const LUT_MASK = LUT_SIZE - 1;
+const NOISE_FLOAT_LUT = new Float32Array(LUT_SIZE);
+const NOISE_BYTE_LUT = new Uint8Array(LUT_SIZE);
+{
+  let s = 1337;
+  for (let i = 0; i < LUT_SIZE; i++) {
+    s = (s * 16807) % 2147483647;
+    const f = (s - 1) / 2147483646;
+    NOISE_FLOAT_LUT[i] = f;
+    NOISE_BYTE_LUT[i] = (f * 255) | 0;
+  }
+}
+
+// 2D Sobel Normal LUT (65x65 quantized slope -> packed RGB normal bytes, zero Math.hypot in pixel loops)
+const SOBEL_BINS = 65;
+const SOBEL_HALF = 32;
+const SOBEL_NORMAL_LUT = new Uint8Array(SOBEL_BINS * SOBEL_BINS * 3);
+for (let iy = 0; iy < SOBEL_BINS; iy++) {
+  const dy = ((iy - SOBEL_HALF) / SOBEL_HALF) * 1.45;
+  for (let ix = 0; ix < SOBEL_BINS; ix++) {
+    const dx = ((ix - SOBEL_HALF) / SOBEL_HALF) * 1.45;
+    const invLen = 1 / Math.hypot(dx, dy, 1);
+    const off = (iy * SOBEL_BINS + ix) * 3;
+    SOBEL_NORMAL_LUT[off] = ((dx * invLen * 0.5 + 0.5) * 255) | 0;
+    SOBEL_NORMAL_LUT[off + 1] = ((dy * invLen * 0.5 + 0.5) * 255) | 0;
+    SOBEL_NORMAL_LUT[off + 2] = ((invLen * 0.5 + 0.5) * 255) | 0;
+  }
+}
+
+// 256-entry Radial Falloff Alpha LUTs for Contact Shadow & Particle Sprites
+const SHADOW_RADIAL_LUT = new Uint8Array(256);
+const PARTICLE_RADIAL_LUT = new Uint8Array(256);
+for (let i = 0; i < 256; i++) {
+  const r = Math.sqrt(i / 255);
+  const shA = r < 0.13 ? 0.78 : r < 0.55 ? 0.78 - ((r - 0.13) / 0.42) * 0.36 : Math.max(0, 0.42 * (1 - (r - 0.55) / 0.45));
+  SHADOW_RADIAL_LUT[i] = (shA * 255) | 0;
+  const ptA = r < 0.06 ? 1.0 : r < 0.45 ? 1.0 - ((r - 0.06) / 0.39) * 0.45 : Math.max(0, 0.55 * (1 - (r - 0.45) / 0.55));
+  PARTICLE_RADIAL_LUT[i] = (ptA * 255) | 0;
+}
+
+// 64-entry Pre-blended Asphalt / Sand / Gravel Tone LUTs
+const ASPHALT_STONE_LUT = new Uint8Array(64 * 3);
+const SAND_TONE_LUT = new Uint8Array(64 * 3);
+const GRAVEL_TONE_LUT = new Uint8Array(64 * 3);
+for (let i = 0; i < 64; i++) {
+  const shade = 34 + ((i * 48) >> 6);
+  const warm = i > 45 ? 4 : 0;
+  ASPHALT_STONE_LUT[i * 3] = shade + warm;
+  ASPHALT_STONE_LUT[i * 3 + 1] = shade + 1;
+  ASPHALT_STONE_LUT[i * 3 + 2] = shade + 3 - warm;
+
+  const sv = 165 + ((i * 68) >> 6);
+  SAND_TONE_LUT[i * 3] = sv;
+  SAND_TONE_LUT[i * 3 + 1] = sv - 16;
+  SAND_TONE_LUT[i * 3 + 2] = sv - 42;
+
+  const gv = 115 + ((i * 98) >> 6);
+  GRAVEL_TONE_LUT[i * 3] = gv;
+  GRAVEL_TONE_LUT[i * 3 + 1] = gv - 7;
+  GRAVEL_TONE_LUT[i * 3 + 2] = gv - 19;
+}
+
+/** Fast LUT-backed integer alpha-blended pixel splat on ImageData */
+function splatPixelLut(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  r: number,
+  g: number,
+  b: number,
+  a256: number
+): void {
+  const px = x | 0;
+  const py = y | 0;
+  if (px < 0 || py < 0 || px >= w || py >= h) return;
+  const idx = (py * w + px) * 4;
+  const inv256 = 256 - a256;
+  data[idx] = (data[idx] * inv256 + r * a256) >> 8;
+  data[idx + 1] = (data[idx + 1] * inv256 + g * a256) >> 8;
+  data[idx + 2] = (data[idx + 2] * inv256 + b * a256) >> 8;
+}
+
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTexturePack {
+  const profile = getDeviceProfile();
+  const compact = profile.isMobileOrTablet;
   const textures: THREE.Texture[] = [];
-  const aniso = Math.min(maxAnisotropy, 16);
+  const aniso = getRecommendedAnisotropy(maxAnisotropy, profile);
 
   const register = (tex: THREE.CanvasTexture, isColor: boolean, repeatX = 1, repeatY = 1) => {
     if (isColor) {
@@ -48,102 +137,126 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     return tex;
   };
 
-  // Deterministic pseudo-random generator for sharp repeatable surface grain
-  let seed = 1337;
-  const rng = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
+  // LUT-driven deterministic noise reader (O(1), zero runtime modulo arithmetic)
+  let lutCursor = 0;
+  const lutNext = () => {
+    lutCursor = (lutCursor + 17) & LUT_MASK;
+    return NOISE_FLOAT_LUT[lutCursor];
   };
 
-  // 1. Asphalt Albedo Map (multi-tone granite aggregate + subtle rubber racing line + crisp white track limits)
+  // 1. Asphalt Albedo Map (multi-tone granite aggregate + rubber racing line + white track limits)
+  const aSize = compact ? 256 : 512;
+  const aScale = aSize / 512;
   const asphaltCanvas = document.createElement('canvas');
-  asphaltCanvas.width = 512;
-  asphaltCanvas.height = 512;
+  asphaltCanvas.width = aSize;
+  asphaltCanvas.height = aSize;
   const actx = asphaltCanvas.getContext('2d')!;
   actx.fillStyle = '#2d3035';
-  actx.fillRect(0, 0, 512, 512);
+  actx.fillRect(0, 0, aSize, aSize);
 
-  // Darker worn racing groove down center + rubbered entry zones
-  const lineGrad = actx.createLinearGradient(0, 0, 512, 0);
+  const lineGrad = actx.createLinearGradient(0, 0, aSize, 0);
   lineGrad.addColorStop(0, 'rgba(18, 20, 24, 0.25)');
   lineGrad.addColorStop(0.18, 'rgba(26, 29, 34, 0.03)');
   lineGrad.addColorStop(0.5, 'rgba(12, 13, 16, 0.36)');
   lineGrad.addColorStop(0.82, 'rgba(26, 29, 34, 0.03)');
   lineGrad.addColorStop(1, 'rgba(18, 20, 24, 0.25)');
   actx.fillStyle = lineGrad;
-  actx.fillRect(0, 0, 512, 512);
+  actx.fillRect(0, 0, aSize, aSize);
 
-  // Mineral aggregate speckle (warm & cool stone chips)
-  for (let i = 0; i < 34000; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    const shade = 34 + Math.floor(rng() * 48);
-    const warm = rng() > 0.72 ? 4 : 0;
-    actx.fillStyle = `rgba(${shade + warm}, ${shade + 1}, ${shade + 3 - warm}, 0.28)`;
-    actx.fillRect(x, y, rng() > 0.65 ? 2 : 1.3, 1.8);
+  const aImg = actx.getImageData(0, 0, aSize, aSize);
+  const aData = aImg.data;
+  const stoneCount = compact ? 9500 : 34000;
+  for (let i = 0; i < stoneCount; i++) {
+    const c1 = (i * 73) & LUT_MASK;
+    const c2 = (i * 197 + 31) & LUT_MASK;
+    const c3 = (i * 409 + 7) & LUT_MASK;
+    const x = NOISE_FLOAT_LUT[c1] * aSize;
+    const y = NOISE_FLOAT_LUT[c2] * aSize;
+    const toneIdx = (NOISE_BYTE_LUT[c3] >> 2) * 3;
+    const r = ASPHALT_STONE_LUT[toneIdx];
+    const g = ASPHALT_STONE_LUT[toneIdx + 1];
+    const b = ASPHALT_STONE_LUT[toneIdx + 2];
+    splatPixelLut(aData, aSize, aSize, x, y, r, g, b, 72);
+    if (!compact && (i & 3) === 0) {
+      splatPixelLut(aData, aSize, aSize, x + 1, y, r, g, b, 61);
+    }
   }
-
-  // Subtle longitudinal tire marbles near outer edges
-  for (let i = 0; i < 700; i++) {
-    const edge = rng() > 0.5 ? 22 + rng() * 52 : 438 + rng() * 52;
-    actx.fillStyle = 'rgba(10, 11, 13, 0.3)';
-    actx.fillRect(edge, rng() * 512, 2, 5);
+  const marbleCount = compact ? 220 : 700;
+  for (let i = 0; i < marbleCount; i++) {
+    const f1 = NOISE_FLOAT_LUT[(i * 97) & LUT_MASK];
+    const f2 = NOISE_FLOAT_LUT[(i * 251 + 13) & LUT_MASK];
+    const edge = ((i & 1) === 0 ? 22 + f1 * 52 : 438 + f1 * 52) * aScale;
+    const my = f2 * aSize;
+    for (let dy = 0; dy < 3; dy++) {
+      splatPixelLut(aData, aSize, aSize, edge, my + dy, 10, 11, 13, 77);
+    }
   }
+  actx.putImageData(aImg, 0, 0);
 
   // Crisp FIA-style white track-limit lines
   actx.fillStyle = '#f8fafc';
-  actx.fillRect(8, 0, 11, 512);
-  actx.fillRect(493, 0, 11, 512);
+  const linePad = Math.max(4, Math.round(8 * aScale));
+  const lineW = Math.max(5, Math.round(11 * aScale));
+  actx.fillRect(linePad, 0, lineW, aSize);
+  actx.fillRect(aSize - linePad - lineW, 0, lineW, aSize);
   const asphaltMap = register(new THREE.CanvasTexture(asphaltCanvas), true, 1, 1);
 
-  // 1b. Asphalt Normal Map (Sobel height gradient for realistic specular glints)
+  // 1b. Asphalt Normal Map via pre-computed 2D Sobel Normal LUT (zero per-pixel square roots)
+  const nSize = compact ? 128 : 256;
   const normCanvas = document.createElement('canvas');
-  normCanvas.width = 256;
-  normCanvas.height = 256;
+  normCanvas.width = nSize;
+  normCanvas.height = nSize;
   const nctx = normCanvas.getContext('2d')!;
-  const heightBuf = new Float32Array(256 * 256);
-  for (let i = 0; i < heightBuf.length; i++) {
-    heightBuf[i] = rng();
-  }
-  const nImg = nctx.createImageData(256, 256);
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const hL = heightBuf[y * 256 + ((x - 1 + 256) & 255)];
-      const hR = heightBuf[y * 256 + ((x + 1) & 255)];
-      const hU = heightBuf[((y - 1 + 256) & 255) * 256 + x];
-      const hD = heightBuf[((y + 1) & 255) * 256 + x];
-      const dx = (hL - hR) * 1.45;
-      const dy = (hU - hD) * 1.45;
-      const len = Math.hypot(dx, dy, 1);
-      const idx = (y * 256 + x) * 4;
-      nImg.data[idx] = Math.round(((dx / len) * 0.5 + 0.5) * 255);
-      nImg.data[idx + 1] = Math.round(((dy / len) * 0.5 + 0.5) * 255);
-      nImg.data[idx + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+  const nImg = nctx.createImageData(nSize, nSize);
+  const nMask = nSize - 1;
+  for (let y = 0; y < nSize; y++) {
+    const yU = ((y - 1) & nMask) * 31;
+    const yD = ((y + 1) & nMask) * 31;
+    const yRow = y * 31;
+    const dstRow = y * nSize;
+    for (let x = 0; x < nSize; x++) {
+      const hL = NOISE_BYTE_LUT[(yRow + ((x - 1) & nMask) * 7) & LUT_MASK];
+      const hR = NOISE_BYTE_LUT[(yRow + ((x + 1) & nMask) * 7) & LUT_MASK];
+      const hU = NOISE_BYTE_LUT[(yU + x * 7) & LUT_MASK];
+      const hD = NOISE_BYTE_LUT[(yD + x * 7) & LUT_MASK];
+      const ix = ((hL - hR) >> 3) + SOBEL_HALF;
+      const iy = ((hU - hD) >> 3) + SOBEL_HALF;
+      const lutOff = (iy * SOBEL_BINS + ix) * 3;
+      const idx = (dstRow + x) * 4;
+      nImg.data[idx] = SOBEL_NORMAL_LUT[lutOff];
+      nImg.data[idx + 1] = SOBEL_NORMAL_LUT[lutOff + 1];
+      nImg.data[idx + 2] = SOBEL_NORMAL_LUT[lutOff + 2];
       nImg.data[idx + 3] = 255;
     }
   }
   nctx.putImageData(nImg, 0, 0);
   const asphaltNormalMap = register(new THREE.CanvasTexture(normCanvas), false, 1, 1);
 
-  // 1c. Asphalt Roughness Map (linear)
+  // 1c. Asphalt Roughness Map (LUT-driven linear)
+  const rSize = compact ? 128 : 256;
   const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = 256;
-  roughCanvas.height = 256;
+  roughCanvas.width = rSize;
+  roughCanvas.height = rSize;
   const rctx = roughCanvas.getContext('2d')!;
   rctx.fillStyle = '#c4c4c4';
-  rctx.fillRect(0, 0, 256, 256);
-  // Polished rubber line slightly glossier
-  const rGrad = rctx.createLinearGradient(0, 0, 256, 0);
+  rctx.fillRect(0, 0, rSize, rSize);
+  const rGrad = rctx.createLinearGradient(0, 0, rSize, 0);
   rGrad.addColorStop(0, 'rgba(220,220,220,0.2)');
   rGrad.addColorStop(0.5, 'rgba(135,135,135,0.45)');
   rGrad.addColorStop(1, 'rgba(220,220,220,0.2)');
   rctx.fillStyle = rGrad;
-  rctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 6500; i++) {
-    const v = 148 + Math.floor(rng() * 82);
-    rctx.fillStyle = `rgb(${v},${v},${v})`;
-    rctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+  rctx.fillRect(0, 0, rSize, rSize);
+  const rImg = rctx.getImageData(0, 0, rSize, rSize);
+  const rData = rImg.data;
+  const rCount = compact ? 1800 : 6500;
+  for (let i = 0; i < rCount; i++) {
+    const v = 148 + ((NOISE_BYTE_LUT[(i * 59) & LUT_MASK] * 82) >> 8);
+    const rx = (NOISE_FLOAT_LUT[(i * 113) & LUT_MASK] * rSize) | 0;
+    const ry = (NOISE_FLOAT_LUT[(i * 229) & LUT_MASK] * rSize) | 0;
+    splatPixelLut(rData, rSize, rSize, rx, ry, v, v, v, 218);
+    splatPixelLut(rData, rSize, rSize, rx + 1, ry, v, v, v, 179);
   }
+  rctx.putImageData(rImg, 0, 0);
   const asphaltRoughnessMap = register(new THREE.CanvasTexture(roughCanvas), false, 1, 1);
 
   // 2. Red & White Painted Sawtooth Apex Curbs with rubber skid streaks
@@ -155,40 +268,41 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   cctx.fillRect(0, 0, 128, 128);
   cctx.fillStyle = '#f1f5f9';
   cctx.fillRect(0, 128, 128, 128);
-  // Sawtooth curb bevel groove shading
   for (let y = 0; y < 256; y += 32) {
     cctx.fillStyle = 'rgba(0,0,0,0.22)';
     cctx.fillRect(0, y + 26, 128, 6);
     cctx.fillStyle = 'rgba(255,255,255,0.14)';
     cctx.fillRect(0, y, 128, 3);
   }
-  // Tire scrub marks across curb face
-  for (let i = 0; i < 950; i++) {
-    cctx.fillStyle = 'rgba(18, 20, 23, 0.18)';
-    cctx.fillRect(rng() * 116, rng() * 256, 12, 3);
+  const cImg = cctx.getImageData(0, 0, 128, 256);
+  const cData = cImg.data;
+  for (let i = 0; i < 650; i++) {
+    const sx = (NOISE_FLOAT_LUT[(i * 43) & LUT_MASK] * 116) | 0;
+    const sy = (NOISE_FLOAT_LUT[(i * 89) & LUT_MASK] * 254) | 0;
+    for (let dx = 0; dx < 8; dx++) {
+      splatPixelLut(cData, 128, 256, sx + dx, sy, 18, 20, 23, 46);
+    }
   }
+  cctx.putImageData(cImg, 0, 0);
   const curbMap = register(new THREE.CanvasTexture(curbCanvas), true, 1, 1);
 
-  // 3. Galvanized Steel Triple-Beam Armco + Blue/White Motorsport Accent
+  // 3. Galvanized Steel Triple-Beam Armco + Motorsport Accent
   const barrierCanvas = document.createElement('canvas');
   barrierCanvas.width = 256;
   barrierCanvas.height = 128;
   const bctx = barrierCanvas.getContext('2d')!;
   bctx.fillStyle = '#9aa3ad';
   bctx.fillRect(0, 0, 256, 128);
-  // Steel ribs
   for (const ry of [12, 52, 92]) {
     bctx.fillStyle = '#cbd5e1';
     bctx.fillRect(0, ry, 256, 18);
     bctx.fillStyle = '#475569';
     bctx.fillRect(0, ry + 18, 256, 6);
   }
-  // Motorsport red/white upper safety stripe
   bctx.fillStyle = '#dc2626';
   bctx.fillRect(0, 0, 128, 16);
   bctx.fillStyle = '#f8fafc';
   bctx.fillRect(128, 0, 128, 16);
-  // Subtle post bolts & weathering
   bctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
   for (let bx = 16; bx < 256; bx += 64) {
     bctx.fillRect(bx, 18, 4, 96);
@@ -229,7 +343,6 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     fctx.lineTo(i, 128);
     fctx.stroke();
   }
-  // Horizontal tension cables
   fctx.fillStyle = '#64748b';
   fctx.fillRect(0, 24, 128, 3);
   fctx.fillRect(0, 64, 128, 3);
@@ -257,106 +370,173 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const chevronMap = register(new THREE.CanvasTexture(chevCanvas), true, 1, 1);
 
-  // 3e. High-Grip Asphalt Corner Runoff Apron (Dark slate + crimson/cobalt abrasion stripes)
+  // 3e. High-Grip Asphalt Corner Runoff Apron
+  const roSize = compact ? 128 : 256;
+  const roScale = roSize / 256;
   const runoffCanvas = document.createElement('canvas');
-  runoffCanvas.width = 256;
-  runoffCanvas.height = 256;
+  runoffCanvas.width = roSize;
+  runoffCanvas.height = roSize;
   const roctx = runoffCanvas.getContext('2d')!;
   roctx.fillStyle = '#2b313a';
-  roctx.fillRect(0, 0, 256, 256);
-  for (let i = -256; i < 512; i += 48) {
-    roctx.fillStyle = (Math.floor(i / 48) & 1) === 0 ? '#1e3a8a' : '#b91c1c';
+  roctx.fillRect(0, 0, roSize, roSize);
+  const roStep = Math.round(48 * roScale);
+  for (let i = -roSize; i < roSize * 2; i += roStep) {
+    roctx.fillStyle = (Math.floor(i / roStep) & 1) === 0 ? '#1e3a8a' : '#b91c1c';
     roctx.beginPath();
     roctx.moveTo(0, i);
-    roctx.lineTo(256, i + 128);
-    roctx.lineTo(256, i + 152);
-    roctx.lineTo(0, i + 24);
+    roctx.lineTo(roSize, i + 128 * roScale);
+    roctx.lineTo(roSize, i + 152 * roScale);
+    roctx.lineTo(0, i + 24 * roScale);
     roctx.closePath();
     roctx.fill();
   }
-  for (let i = 0; i < 3800; i++) {
-    roctx.fillStyle = 'rgba(255,255,255,0.06)';
-    roctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+  const roImg = roctx.getImageData(0, 0, roSize, roSize);
+  const roData = roImg.data;
+  const roCount = compact ? 1000 : 3800;
+  for (let i = 0; i < roCount; i++) {
+    splatPixelLut(
+      roData,
+      roSize,
+      roSize,
+      NOISE_FLOAT_LUT[(i * 71) & LUT_MASK] * roSize,
+      NOISE_FLOAT_LUT[(i * 157) & LUT_MASK] * roSize,
+      255,
+      255,
+      255,
+      15
+    );
   }
+  roctx.putImageData(roImg, 0, 0);
   const paintedRunoffMap = register(new THREE.CanvasTexture(runoffCanvas), true, 1, 1);
 
-  // 4. Natural Organic Circuit Grass & Turf Texture (neutral luminance for vertex color biomes)
+  // 4. Natural Organic Circuit Grass & Turf Texture
+  const gSize = compact ? 256 : 512;
+  const gScale = gSize / 512;
   const grassCanvas = document.createElement('canvas');
-  grassCanvas.width = 512;
-  grassCanvas.height = 512;
+  grassCanvas.width = gSize;
+  grassCanvas.height = gSize;
   const gctx = grassCanvas.getContext('2d')!;
   gctx.fillStyle = '#a3b393';
-  gctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 260; i++) {
-    const px = rng() * 512;
-    const py = rng() * 512;
-    const rad = 12 + rng() * 34;
-    gctx.fillStyle = rng() > 0.5 ? 'rgba(220, 232, 204, 0.14)' : 'rgba(92, 108, 78, 0.14)';
+  gctx.fillRect(0, 0, gSize, gSize);
+  const patchCount = compact ? 90 : 220;
+  for (let i = 0; i < patchCount; i++) {
+    const px = lutNext() * gSize;
+    const py = lutNext() * gSize;
+    const rad = (12 + lutNext() * 34) * gScale;
+    gctx.fillStyle = (i & 1) === 0 ? 'rgba(220, 232, 204, 0.14)' : 'rgba(92, 108, 78, 0.14)';
     gctx.beginPath();
     gctx.arc(px, py, rad, 0, Math.PI * 2);
     gctx.fill();
   }
-  for (let i = 0; i < 16000; i++) {
-    const shade = rng() > 0.5 ? 'rgba(72, 86, 62, 0.2)' : 'rgba(235, 242, 224, 0.16)';
-    gctx.fillStyle = shade;
-    gctx.fillRect(rng() * 512, rng() * 512, 2.2, 2.2);
+  const gImg = gctx.getImageData(0, 0, gSize, gSize);
+  const gData = gImg.data;
+  const grassSpecks = compact ? 4500 : 16000;
+  for (let i = 0; i < grassSpecks; i++) {
+    const gx = NOISE_FLOAT_LUT[(i * 61) & LUT_MASK] * gSize;
+    const gy = NOISE_FLOAT_LUT[(i * 181 + 11) & LUT_MASK] * gSize;
+    if ((i & 1) === 0) {
+      splatPixelLut(gData, gSize, gSize, gx, gy, 72, 86, 62, 51);
+    } else {
+      splatPixelLut(gData, gSize, gSize, gx, gy, 235, 242, 224, 41);
+    }
   }
+  gctx.putImageData(gImg, 0, 0);
   const grassMap = register(new THREE.CanvasTexture(grassCanvas), true, 140, 140);
 
-  // 4a-desert. Wind-rippled desert sand & limestone grain texture
+  // 4a-desert. Wind-rippled desert sand & limestone grain texture (SAND_TONE_LUT)
   const sandCanvas = document.createElement('canvas');
-  sandCanvas.width = 512;
-  sandCanvas.height = 512;
+  sandCanvas.width = gSize;
+  sandCanvas.height = gSize;
   const sctx = sandCanvas.getContext('2d')!;
   sctx.fillStyle = '#d4c19c';
-  sctx.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 16) {
+  sctx.fillRect(0, 0, gSize, gSize);
+  for (let y = 0; y < gSize; y += Math.max(8, Math.round(16 * gScale))) {
     sctx.fillStyle = 'rgba(165, 138, 96, 0.12)';
-    sctx.fillRect(0, y, 512, 6);
+    sctx.fillRect(0, y, gSize, Math.max(3, Math.round(6 * gScale)));
   }
-  for (let i = 0; i < 14000; i++) {
-    const v = 165 + Math.floor(rng() * 68);
-    sctx.fillStyle = `rgba(${v}, ${v - 16}, ${v - 42}, 0.24)`;
-    sctx.fillRect(rng() * 512, rng() * 512, 2.2, 2);
+  const sImg = sctx.getImageData(0, 0, gSize, gSize);
+  const sData = sImg.data;
+  const sandSpecks = compact ? 4000 : 14000;
+  for (let i = 0; i < sandSpecks; i++) {
+    const toneIdx = (NOISE_BYTE_LUT[(i * 331) & LUT_MASK] >> 2) * 3;
+    splatPixelLut(
+      sData,
+      gSize,
+      gSize,
+      NOISE_FLOAT_LUT[(i * 83) & LUT_MASK] * gSize,
+      NOISE_FLOAT_LUT[(i * 211) & LUT_MASK] * gSize,
+      SAND_TONE_LUT[toneIdx],
+      SAND_TONE_LUT[toneIdx + 1],
+      SAND_TONE_LUT[toneIdx + 2],
+      61
+    );
   }
+  sctx.putImageData(sImg, 0, 0);
   const sandMap = register(new THREE.CanvasTexture(sandCanvas), true, 140, 140);
 
-  // 4b. Raked Pebble Gravel Trap Bed Texture
+  // 4b. Raked Pebble Gravel Trap Bed Texture (GRAVEL_TONE_LUT)
+  const grSize = compact ? 128 : 256;
   const gravCanvas = document.createElement('canvas');
-  gravCanvas.width = 256;
-  gravCanvas.height = 256;
+  gravCanvas.width = grSize;
+  gravCanvas.height = grSize;
   const grctx = gravCanvas.getContext('2d')!;
   grctx.fillStyle = '#b9ad99';
-  grctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 14) {
+  grctx.fillRect(0, 0, grSize, grSize);
+  for (let y = 0; y < grSize; y += 14) {
     grctx.fillStyle = 'rgba(78, 68, 56, 0.12)';
-    grctx.fillRect(0, y, 256, 5);
+    grctx.fillRect(0, y, grSize, 5);
   }
-  for (let i = 0; i < 8500; i++) {
-    const shade = 115 + Math.floor(rng() * 98);
-    grctx.fillStyle = `rgb(${shade}, ${shade - 7}, ${shade - 19})`;
-    grctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+  const grImg = grctx.getImageData(0, 0, grSize, grSize);
+  const grData = grImg.data;
+  const grCount = compact ? 2200 : 8500;
+  for (let i = 0; i < grCount; i++) {
+    const toneIdx = (NOISE_BYTE_LUT[(i * 277) & LUT_MASK] >> 2) * 3;
+    splatPixelLut(
+      grData,
+      grSize,
+      grSize,
+      NOISE_FLOAT_LUT[(i * 53) & LUT_MASK] * grSize,
+      NOISE_FLOAT_LUT[(i * 149) & LUT_MASK] * grSize,
+      GRAVEL_TONE_LUT[toneIdx],
+      GRAVEL_TONE_LUT[toneIdx + 1],
+      GRAVEL_TONE_LUT[toneIdx + 2],
+      218
+    );
   }
+  grctx.putImageData(grImg, 0, 0);
   const gravelMap = register(new THREE.CanvasTexture(gravCanvas), true, 1, 1);
 
   // 4c. Astroturf + Asphalt Runoff Verge Texture
   const vergeCanvas = document.createElement('canvas');
-  vergeCanvas.width = 256;
-  vergeCanvas.height = 256;
+  vergeCanvas.width = grSize;
+  vergeCanvas.height = grSize;
   const vctx = vergeCanvas.getContext('2d')!;
   vctx.fillStyle = '#477236';
-  vctx.fillRect(0, 0, 256, 256);
+  vctx.fillRect(0, 0, grSize, grSize);
   vctx.fillStyle = '#333840';
-  vctx.fillRect(0, 0, 74, 256);
-  // Subtle red/blue runoff painted chevrons on paved inner apron
+  const asphaltStripW = Math.round(74 * (grSize / 256));
+  vctx.fillRect(0, 0, asphaltStripW, grSize);
   vctx.fillStyle = '#3d6330';
-  for (let y = 0; y < 256; y += 32) {
-    vctx.fillRect(74, y, 182, 16);
+  for (let y = 0; y < grSize; y += 32) {
+    vctx.fillRect(asphaltStripW, y, grSize - asphaltStripW, 16);
   }
-  for (let i = 0; i < 4000; i++) {
-    vctx.fillStyle = 'rgba(255,255,255,0.045)';
-    vctx.fillRect(rng() * 256, rng() * 256, 2, 2);
+  const vImg = vctx.getImageData(0, 0, grSize, grSize);
+  const vData = vImg.data;
+  const vCount = compact ? 1000 : 4000;
+  for (let i = 0; i < vCount; i++) {
+    splatPixelLut(
+      vData,
+      grSize,
+      grSize,
+      NOISE_FLOAT_LUT[(i * 67) & LUT_MASK] * grSize,
+      NOISE_FLOAT_LUT[(i * 179) & LUT_MASK] * grSize,
+      255,
+      255,
+      255,
+      12
+    );
   }
+  vctx.putImageData(vImg, 0, 0);
   const vergeMap = register(new THREE.CanvasTexture(vergeCanvas), true, 1, 1);
 
   // 4d. Fine 2x2 Twill Woven Carbon Fiber Texture
@@ -444,56 +624,86 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   bnctx.fillText('JACK RACE', 384, 66);
   const bannerMap = register(new THREE.CanvasTexture(banCanvas), true, 2, 1);
 
-  // 7. Architectural Pit Complex Facade (hospitality glass + garage doors + team fascia)
+  // 7. Architectural Modern Pit Complex Facade (Paddock Club glass terrace + garage bays + LED trim)
   const pitCanvas = document.createElement('canvas');
   pitCanvas.width = 512;
   pitCanvas.height = 256;
   const pctx = pitCanvas.getContext('2d')!;
-  pctx.fillStyle = '#1e293b';
+  pctx.fillStyle = '#182232';
   pctx.fillRect(0, 0, 512, 256);
-  // Aluminum composite parapet
-  pctx.fillStyle = '#cbd5e1';
-  pctx.fillRect(0, 0, 512, 24);
-  // Glass hospitality suite windows with mullions
-  pctx.fillStyle = '#0f172a';
-  pctx.fillRect(14, 34, 484, 62);
-  for (let x = 22; x < 488; x += 48) {
-    const gWin = pctx.createLinearGradient(x, 38, x, 92);
-    gWin.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
-    gWin.addColorStop(1, 'rgba(56, 189, 248, 0.16)');
+  // Brushed aluminum architectural overhang
+  const parapetGrad = pctx.createLinearGradient(0, 0, 0, 26);
+  parapetGrad.addColorStop(0, '#e2e8f0');
+  parapetGrad.addColorStop(1, '#94a3b8');
+  pctx.fillStyle = parapetGrad;
+  pctx.fillRect(0, 0, 512, 26);
+  // Paddock Club glass balcony windows + warm interior glow + structural mullions
+  pctx.fillStyle = '#09101d';
+  pctx.fillRect(10, 34, 492, 66);
+  for (let x = 18; x < 494; x += 48) {
+    const gWin = pctx.createLinearGradient(x, 38, x, 96);
+    gWin.addColorStop(0, 'rgba(186, 230, 253, 0.72)');
+    gWin.addColorStop(0.55, 'rgba(56, 189, 248, 0.34)');
+    gWin.addColorStop(1, 'rgba(253, 224, 150, 0.25)');
     pctx.fillStyle = gWin;
-    pctx.fillRect(x, 38, 38, 52);
+    pctx.fillRect(x, 38, 40, 56);
+    pctx.fillStyle = 'rgba(255,255,255,0.22)';
+    pctx.fillRect(x, 38, 40, 4);
   }
-  // Red/charcoal fascia stripe
+  // Brushed crimson & cyan motorsport fascia trim
   pctx.fillStyle = '#dc2626';
-  pctx.fillRect(0, 102, 512, 8);
-  // Recessed dark pit garage bays + LED pit-bay strips
+  pctx.fillRect(0, 104, 512, 6);
+  pctx.fillStyle = '#38bdf8';
+  pctx.fillRect(0, 110, 512, 3);
+  // Recessed dark pit garage bays + overhead telemetry LED strips
   for (const gx of [20, 184, 348]) {
-    pctx.fillStyle = '#090d14';
+    pctx.fillStyle = '#070a10';
     pctx.fillRect(gx, 122, 144, 134);
     pctx.fillStyle = '#f8fafc';
     pctx.fillRect(gx + 14, 130, 116, 4);
-    pctx.fillStyle = '#334155';
-    pctx.fillRect(gx + 10, 142, 124, 8);
+    pctx.fillStyle = '#1e293b';
+    pctx.fillRect(gx + 8, 142, 128, 14);
+    pctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+    pctx.fillRect(gx + 12, 146, 44, 5);
   }
   const pitBuildingMap = register(new THREE.CanvasTexture(pitCanvas), true, 3, 1);
 
-  // 7b. Street-Circuit City Skyscraper Window Grid Facade
+  // 7b. Modern GTA-Style Glass Curtain-Wall High-Rise Skyscraper Facade
   const cityCanvas = document.createElement('canvas');
   cityCanvas.width = 256;
   cityCanvas.height = 512;
   const cictx = cityCanvas.getContext('2d')!;
-  cictx.fillStyle = '#1e293b';
+  const towerBaseGrad = cictx.createLinearGradient(0, 0, 0, 512);
+  towerBaseGrad.addColorStop(0, '#0f172a');
+  towerBaseGrad.addColorStop(0.5, '#172336');
+  towerBaseGrad.addColorStop(1, '#1e293b');
+  cictx.fillStyle = towerBaseGrad;
   cictx.fillRect(0, 0, 256, 512);
-  for (let y = 14; y < 500; y += 22) {
-    for (let x = 12; x < 244; x += 28) {
-      const lit = rng() > 0.36;
-      cictx.fillStyle = lit
-        ? rng() > 0.5
-          ? 'rgba(186, 230, 253, 0.72)'
-          : 'rgba(253, 224, 150, 0.65)'
-        : 'rgba(15, 23, 42, 0.85)';
-      cictx.fillRect(x, y, 20, 14);
+
+  // Architectural crown cornice band
+  cictx.fillStyle = '#38bdf8';
+  cictx.fillRect(0, 0, 256, 4);
+
+  for (let y = 10; y < 502; y += 18) {
+    // Structural floor slab shadow strip
+    cictx.fillStyle = '#090e1a';
+    cictx.fillRect(0, y + 13, 256, 5);
+    const floorLitBias = lutNext() * 0.25;
+    for (let x = 8; x < 248; x += 22) {
+      const rVal = lutNext() + floorLitBias;
+      const lit = rVal > 0.44;
+      if (lit) {
+        const warm = lutNext() > 0.52;
+        cictx.fillStyle = warm
+          ? 'rgba(254, 215, 140, 0.72)'
+          : 'rgba(147, 213, 250, 0.74)';
+      } else {
+        cictx.fillStyle = 'rgba(30, 48, 72, 0.65)';
+      }
+      cictx.fillRect(x, y, 16, 12);
+      // Glazing sky highlight top edge
+      cictx.fillStyle = 'rgba(255,255,255,0.14)';
+      cictx.fillRect(x, y, 16, 2);
     }
   }
   const cityFacadeMap = register(new THREE.CanvasTexture(cityCanvas), true, 1, 1);
@@ -578,32 +788,54 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   drsBoardMap.wrapS = THREE.ClampToEdgeWrapping;
   drsBoardMap.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 9. Soft Radial Contact Shadow
+  // 9. Soft Radial Contact Shadow via Pre-computed Radial Falloff LUT (zero Canvas2D radial gradient shader)
   const shCanvas = document.createElement('canvas');
   shCanvas.width = 128;
   shCanvas.height = 128;
   const shctx = shCanvas.getContext('2d')!;
-  const radGrad = shctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-  radGrad.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
-  radGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.42)');
-  radGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  shctx.fillStyle = radGrad;
-  shctx.fillRect(0, 0, 128, 128);
+  const shImg = shctx.createImageData(128, 128);
+  const shData = shImg.data;
+  const shInvR2 = 255 / (62 * 62);
+  for (let y = 0; y < 128; y++) {
+    const dy = y - 64;
+    const row = y * 128;
+    for (let x = 0; x < 128; x++) {
+      const dx = x - 64;
+      const r2Idx = Math.min(255, ((dx * dx + dy * dy) * shInvR2) | 0);
+      const idx = (row + x) * 4;
+      shData[idx] = 0;
+      shData[idx + 1] = 0;
+      shData[idx + 2] = 0;
+      shData[idx + 3] = SHADOW_RADIAL_LUT[r2Idx];
+    }
+  }
+  shctx.putImageData(shImg, 0, 0);
   const contactShadowMap = register(new THREE.CanvasTexture(shCanvas), true, 1, 1);
   contactShadowMap.wrapS = THREE.ClampToEdgeWrapping;
   contactShadowMap.wrapT = THREE.ClampToEdgeWrapping;
 
-  // 10. Soft Particle Sprite (Tire Smoke / Sparks / Spray)
+  // 10. Soft Particle Sprite via Pre-computed Particle Falloff LUT
   const ptCanvas = document.createElement('canvas');
   ptCanvas.width = 64;
   ptCanvas.height = 64;
   const ptctx = ptCanvas.getContext('2d')!;
-  const ptGrad = ptctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-  ptGrad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  ptGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.55)');
-  ptGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ptctx.fillStyle = ptGrad;
-  ptctx.fillRect(0, 0, 64, 64);
+  const ptImg = ptctx.createImageData(64, 64);
+  const ptData = ptImg.data;
+  const ptInvR2 = 255 / (30 * 30);
+  for (let y = 0; y < 64; y++) {
+    const dy = y - 32;
+    const row = y * 64;
+    for (let x = 0; x < 64; x++) {
+      const dx = x - 32;
+      const r2Idx = Math.min(255, ((dx * dx + dy * dy) * ptInvR2) | 0);
+      const idx = (row + x) * 4;
+      ptData[idx] = 255;
+      ptData[idx + 1] = 255;
+      ptData[idx + 2] = 255;
+      ptData[idx + 3] = PARTICLE_RADIAL_LUT[r2Idx];
+    }
+  }
+  ptctx.putImageData(ptImg, 0, 0);
   const particleMap = register(new THREE.CanvasTexture(ptCanvas), true, 1, 1);
   particleMap.wrapS = THREE.ClampToEdgeWrapping;
   particleMap.wrapT = THREE.ClampToEdgeWrapping;

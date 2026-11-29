@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getCarEraSpec } from '../data/cars';
 import { CarEraId, LiveryOption, TireCompound } from '../types/racing';
+import { getDeviceProfile, getRecommendedAnisotropy } from './deviceProfile';
 import { F1CarRig } from './f1CarBuilder';
 import { ProceduralTexturePack } from './proceduralTextures';
 
@@ -40,7 +42,8 @@ function getOrCreateTintedPaintTexture(
   const srcImg = getImageSourceFromTexture(originalTex);
   if (!srcImg) return originalTex;
 
-  const size = 512;
+  const profile = getDeviceProfile();
+  const size = profile.isMobileOrTablet ? 256 : 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -52,31 +55,40 @@ function getOrCreateTintedPaintTexture(
   const d = imgData.data;
 
   const targetCol = new THREE.Color(livery.primary);
-  const tr = targetCol.r;
-  const tg = targetCol.g;
-  const tb = targetCol.b;
+  const tr = targetCol.r * 255;
+  const tg = targetCol.g * 255;
+  const tb = targetCol.b * 255;
+
+  // Pre-computed 256-entry Livery Shade LUT (avoids per-pixel float math across 262k pixels)
+  const rLut = new Uint8Array(256);
+  const gLut = new Uint8Array(256);
+  const bLut = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) {
+    const lum = i / 255;
+    const shadeFactor = Math.min(1.08, 0.42 + lum * 1.45);
+    const creaseMask = lum < 0.045 ? lum / 0.045 : 1.0;
+    const mul = shadeFactor * creaseMask;
+    rLut[i] = Math.min(255, (tr * mul + 0.5) | 0);
+    gLut[i] = Math.min(255, (tg * mul + 0.5) | 0);
+    bLut[i] = Math.min(255, (tb * mul + 0.5) | 0);
+  }
 
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i];
     const g = d[i + 1];
     const b = d[i + 2];
 
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
-    const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
-
+    const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
+    const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
     // Preserve gold/accent striping & bright trim while tinting neutral dark/mid paint panels
-    const isGoldAccent = sat > 0.28 && r > g * 1.05 && g > b * 1.2 && maxC > 85;
-    if (isGoldAccent) continue;
+    if (maxC > 85 && maxC - minC > maxC * 0.28 && r > g * 1.05 && g > b * 1.2) {
+      continue;
+    }
 
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    // Remap dark factory coat (lum ~0.06..0.35) into vibrant metallic livery shade preserving panel seams
-    const shadeFactor = Math.min(1.08, 0.42 + lum * 1.45);
-    const creaseMask = lum < 0.045 ? lum / 0.045 : 1.0;
-
-    d[i] = Math.min(255, Math.round(tr * 255 * shadeFactor * creaseMask));
-    d[i + 1] = Math.min(255, Math.round(tg * 255 * shadeFactor * creaseMask));
-    d[i + 2] = Math.min(255, Math.round(tb * 255 * shadeFactor * creaseMask));
+    const lumIdx = (77 * r + 150 * g + 29 * b) >> 8;
+    d[i] = rLut[lumIdx];
+    d[i + 1] = gLut[lumIdx];
+    d[i + 2] = bLut[lumIdx];
   }
 
   ctx.putImageData(imgData, 0, 0);
@@ -85,7 +97,7 @@ function getOrCreateTintedPaintTexture(
   outTex.flipY = originalTex.flipY;
   outTex.wrapS = originalTex.wrapS;
   outTex.wrapT = originalTex.wrapT;
-  outTex.anisotropy = originalTex.anisotropy;
+  outTex.anisotropy = getRecommendedAnisotropy(originalTex.anisotropy || 8, profile);
   outTex.needsUpdate = true;
 
   tintedPaintCache.set(cacheKey, outTex);
@@ -103,7 +115,8 @@ function getOrCreateCompoundSidewallTexture(
   const srcImg = getImageSourceFromTexture(originalTex);
   if (!srcImg) return originalTex;
 
-  const size = 512;
+  const profile = getDeviceProfile();
+  const size = profile.isMobileOrTablet ? 256 : 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -207,12 +220,33 @@ function cloneGlbSceneGraph(
     const dstMesh = clone as THREE.Mesh;
     dstMesh.geometry = srcMesh.geometry;
 
+    const isDesktop = !getDeviceProfile().isMobileOrTablet;
     const cloneMat = (mat: THREE.Material): THREE.Material => {
       let cloned = materialClones.get(mat);
       if (!cloned) {
-        cloned = mat.clone();
+        if (mat.name === 'APXGP_paint' && isDesktop && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+          const srcStd = mat as THREE.MeshStandardMaterial;
+          const phys = new THREE.MeshPhysicalMaterial({
+            name: srcStd.name,
+            map: srcStd.map,
+            normalMap: srcStd.normalMap,
+            normalScale: srcStd.normalScale?.clone(),
+            roughnessMap: srcStd.roughnessMap,
+            metalnessMap: srcStd.metalnessMap,
+            aoMap: srcStd.aoMap,
+            color: srcStd.color.clone(),
+            roughness: 0.15,
+            metalness: 0.36,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05,
+            envMapIntensity: 1.42,
+          });
+          cloned = phys;
+        } else {
+          cloned = mat.clone();
+        }
         const std = cloned as THREE.MeshStandardMaterial;
-        const aniso = Math.min(maxAniso, 8);
+        const aniso = getRecommendedAnisotropy(maxAniso);
         if (std.map) std.map.anisotropy = aniso;
         if (std.normalMap) std.normalMap.anisotropy = aniso;
         if (std.roughnessMap) std.roughnessMap.anisotropy = aniso;
@@ -305,6 +339,7 @@ export async function createGlbF1CarRig(
   const brakeDiscMats: THREE.MeshStandardMaterial[] = [];
   let rearLightMat: THREE.MeshStandardMaterial | null = null;
 
+  const deviceProfile = getDeviceProfile();
   modelRoot.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
@@ -316,14 +351,16 @@ export async function createGlbF1CarRig(
       return;
     }
 
-    let cursor: THREE.Object3D | null = mesh;
     let casts = false;
-    while (cursor && cursor !== modelRoot) {
-      if (shadowKeywords.some((kw) => cursor!.name.includes(kw))) {
-        casts = true;
-        break;
+    if (!deviceProfile.isMobilePhone) {
+      let cursor: THREE.Object3D | null = mesh;
+      while (cursor && cursor !== modelRoot) {
+        if (shadowKeywords.some((kw) => cursor!.name.includes(kw))) {
+          casts = true;
+          break;
+        }
+        cursor = cursor.parent;
       }
-      cursor = cursor.parent;
     }
     mesh.castShadow = casts;
     mesh.receiveShadow = false;
@@ -439,6 +476,60 @@ export async function createGlbF1CarRig(
     drsPivot.attach(drsNode);
   }
 
+  // Merge all static non-articulated chassis meshes left in modelRoot grouped by material (~41 draw calls -> ~6)
+  bodyTiltGroup.updateMatrixWorld(true);
+  const invBodyWorld = bodyTiltGroup.matrixWorld.clone().invert();
+  const staticBuckets = new Map<THREE.Material, THREE.Mesh[]>();
+  modelRoot.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh || !obj.visible) return;
+    const mesh = obj as THREE.Mesh;
+    if (Array.isArray(mesh.material) || !mesh.material) return;
+    let bucket = staticBuckets.get(mesh.material);
+    if (!bucket) {
+      bucket = [];
+      staticBuckets.set(mesh.material, bucket);
+    }
+    bucket.push(mesh);
+  });
+
+  staticBuckets.forEach((meshes, mat) => {
+    if (meshes.length < 2) return;
+    // Compute common attribute intersection so mergeGeometries never mismatches
+    const firstAttrs = Object.keys(meshes[0].geometry.attributes);
+    const sharedAttrs = new Set(
+      firstAttrs.filter((attr) => meshes.every((m) => Boolean(m.geometry.attributes[attr])))
+    );
+    const prepared: THREE.BufferGeometry[] = [];
+    const relMat = new THREE.Matrix4();
+    let anyCastShadow = false;
+
+    for (const m of meshes) {
+      if (m.castShadow) anyCastShadow = true;
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      relMat.multiplyMatrices(invBodyWorld, m.matrixWorld);
+      g.applyMatrix4(relMat);
+      for (const attr of Object.keys(g.attributes)) {
+        if (!sharedAttrs.has(attr)) {
+          g.deleteAttribute(attr);
+        }
+      }
+      prepared.push(g);
+    }
+
+    const merged = mergeGeometries(prepared, false);
+    prepared.forEach((g) => g.dispose());
+    if (!merged) return;
+
+    for (const m of meshes) {
+      m.parent?.remove(m);
+    }
+    localGeometries.push(merged);
+    const mergedMesh = new THREE.Mesh(merged, mat);
+    mergedMesh.castShadow = anyCastShadow;
+    mergedMesh.receiveShadow = false;
+    bodyTiltGroup.add(mergedMesh);
+  });
+
   // --- Articulated Cockpit Steering Wheel (STEER_HR_105) + Live LCD + 11 Shift LEDs ---
   const steeringWheelGroup = new THREE.Group();
   const steerNode = findNode(modelRoot, 'STEER_HR_105');
@@ -504,6 +595,8 @@ export async function createGlbF1CarRig(
   let lastDashGear = -1;
   let lastDashErs = -1;
   let lastDashDrs = '';
+  let lastLitCount = -1;
+  let lastLedDrs = '';
 
   const updateCockpitDisplay = (
     speedKmh: number,
@@ -513,22 +606,31 @@ export async function createGlbF1CarRig(
     drsOpen = false,
     drsAvailable = false
   ) => {
+    let litCount = 0;
     for (let i = 0; i < shiftLedMats.length; i++) {
-      const threshold = (i + 1) / (shiftLedMats.length + 0.6);
-      if (rpmRatio >= threshold) {
-        if (i < 4) shiftLedMats[i].color.setHex(0x22c55e);
-        else if (i < 8) shiftLedMats[i].color.setHex(0xef4444);
-        else shiftLedMats[i].color.setHex(0x38bdf8);
-      } else {
-        shiftLedMats[i].color.setHex(0x1f2937);
+      if (rpmRatio >= (i + 1) / (shiftLedMats.length + 0.6)) litCount = i + 1;
+    }
+    if (litCount !== lastLitCount) {
+      lastLitCount = litCount;
+      for (let i = 0; i < shiftLedMats.length; i++) {
+        if (i < litCount) {
+          if (i < 4) shiftLedMats[i].color.setHex(0x22c55e);
+          else if (i < 8) shiftLedMats[i].color.setHex(0xef4444);
+          else shiftLedMats[i].color.setHex(0x38bdf8);
+        } else {
+          shiftLedMats[i].color.setHex(0x1f2937);
+        }
       }
     }
-    drsOnLedMat.color.setHex(drsOpen ? 0x10b981 : 0x064e3b);
-    drsAvailLedMat.color.setHex(drsAvailable ? 0xfacc15 : 0x1f2937);
+    const drsKey = `${drsOpen ? 1 : 0}${drsAvailable ? 1 : 0}`;
+    if (drsKey !== lastLedDrs) {
+      lastLedDrs = drsKey;
+      drsOnLedMat.color.setHex(drsOpen ? 0x10b981 : 0x064e3b);
+      drsAvailLedMat.color.setHex(drsAvailable ? 0xfacc15 : 0x1f2937);
+    }
 
     const roundedSpeed = Math.round(speedKmh);
     const roundedErs = Math.round(ersEnergy);
-    const drsKey = `${drsOpen ? 1 : 0}${drsAvailable ? 1 : 0}`;
     if (
       roundedSpeed === lastDashSpeed &&
       gear === lastDashGear &&
@@ -963,24 +1065,29 @@ export async function createGlbExplorerCar(
   });
 
   // Packaged internal Power Unit & ERS cutaway core visible in X-Ray / Isolate PU / Energy Flow
-  const puShellMat = new THREE.MeshPhysicalMaterial({
+  const explorerProfile = getDeviceProfile();
+  const makeCutawayMat = (params: THREE.MeshStandardMaterialParameters) =>
+    explorerProfile.isMobileOrTablet
+      ? new THREE.MeshStandardMaterial(params)
+      : new THREE.MeshPhysicalMaterial(params);
+  const puShellMat = makeCutawayMat({
     color: 0x7d848e,
     metalness: 0.9,
     roughness: 0.32,
   });
-  const mguMat = new THREE.MeshPhysicalMaterial({
+  const mguMat = makeCutawayMat({
     color: 0xb87333,
     metalness: 0.95,
     roughness: 0.28,
   });
-  const batMat = new THREE.MeshPhysicalMaterial({
+  const batMat = makeCutawayMat({
     color: 0x1b2a46,
     emissive: 0x0a4a52,
     emissiveIntensity: 0.75,
     metalness: 0.6,
     roughness: 0.35,
   });
-  const exhMat = new THREE.MeshPhysicalMaterial({
+  const exhMat = makeCutawayMat({
     color: 0x9a7a3c,
     emissive: 0x501400,
     emissiveIntensity: 0.55,
@@ -1085,8 +1192,8 @@ export async function createGlbExplorerCar(
   carSpace.add(leaderLines);
 
   // Clean longitudinal airflow streamlines aligned to +Z forward / +Y up in carSpace
-  const NS = 56;
-  const LN = 24;
+  const NS = explorerProfile.isMobileOrTablet ? 32 : 56;
+  const LN = explorerProfile.isMobileOrTablet ? 16 : 24;
   const profilePoints: [number, number][] = [
     [3.0, 0.04],
     [2.65, 0.18],

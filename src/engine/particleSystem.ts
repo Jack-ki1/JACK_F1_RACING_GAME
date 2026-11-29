@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WeatherMode } from '../types/racing';
+import { getDeviceProfile } from './deviceProfile';
 import { ProceduralTexturePack } from './proceduralTextures';
 
 interface ParticleSlot {
@@ -17,14 +18,16 @@ interface ParticleSlot {
   b: number;
 }
 
-const MAX_PARTICLES = 180;
-const RAIN_COUNT = 260;
-
 export class RaceParticleSystem {
   public group = new THREE.Group();
 
+  private maxParticles: number;
+  private rainCount: number;
   private slots: ParticleSlot[] = [];
   private cursor = 0;
+  private activeCount = 0;
+  private dirty = false;
+  private points: THREE.Points;
   private pointsGeo: THREE.BufferGeometry;
   private pointsMat: THREE.PointsMaterial;
   private posAttr: THREE.BufferAttribute;
@@ -36,7 +39,11 @@ export class RaceParticleSystem {
   private rainMat: THREE.PointsMaterial;
 
   constructor(textures: ProceduralTexturePack) {
-    for (let i = 0; i < MAX_PARTICLES; i++) {
+    const compact = getDeviceProfile().isMobileOrTablet;
+    this.maxParticles = compact ? 90 : 180;
+    this.rainCount = compact ? 130 : 260;
+
+    for (let i = 0; i < this.maxParticles; i++) {
       this.slots.push({
         active: false,
         x: 0,
@@ -53,9 +60,9 @@ export class RaceParticleSystem {
       });
     }
 
-    const posArr = new Float32Array(MAX_PARTICLES * 3);
-    const colArr = new Float32Array(MAX_PARTICLES * 3);
-    for (let i = 0; i < MAX_PARTICLES; i++) {
+    const posArr = new Float32Array(this.maxParticles * 3);
+    const colArr = new Float32Array(this.maxParticles * 3);
+    for (let i = 0; i < this.maxParticles; i++) {
       posArr[i * 3 + 1] = -999;
     }
 
@@ -75,13 +82,14 @@ export class RaceParticleSystem {
       sizeAttenuation: true,
     });
 
-    const pts = new THREE.Points(this.pointsGeo, this.pointsMat);
-    pts.frustumCulled = false;
-    this.group.add(pts);
+    this.points = new THREE.Points(this.pointsGeo, this.pointsMat);
+    this.points.frustumCulled = false;
+    this.points.visible = false;
+    this.group.add(this.points);
 
     // Rain streaks around camera/car
-    const rainPos = new Float32Array(RAIN_COUNT * 3);
-    for (let i = 0; i < RAIN_COUNT; i++) {
+    const rainPos = new Float32Array(this.rainCount * 3);
+    for (let i = 0; i < this.rainCount; i++) {
       rainPos[i * 3] = (Math.random() - 0.5) * 70;
       rainPos[i * 3 + 1] = Math.random() * 26;
       rainPos[i * 3 + 2] = (Math.random() - 0.5) * 70;
@@ -115,7 +123,10 @@ export class RaceParticleSystem {
     life = 0.55
   ): void {
     const slot = this.slots[this.cursor];
-    this.cursor = (this.cursor + 1) % MAX_PARTICLES;
+    this.cursor = (this.cursor + 1) % this.maxParticles;
+    if (!slot.active) {
+      this.activeCount++;
+    }
     slot.active = true;
     slot.x = x;
     slot.y = y;
@@ -128,41 +139,48 @@ export class RaceParticleSystem {
     slot.r = r;
     slot.g = g;
     slot.b = b;
+    this.dirty = true;
+    this.points.visible = true;
   }
 
   public update(dt: number, carPos: THREE.Vector3, weather: WeatherMode): void {
-    const posArr = this.posAttr.array as Float32Array;
-    const colArr = this.colAttr.array as Float32Array;
+    if (this.activeCount > 0 || this.dirty) {
+      const posArr = this.posAttr.array as Float32Array;
+      const colArr = this.colAttr.array as Float32Array;
 
-    for (let i = 0; i < MAX_PARTICLES; i++) {
-      const s = this.slots[i];
-      if (!s.active) continue;
-      s.age += dt;
-      if (s.age >= s.life) {
-        s.active = false;
-        posArr[i * 3 + 1] = -999;
-        continue;
+      for (let i = 0; i < this.maxParticles; i++) {
+        const s = this.slots[i];
+        if (!s.active) continue;
+        s.age += dt;
+        if (s.age >= s.life) {
+          s.active = false;
+          this.activeCount = Math.max(0, this.activeCount - 1);
+          posArr[i * 3 + 1] = -999;
+          continue;
+        }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.z += s.vz * dt;
+        s.vy -= 1.2 * dt;
+        const fade = 1 - s.age / s.life;
+        posArr[i * 3] = s.x;
+        posArr[i * 3 + 1] = s.y;
+        posArr[i * 3 + 2] = s.z;
+        colArr[i * 3] = s.r * fade;
+        colArr[i * 3 + 1] = s.g * fade;
+        colArr[i * 3 + 2] = s.b * fade;
       }
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      s.z += s.vz * dt;
-      s.vy -= 1.2 * dt;
-      const fade = 1 - s.age / s.life;
-      posArr[i * 3] = s.x;
-      posArr[i * 3 + 1] = s.y;
-      posArr[i * 3 + 2] = s.z;
-      colArr[i * 3] = s.r * fade;
-      colArr[i * 3 + 1] = s.g * fade;
-      colArr[i * 3 + 2] = s.b * fade;
+      this.posAttr.needsUpdate = true;
+      this.colAttr.needsUpdate = true;
+      this.dirty = this.activeCount > 0;
+      this.points.visible = this.activeCount > 0;
     }
-    this.posAttr.needsUpdate = true;
-    this.colAttr.needsUpdate = true;
 
     this.rainPoints.visible = weather === 'Wet';
     if (this.rainPoints.visible) {
       this.rainPoints.position.set(carPos.x, carPos.y, carPos.z);
       const rArr = this.rainPosAttr.array as Float32Array;
-      for (let i = 0; i < RAIN_COUNT; i++) {
+      for (let i = 0; i < this.rainCount; i++) {
         rArr[i * 3 + 1] -= 28 * dt;
         if (rArr[i * 3 + 1] < -1) {
           rArr[i * 3 + 1] = 24;

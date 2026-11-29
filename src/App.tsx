@@ -5,8 +5,11 @@ import { RaceResultsModal } from './components/RaceResultsModal';
 import { RacingHud } from './components/RacingHud';
 import { SettingsModal } from './components/SettingsModal';
 import { CIRCUITS, LIVERIES } from './data/circuits';
+import { buildTrackAiAnalysisReport } from './engine/ai/trackLearningAnalyzer';
 import { RaceEngine } from './engine/RaceEngine';
 import {
+  DEFAULT_AI_TUNING,
+  DEFAULT_CAR_SETUP,
   loadRaceConfig,
   loadSettings,
   saveRaceConfig,
@@ -15,12 +18,12 @@ import {
 import {
   CameraMode,
   CircuitMeta,
-  DriverStanding,
   GamePhase,
   GameSettings,
   HudTelemetry,
   LiveryOption,
   RaceConfig,
+  RaceResultsSummary,
   SteeringSensitivity,
   TimePreset,
   TrackData,
@@ -30,6 +33,7 @@ const INITIAL_MONZA = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
 
 const INITIAL_TELEMETRY: HudTelemetry = {
   speedKmh: 0,
+  topSpeedKmh: 0,
   gear: 0,
   rpmRatio: 0.2,
   lapNumber: 0,
@@ -50,6 +54,7 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   currentGradePct: 0,
   offTrack: false,
   autopilot: true,
+  paused: false,
   ghostEnabled: true,
   muted: false,
   hudHidden: false,
@@ -68,9 +73,33 @@ const INITIAL_TELEMETRY: HudTelemetry = {
   tireWear: 100,
   pitting: false,
   pitTimerSec: 0,
+  pitStopCount: 0,
+  overtakesCount: 0,
   canPitHere: false,
   steerVisualDeg: 0,
   gamepadConnected: false,
+  copilotActive: false,
+  lapEventSeq: 0,
+  lapEventKind: null,
+  lapEventTitle: null,
+  lapEventSub: null,
+  aiLearnedKm: 0,
+  aiTelemetry: {
+    tireTempC: 86,
+    tirePeakWindowPct: 92,
+    dirtyAirLossPct: 0,
+    slipstreamGainKmh: 0,
+    trackRubberPct: 8,
+    grooveGripBonusPct: 0.4,
+    surfaceDrynessPct: 100,
+    lapsToCliff: 8.5,
+    pitWindowLabel: 'Laps 3–5',
+    engineerBrief: 'Systems green. Build tire temperature smoothly on lap 1.',
+    driverSkillScore: 73,
+    coachTip: 'Hit clean apexes and unwind steering smoothly.',
+    copilotInterventionPct: 0,
+    aiInferenceMs: 0.08,
+  },
 };
 
 export default function App() {
@@ -88,11 +117,12 @@ export default function App() {
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [raceConfig, setRaceConfig] = useState<RaceConfig>(() => loadRaceConfig());
   const [telemetry, setTelemetry] = useState<HudTelemetry>(INITIAL_TELEMETRY);
-  const [finishData, setFinishData] = useState<{
-    standings: DriverStanding[];
-    lapTimeMs: number | null;
-  } | null>(null);
+  const [finishData, setFinishData] = useState<RaceResultsSummary | null>(null);
+  const [analysisVersion, setAnalysisVersion] = useState(0);
   const [contextLost, setContextLost] = useState(false);
+  const lastAutoApplyKeyRef = useRef<string>('');
+  const driverSkillRef = useRef<number>(telemetry.aiTelemetry.driverSkillScore);
+  driverSkillRef.current = telemetry.aiTelemetry.driverSkillScore;
 
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -104,8 +134,9 @@ export default function App() {
     const engine = new RaceEngine(mount, {
       onTelemetry: (t) => setTelemetry(t),
       onTrackLoaded: (track) => setLoadedTrack(track),
-      onRaceFinished: (standings, lapTimeMs) => {
-        setFinishData({ standings, lapTimeMs });
+      onRaceFinished: (summary) => {
+        setFinishData(summary);
+        setAnalysisVersion((v) => v + 1);
         setPhase('results');
       },
       onSettingsSync: (patch) => {
@@ -115,6 +146,7 @@ export default function App() {
           setSteeringSensitivity(patch.steeringSensitivity);
         }
         if (patch.phase !== undefined) setPhase(patch.phase);
+        if (patch.paused !== undefined) setSettingsOpen(patch.paused);
       },
       onContextLost: (lost) => setContextLost(lost),
     });
@@ -144,6 +176,7 @@ export default function App() {
     setFinishData(null);
     setSettingsOpen(false);
     engineRef.current?.openMenu();
+    setAnalysisVersion((v) => v + 1);
   }, []);
 
   const handleOpenHome = useCallback(() => {
@@ -179,12 +212,6 @@ export default function App() {
     engineRef.current?.setCameraMode(c);
   }, []);
 
-  const handleCycleCamera = useCallback(() => {
-    const order: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
-    const next = order[(order.indexOf(cameraMode) + 1) % order.length];
-    handleChangeCamera(next);
-  }, [cameraMode, handleChangeCamera]);
-
   const handleCycleTime = useCallback(() => {
     const order: TimePreset[] = ['Auto', 'Dawn', 'Day', 'Dusk', 'Night'];
     const next = order[(order.indexOf(timePreset) + 1) % order.length];
@@ -212,7 +239,31 @@ export default function App() {
     engineRef.current?.toggleGhost();
   }, []);
 
-  const handleResetCar = useCallback(() => {
+  const handleToggleCopilot = useCallback(() => {
+    setSettings((prev) => {
+      const next = { ...prev, copilotAssist: !prev.copilotAssist };
+      saveSettings(next);
+      engineRef.current?.applySettings(next);
+      return next;
+    });
+  }, []);
+
+  const handleAskPitWall = useCallback((query: string) => {
+    return engineRef.current?.askPitWall(query) ?? 'Pit wall telemetry offline.';
+  }, []);
+
+  const handleTogglePause = useCallback(() => {
+    engineRef.current?.togglePause();
+  }, []);
+
+  const handleContinueRace = useCallback(() => {
+    setSettingsOpen(false);
+    engineRef.current?.setPaused(false);
+  }, []);
+
+  const handleRestartRace = useCallback(() => {
+    setSettingsOpen(false);
+    engineRef.current?.setPaused(false);
     engineRef.current?.resetCar();
   }, []);
 
@@ -243,6 +294,54 @@ export default function App() {
     },
     []
   );
+
+  // Hybrid AI Auto-Apply: automatically implement optimal AI & setup when enabled
+  useEffect(() => {
+    if (!settings.autoApplyAiRecommendations) {
+      lastAutoApplyKeyRef.current = '';
+      return;
+    }
+    const track = loadedTrack && loadedTrack.circuit.id === selectedCircuit.id ? loadedTrack : null;
+    if (!track) return;
+
+    const applyKey = `${selectedCircuit.id}:${raceConfig.weather}:${raceConfig.totalLaps}:${raceConfig.mode}:${analysisVersion}`;
+    if (lastAutoApplyKeyRef.current === applyKey) return;
+    lastAutoApplyKeyRef.current = applyKey;
+
+    const report = buildTrackAiAnalysisReport(
+      selectedCircuit,
+      track,
+      raceConfig,
+      settings.carSetup,
+      settings.aiTuning,
+      driverSkillRef.current
+    );
+
+    const nextSettings: GameSettings = {
+      ...settings,
+      carSetup: { ...DEFAULT_CAR_SETUP, ...report.recommendedSetup },
+      aiTuning: { ...DEFAULT_AI_TUNING, ...report.recommendedAiTuning },
+    };
+    setSettings(nextSettings);
+    saveSettings(nextSettings);
+    engineRef.current?.applySettings(nextSettings);
+
+    if (raceConfig.tireCompound !== report.predictedBestCompound) {
+      const nextCfg: RaceConfig = {
+        ...raceConfig,
+        tireCompound: report.predictedBestCompound,
+      };
+      setRaceConfig(nextCfg);
+      saveRaceConfig(nextCfg);
+      engineRef.current?.applyRaceConfig(nextCfg);
+    }
+  }, [
+    settings,
+    selectedCircuit,
+    loadedTrack,
+    raceConfig,
+    analysisVersion,
+  ]);
 
   // Enter key starts race from Menu
   useEffect(() => {
@@ -292,11 +391,15 @@ export default function App() {
           cameraMode={cameraMode}
           selectedLivery={selectedLivery}
           raceConfig={raceConfig}
+          settings={settings}
+          driverSkillScore={telemetry.aiTelemetry.driverSkillScore}
+          analysisVersion={analysisVersion}
           tvMode={settings.tvMode}
           onSelectCircuit={handleSelectCircuit}
           onStartRace={handleStartRace}
           onOpenHome={handleOpenHome}
           onChangeRaceConfig={handleChangeRaceConfig}
+          onUpdateSettings={handleUpdateSettings}
           onChangeSteering={handleChangeSteering}
           onChangeTime={handleChangeTime}
           onChangeCamera={handleChangeCamera}
@@ -314,14 +417,13 @@ export default function App() {
           cameraMode={cameraMode}
           timePreset={timePreset}
           settings={settings}
-          onOpenMenu={handleOpenMenu}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onCycleCamera={handleCycleCamera}
+          onTogglePause={handleTogglePause}
           onCycleTime={handleCycleTime}
           onToggleMute={handleToggleMute}
           onToggleAutopilot={handleToggleAutopilot}
           onToggleGhost={handleToggleGhost}
-          onResetCar={handleResetCar}
+          onToggleCopilot={handleToggleCopilot}
+          onAskPitWall={handleAskPitWall}
           onPitStop={handlePitStop}
           onTouchInput={handleTouchInput}
           onAnalogInput={handleAnalogInput}
@@ -333,8 +435,7 @@ export default function App() {
         <RaceResultsModal
           circuit={selectedCircuit}
           mode={raceConfig.mode}
-          standings={finishData.standings}
-          lastLapMs={finishData.lapTimeMs}
+          summary={finishData}
           bestLapMs={telemetry.bestLapMs}
           onRaceAgain={() => {
             if (raceConfig.mode === 'qualifying') {
@@ -347,16 +448,21 @@ export default function App() {
         />
       )}
 
-      {/* Game Settings Modal (Accessible Exclusively in the Race Area) */}
+      {/* Pause + Car Tuning & Settings Modal (Accessible via Pause Icon / Esc in Race) */}
       {phase === 'racing' && settingsOpen && (
         <SettingsModal
           settings={settings}
+          circuit={selectedCircuit}
+          loadedTrack={loadedTrack}
+          raceConfig={raceConfig}
           cameraMode={cameraMode}
           steeringSensitivity={steeringSensitivity}
           onUpdateSettings={handleUpdateSettings}
           onChangeCamera={handleChangeCamera}
           onChangeSteering={handleChangeSteering}
-          onClose={() => setSettingsOpen(false)}
+          onRestartRace={handleRestartRace}
+          onBackToPaddock={handleOpenMenu}
+          onContinue={handleContinueRace}
         />
       )}
     </main>
