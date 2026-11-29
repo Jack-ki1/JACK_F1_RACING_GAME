@@ -17,6 +17,8 @@ export interface ProceduralTexturePack {
   vergeMap: THREE.CanvasTexture;
   carbonMap: THREE.CanvasTexture;
   wheelSpokeMap: THREE.CanvasTexture;
+  wheelCoverMap: THREE.CanvasTexture;
+  brakeDiscMap: THREE.CanvasTexture;
   startFinishMap: THREE.CanvasTexture;
   bannerMap: THREE.CanvasTexture;
   pitBuildingMap: THREE.CanvasTexture;
@@ -539,53 +541,177 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   vctx.putImageData(vImg, 0, 0);
   const vergeMap = register(new THREE.CanvasTexture(vergeCanvas), true, 1, 1);
 
-  // 4d. Fine 2x2 Twill Woven Carbon Fiber Texture
+  // 4d. Crisp 2x2 Diagonal Twill Woven Carbon Fiber Texture
+  const carbSize = compact ? 128 : 256;
   const carbCanvas = document.createElement('canvas');
-  carbCanvas.width = 128;
-  carbCanvas.height = 128;
+  carbCanvas.width = carbSize;
+  carbCanvas.height = carbSize;
   const cbctx = carbCanvas.getContext('2d')!;
-  cbctx.fillStyle = '#14161a';
-  cbctx.fillRect(0, 0, 128, 128);
-  for (let y = 0; y < 128; y += 8) {
-    for (let x = 0; x < 128; x += 8) {
-      cbctx.fillStyle = (x + y) % 16 === 0 ? '#20242b' : '#101216';
-      cbctx.fillRect(x, y, 6, 4);
-      cbctx.fillStyle = (x + y) % 16 === 0 ? '#2b303a' : '#17191e';
-      cbctx.fillRect(x + 2, y + 4, 6, 4);
+  cbctx.fillStyle = '#121418';
+  cbctx.fillRect(0, 0, carbSize, carbSize);
+  const step = compact ? 8 : 12;
+  for (let y = 0; y < carbSize; y += step) {
+    for (let x = 0; x < carbSize; x += step) {
+      const diag = ((x / step + y / step) | 0) % 2 === 0;
+      const g1 = cbctx.createLinearGradient(x, y, x + step, y + step * 0.5);
+      g1.addColorStop(0, diag ? '#2b303a' : '#15181e');
+      g1.addColorStop(1, diag ? '#171a20' : '#232730');
+      cbctx.fillStyle = g1;
+      cbctx.fillRect(x, y, step - 1, Math.floor(step * 0.45));
+      cbctx.fillStyle = diag ? '#101216' : '#2e3440';
+      cbctx.fillRect(x + 1, y + Math.floor(step * 0.5), step - 1, Math.floor(step * 0.45));
     }
   }
-  const carbonMap = register(new THREE.CanvasTexture(carbCanvas), true, 6, 6);
+  const carbonMap = register(new THREE.CanvasTexture(carbCanvas), true, 8, 8);
 
-  // 4e. Radial Multi-Spoke Forged Wheel Rim & Centerlock Texture
+  // 4e. High-Detail Radial 10-Y-Spoke Forged Wheel Rim & Centerlock Texture
+  const rimSize = compact ? 256 : 512;
+  const rc = rimSize / 2;
   const rimCanvas = document.createElement('canvas');
-  rimCanvas.width = 256;
-  rimCanvas.height = 256;
+  rimCanvas.width = rimSize;
+  rimCanvas.height = rimSize;
   const rmctx = rimCanvas.getContext('2d')!;
-  rmctx.fillStyle = '#111318';
-  rmctx.fillRect(0, 0, 256, 256);
+  const rimBgGrad = rmctx.createRadialGradient(rc, rc, rc * 0.14, rc, rc, rc);
+  rimBgGrad.addColorStop(0, '#0b0d12');
+  rimBgGrad.addColorStop(0.75, '#141821');
+  rimBgGrad.addColorStop(1, '#1f2532');
+  rmctx.fillStyle = rimBgGrad;
+  rmctx.fillRect(0, 0, rimSize, rimSize);
+
   rmctx.save();
-  rmctx.translate(128, 128);
-  for (let s = 0; s < 10; s++) {
-    rmctx.rotate((Math.PI * 2) / 10);
-    rmctx.fillStyle = '#475569';
-    rmctx.fillRect(-6, 18, 12, 102);
-    rmctx.fillStyle = '#94a3b8';
-    rmctx.fillRect(-2, 22, 4, 96);
+  rmctx.translate(rc, rc);
+  for (let s = 0; s < 5; s++) {
+    rmctx.rotate((Math.PI * 2) / 5);
+    for (const branch of [-1, 1]) {
+      rmctx.save();
+      rmctx.rotate(branch * 0.24);
+      const spGrad = rmctx.createLinearGradient(-rc * 0.04, 0, rc * 0.04, 0);
+      spGrad.addColorStop(0, '#334155');
+      spGrad.addColorStop(0.5, '#cbd5e1');
+      spGrad.addColorStop(1, '#475569');
+      rmctx.fillStyle = spGrad;
+      rmctx.beginPath();
+      rmctx.moveTo(-rc * 0.036, rc * 0.22);
+      rmctx.lineTo(-rc * 0.022, rc * 0.91);
+      rmctx.lineTo(rc * 0.022, rc * 0.91);
+      rmctx.lineTo(rc * 0.036, rc * 0.22);
+      rmctx.closePath();
+      rmctx.fill();
+      rmctx.restore();
+    }
   }
   rmctx.restore();
-  // Outer bead lip & anodized center lock nut
-  rmctx.strokeStyle = '#64748b';
-  rmctx.lineWidth = 8;
+
+  // Chamfered outer bead lip, inner machined bore ring & anodized centerlock nut
+  rmctx.strokeStyle = '#94a3b8';
+  rmctx.lineWidth = rc * 0.08;
   rmctx.beginPath();
-  rmctx.arc(128, 128, 120, 0, Math.PI * 2);
+  rmctx.arc(rc, rc, rc * 0.94, 0, Math.PI * 2);
   rmctx.stroke();
+  rmctx.strokeStyle = '#334155';
+  rmctx.lineWidth = rc * 0.03;
+  rmctx.beginPath();
+  rmctx.arc(rc, rc, rc * 0.87, 0, Math.PI * 2);
+  rmctx.stroke();
+
+  rmctx.fillStyle = '#1e293b';
+  rmctx.beginPath();
+  rmctx.arc(rc, rc, rc * 0.24, 0, Math.PI * 2);
+  rmctx.fill();
   rmctx.fillStyle = '#dc2626';
   rmctx.beginPath();
-  rmctx.arc(128, 128, 22, 0, Math.PI * 2);
+  rmctx.arc(rc, rc, rc * 0.16, 0, Math.PI * 2);
   rmctx.fill();
+  rmctx.fillStyle = '#f8fafc';
+  rmctx.beginPath();
+  rmctx.arc(rc, rc, rc * 0.07, 0, Math.PI * 2);
+  rmctx.fill();
+
   const wheelSpokeMap = register(new THREE.CanvasTexture(rimCanvas), true, 1, 1);
   wheelSpokeMap.wrapS = THREE.ClampToEdgeWrapping;
   wheelSpokeMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 4f. 18-inch Sculpted Carbon/Alloy Aero Wheel Cover Texture (2022+ Era)
+  const coverCanvas = document.createElement('canvas');
+  coverCanvas.width = rimSize;
+  coverCanvas.height = rimSize;
+  const cvctx = coverCanvas.getContext('2d')!;
+  const covGrad = cvctx.createRadialGradient(rc, rc, rc * 0.08, rc, rc, rc);
+  covGrad.addColorStop(0, '#1e2430');
+  covGrad.addColorStop(0.35, '#171b24');
+  covGrad.addColorStop(0.84, '#0f131a');
+  covGrad.addColorStop(1, '#262c38');
+  cvctx.fillStyle = covGrad;
+  cvctx.fillRect(0, 0, rimSize, rimSize);
+
+  cvctx.save();
+  cvctx.translate(rc, rc);
+  // Radial aerodynamic extraction vanes + subtle satin turbine ribs
+  for (let v = 0; v < 18; v++) {
+    cvctx.rotate((Math.PI * 2) / 18);
+    cvctx.fillStyle = v % 3 === 0 ? 'rgba(148, 163, 184, 0.22)' : 'rgba(255, 255, 255, 0.07)';
+    cvctx.beginPath();
+    cvctx.moveTo(-rc * 0.025, rc * 0.26);
+    cvctx.lineTo(rc * 0.045, rc * 0.88);
+    cvctx.lineTo(rc * 0.018, rc * 0.89);
+    cvctx.lineTo(-rc * 0.04, rc * 0.27);
+    cvctx.closePath();
+    cvctx.fill();
+  }
+  cvctx.restore();
+
+  for (const ringR of [0.92, 0.86, 0.56, 0.26]) {
+    cvctx.strokeStyle = ringR === 0.92 ? 'rgba(226, 232, 240, 0.35)' : 'rgba(148, 163, 184, 0.24)';
+    cvctx.lineWidth = ringR === 0.92 ? rc * 0.035 : rc * 0.014;
+    cvctx.beginPath();
+    cvctx.arc(rc, rc, rc * ringR, 0, Math.PI * 2);
+    cvctx.stroke();
+  }
+  cvctx.fillStyle = '#0f172a';
+  cvctx.beginPath();
+  cvctx.arc(rc, rc, rc * 0.19, 0, Math.PI * 2);
+  cvctx.fill();
+  cvctx.strokeStyle = '#ef4444';
+  cvctx.lineWidth = rc * 0.026;
+  cvctx.beginPath();
+  cvctx.arc(rc, rc, rc * 0.15, 0, Math.PI * 2);
+  cvctx.stroke();
+
+  const wheelCoverMap = register(new THREE.CanvasTexture(coverCanvas), true, 1, 1);
+  wheelCoverMap.wrapS = THREE.ClampToEdgeWrapping;
+  wheelCoverMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  // 4g. Cross-Drilled Ventilated Carbon-Ceramic Brake Rotor Texture
+  const discSize = 256;
+  const dc = discSize / 2;
+  const discCanvas = document.createElement('canvas');
+  discCanvas.width = discSize;
+  discCanvas.height = discSize;
+  const dsc = discCanvas.getContext('2d')!;
+  const discGrad = dsc.createRadialGradient(dc, dc, dc * 0.25, dc, dc, dc);
+  discGrad.addColorStop(0, '#1e293b');
+  discGrad.addColorStop(0.42, '#334155');
+  discGrad.addColorStop(0.45, '#525866');
+  discGrad.addColorStop(0.95, '#3b404a');
+  discGrad.addColorStop(1, '#1e222a');
+  dsc.fillStyle = discGrad;
+  dsc.fillRect(0, 0, discSize, discSize);
+
+  dsc.save();
+  dsc.translate(dc, dc);
+  for (let a = 0; a < 24; a++) {
+    dsc.rotate((Math.PI * 2) / 24);
+    for (let ring = 0; ring < 3; ring++) {
+      dsc.fillStyle = '#090a0d';
+      dsc.beginPath();
+      dsc.arc(dc * (0.54 + ring * 0.14), ring * 5, 2.4, 0, Math.PI * 2);
+      dsc.fill();
+    }
+  }
+  dsc.restore();
+  const brakeDiscMap = register(new THREE.CanvasTexture(discCanvas), true, 1, 1);
+  brakeDiscMap.wrapS = THREE.ClampToEdgeWrapping;
+  brakeDiscMap.wrapT = THREE.ClampToEdgeWrapping;
 
   // 5. Checkered Start/Finish Strip
   const sfCanvas = document.createElement('canvas');
@@ -856,6 +982,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     vergeMap,
     carbonMap,
     wheelSpokeMap,
+    wheelCoverMap,
+    brakeDiscMap,
     startFinishMap,
     bannerMap,
     pitBuildingMap,

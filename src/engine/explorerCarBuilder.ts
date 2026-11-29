@@ -403,21 +403,28 @@ export function getAllExplorerPartKeys(): string[] {
 
 function makeCarbonTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
-  cv.width = 64;
-  cv.height = 64;
+  cv.width = 256;
+  cv.height = 256;
   const ctx = cv.getContext('2d')!;
-  for (let i = 0; i < 8; i++) {
-    for (let j = 0; j < 8; j++) {
-      ctx.fillStyle = (i + j) % 2 ? '#1e2127' : '#0d0f13';
-      ctx.fillRect(i * 8, j * 8, 8, 8);
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.fillRect(i * 8, j * 8 + ((i + j) % 2 ? 0 : 4), 8, 2);
+  ctx.fillStyle = '#121418';
+  ctx.fillRect(0, 0, 256, 256);
+  const step = 12;
+  for (let y = 0; y < 256; y += step) {
+    for (let x = 0; x < 256; x += step) {
+      const diag = ((x / step + y / step) | 0) % 2 === 0;
+      const g1 = ctx.createLinearGradient(x, y, x + step, y + step * 0.5);
+      g1.addColorStop(0, diag ? '#2b303a' : '#15181e');
+      g1.addColorStop(1, diag ? '#171a20' : '#232730');
+      ctx.fillStyle = g1;
+      ctx.fillRect(x, y, step - 1, Math.floor(step * 0.45));
+      ctx.fillStyle = diag ? '#101216' : '#2e3440';
+      ctx.fillRect(x + 1, y + Math.floor(step * 0.5), step - 1, Math.floor(step * 0.45));
     }
   }
   const t = new THREE.CanvasTexture(cv);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(6, 6);
+  t.repeat.set(8, 8);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -443,23 +450,116 @@ function makeGroovedTireTexture(): THREE.CanvasTexture {
 
 function makeAlloyRimTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext('2d')!;
+  const g = ctx.createRadialGradient(256, 256, 36, 256, 256, 256);
+  g.addColorStop(0, '#0b0e14');
+  g.addColorStop(0.76, '#141923');
+  g.addColorStop(1, '#262d3d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.save();
+  ctx.translate(256, 256);
+  for (let i = 0; i < 5; i++) {
+    ctx.rotate((Math.PI * 2) / 5);
+    for (const br of [-1, 1]) {
+      ctx.save();
+      ctx.rotate(br * 0.24);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.moveTo(-9, 54);
+      ctx.lineTo(-5, 232);
+      ctx.lineTo(5, 232);
+      ctx.lineTo(9, 54);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 20;
+  ctx.beginPath();
+  ctx.arc(256, 256, 240, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#dc2626';
+  ctx.beginPath();
+  ctx.arc(256, 256, 42, 0, Math.PI * 2);
+  ctx.fill();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeWheelCoverTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const ctx = cv.getContext('2d')!;
+  const g = ctx.createRadialGradient(256, 256, 24, 256, 256, 256);
+  g.addColorStop(0, '#1e2430');
+  g.addColorStop(0.45, '#171c25');
+  g.addColorStop(0.86, '#10141c');
+  g.addColorStop(1, '#2a3140');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.save();
+  ctx.translate(256, 256);
+  for (let i = 0; i < 18; i++) {
+    ctx.rotate((Math.PI * 2) / 18);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(148, 163, 184, 0.24)' : 'rgba(255,255,255,0.08)';
+    ctx.beginPath();
+    ctx.moveTo(-6, 68);
+    ctx.lineTo(11, 226);
+    ctx.lineTo(4, 228);
+    ctx.lineTo(-10, 70);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  for (const r of [235, 220, 144, 68]) {
+    ctx.strokeStyle = r === 235 ? 'rgba(226,232,240,0.35)' : 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = r === 235 ? 9 : 4;
+    ctx.beginPath();
+    ctx.arc(256, 256, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#ef4444';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(256, 256, 38, 0, Math.PI * 2);
+  ctx.stroke();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeBrakeDiscTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
   cv.width = 256;
   cv.height = 256;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#0f172a';
+  const g = ctx.createRadialGradient(128, 128, 30, 128, 128, 128);
+  g.addColorStop(0, '#1e293b');
+  g.addColorStop(0.42, '#334155');
+  g.addColorStop(0.45, '#525866');
+  g.addColorStop(0.95, '#3b404a');
+  g.addColorStop(1, '#1e222a');
+  ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 10;
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(128 + Math.cos(a) * 32, 128 + Math.sin(a) * 32);
-    ctx.lineTo(128 + Math.cos(a) * 116, 128 + Math.sin(a) * 116);
-    ctx.stroke();
+  ctx.save();
+  ctx.translate(128, 128);
+  for (let a = 0; a < 24; a++) {
+    ctx.rotate((Math.PI * 2) / 24);
+    for (let ring = 0; ring < 3; ring++) {
+      ctx.fillStyle = '#090a0d';
+      ctx.beginPath();
+      ctx.arc(128 * (0.54 + ring * 0.14), ring * 5, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-  ctx.beginPath();
-  ctx.arc(128, 128, 118, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.restore();
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -467,7 +567,7 @@ function makeAlloyRimTexture(): THREE.CanvasTexture {
 
 function loftSuperellipse(
   stations: [number, number, number, number, number?][],
-  radialSegs = 26
+  radialSegs = 34
 ): THREE.BufferGeometry {
   const v: number[] = [];
   const u: number[] = [];
@@ -509,18 +609,46 @@ function airfoilGeo(chord: number, thickness: number, span: number, pivot = 0.25
   h.quadraticCurveTo(chord * 0.2, thickness * 2, chord, thickness * 0.15);
   h.lineTo(chord, 0);
   h.quadraticCurveTo(chord * 0.5, -thickness * 0.3, 0, 0);
-  const g = new THREE.ExtrudeGeometry(h, { depth: span, bevelEnabled: false });
+  const g = new THREE.ExtrudeGeometry(h, {
+    depth: span,
+    curveSegments: 10,
+    bevelEnabled: true,
+    bevelThickness: 0.0035,
+    bevelSize: 0.003,
+    bevelSegments: 2,
+  });
   g.rotateX(Math.PI / 2);
   g.scale(-1, 1, 1);
   g.translate(pivot * chord, span / 2, 0);
   return g;
 }
 
-function polyExtrude(pts: [number, number][], depth: number): THREE.BufferGeometry {
+function polyExtrude(pts: [number, number][], depth: number, bevel = true): THREE.BufferGeometry {
   const s = new THREE.Shape();
   pts.forEach((p, i) => (i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1])));
   s.closePath();
-  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
+  return new THREE.ExtrudeGeometry(s, {
+    depth,
+    curveSegments: 8,
+    bevelEnabled: bevel,
+    bevelThickness: bevel ? 0.004 : 0,
+    bevelSize: bevel ? 0.003 : 0,
+    bevelSegments: bevel ? 2 : 1,
+  });
+}
+
+function sideExtrude(shape: THREE.Shape, thickness: number, bevel = true): THREE.BufferGeometry {
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    curveSegments: 10,
+    bevelEnabled: bevel,
+    bevelThickness: bevel ? 0.004 : 0,
+    bevelSize: bevel ? 0.0035 : 0,
+    bevelSegments: bevel ? 2 : 1,
+  });
+  g.rotateX(Math.PI / 2);
+  g.translate(0, thickness * 0.5, 0);
+  return g;
 }
 
 export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): ExplorerCarHandle {
@@ -536,6 +664,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
   const localTex = makeCarbonTexture();
   const grooveTex = era.hasGroovedTires ? makeGroovedTireTexture() : null;
   const alloyTex = era.hasWheelCovers ? null : makeAlloyRimTexture();
+  const coverTex = era.hasWheelCovers ? makeWheelCoverTexture() : null;
+  const discTex = makeBrakeDiscTexture();
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     geometries.push(g);
@@ -552,29 +682,32 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
         color,
         metalness: metal,
         roughness: rough,
+        envMapIntensity: 1.35,
         side: THREE.DoubleSide,
         ...extra,
       })
     );
 
   const mat = {
-    cf: M(0xffffff, 0.4, 0.34, { map: localTex, clearcoat: 0.9, clearcoatRoughness: 0.1 }),
-    body: M(livery.primary, 0.28, 0.24, { clearcoat: 1.0, clearcoatRoughness: 0.08 }),
-    cowl: M(era.hasTwoToneCowl ? '#f8fafc' : livery.primary, 0.25, 0.26, { clearcoat: 1.0 }),
-    accent: M(livery.accent, 0.35, 0.3),
-    ti: M(0xb4b9c0, 0.95, 0.3),
-    al: M(era.hasWheelCovers ? 0x3b82f6 : 0xe2e8f0, 0.85, 0.26, alloyTex ? { map: alloyTex } : {}),
-    rb: M(era.hasGroovedTires ? 0xffffff : 0x111317, 0.04, 0.84, grooveTex ? { map: grooveTex } : {}),
-    inc: M(0x9a7a3c, 0.9, 0.38, { emissive: 0x501400, emissiveIntensity: 0.55 }),
+    cf: M(0xffffff, 0.38, 0.32, { map: localTex, clearcoat: 0.92, clearcoatRoughness: 0.08 }),
+    body: M(livery.primary, 0.34, 0.16, { clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.42 }),
+    cowl: M(era.hasTwoToneCowl ? '#f8fafc' : livery.primary, 0.3, 0.18, { clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.4 }),
+    accent: M(livery.accent, 0.4, 0.22, { clearcoat: 0.95, clearcoatRoughness: 0.06, envMapIntensity: 1.38 }),
+    ti: M(0xd0d6de, 0.95, 0.2, { envMapIntensity: 1.42 }),
+    al: M(0xffffff, 0.88, 0.22, alloyTex ? { map: alloyTex } : coverTex ? { map: coverTex } : {}),
+    cov: M(0xffffff, 0.42, 0.3, coverTex ? { map: coverTex } : {}),
+    rb: M(era.hasGroovedTires ? 0xffffff : 0x111317, 0.04, 0.82, grooveTex ? { map: grooveTex } : {}),
+    inc: M(0x9a7a3c, 0.9, 0.34, { emissive: 0x501400, emissiveIntensity: 0.55 }),
     or: M(0xff6a00, 0.3, 0.4, { emissive: 0x401a00, emissiveIntensity: 0.4 }),
-    cu: M(0xb87333, 0.95, 0.3),
+    cu: M(0xb87333, 0.95, 0.28),
     bat: M(0x1b2a46, 0.6, 0.38, { emissive: 0x0a4a52, emissiveIntensity: 0.75 }),
-    stl: M(0x7d848e, 0.95, 0.35),
-    cc: M(0x2a2c30, 0.5, 0.5),
+    stl: M(0x7d848e, 0.95, 0.3),
+    cc: M(0xc8ced8, 0.72, 0.34, { map: discTex }),
     fuel: M(0xd4a017, 0.1, 0.5, { transparent: true, opacity: 0.9 }),
     lt: M(0xff2020, 0.2, 0.3, { emissive: 0xff1010, emissiveIntensity: 1.25 }),
-    hs: M(0x2b2f38, 0.8, 0.4),
-    wh: M(0xf8fafc, 0.2, 0.3),
+    hs: M(0x2b2f38, 0.8, 0.38),
+    wh: M(0xf8fafc, 0.24, 0.14, { clearcoat: 1.0, clearcoatRoughness: 0.04 }),
+    vis: M(0x0f172a, 0.92, 0.06, { iridescence: 0.9 }),
     sc: M(0x19e3d1, 0.2, 0.3, { emissive: 0x19e3d1, emissiveIntensity: 0.9 }),
   };
 
@@ -673,18 +806,32 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
   const spoonNose = eraId === '2004';
   registerPart(
     'nose',
-    makeMesh(
-      loftSuperellipse([
-        [(spoonNose ? 2.48 : 2.58) * scaleLen, 0.035, highNose ? 0.31 : spoonNose ? 0.12 : 0.17, highNose ? 0.39 : spoonNose ? 0.19 : 0.23],
-        [2.3 * scaleLen, 0.09, highNose ? 0.28 : 0.15, highNose ? 0.43 : 0.29],
-        [1.95 * scaleLen, 0.14, highNose ? 0.21 : 0.13, highNose ? 0.46 : 0.36],
-        [1.55 * scaleLen, 0.2, 0.12, 0.42],
-      ]),
-      mat.body
+    grp(
+      makeMesh(
+        loftSuperellipse([
+          [(spoonNose ? 2.48 : 2.58) * scaleLen, 0.036, highNose ? 0.31 : spoonNose ? 0.12 : 0.17, highNose ? 0.39 : spoonNose ? 0.19 : 0.23],
+          [2.3 * scaleLen, 0.09, highNose ? 0.28 : 0.15, highNose ? 0.43 : 0.29],
+          [1.95 * scaleLen, 0.14, highNose ? 0.21 : 0.13, highNose ? 0.46 : 0.36],
+          [1.55 * scaleLen, 0.2, 0.12, 0.42],
+        ]),
+        mat.body
+      ),
+      // Pitot tube & side nose camera blisters
+      rod([1.68 * scaleLen, 0, highNose ? 0.44 : 0.36], [1.72 * scaleLen, 0, highNose ? 0.51 : 0.43], 0.004, mat.ti),
+      bx(0.08, 0.06, 0.022, mat.cf, [2.02 * scaleLen, 0.14, highNose ? 0.35 : 0.25]),
+      bx(0.08, 0.06, 0.022, mat.cf, [2.02 * scaleLen, -0.14, highNose ? 0.35 : 0.25])
     ),
     { layer: 'body', d: [1.1, 0, 0.15] }
   );
 
+  // Sculpted cockpit surround + helmet + iridescent visor + HANS collar
+  const collarCurve = cvv([
+    [0.72, -0.18, 0.54],
+    [0.48, -0.21, 0.58],
+    [0.24, 0, 0.62],
+    [0.48, 0.21, 0.58],
+    [0.72, 0.18, 0.54],
+  ]);
   registerPart(
     'tub',
     grp(
@@ -692,48 +839,65 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
         loftSuperellipse([
           [1.5 * scaleLen, 0.2, 0.12, 0.42],
           [1.1 * scaleLen, 0.27, 0.12, 0.54],
-          [0.65, 0.3, 0.12, 0.64],
-          [0.25, 0.31, 0.14, 0.62],
+          [0.65, 0.3, 0.12, 0.62],
+          [0.25, 0.31, 0.14, 0.6],
           [-0.22, 0.28, 0.16, 0.5],
         ]),
         mat.body
       ),
-      makeMesh(new THREE.SphereGeometry(0.11, 20, 16), mat.wh, [0.48, 0, 0.68])
+      tube(collarCurve, 0.032, mat.cf),
+      makeMesh(new THREE.SphereGeometry(0.115, 24, 18), mat.wh, [0.46, 0, 0.66]),
+      makeMesh(
+        new THREE.CylinderGeometry(0.118, 0.118, 0.052, 22, 1, true, -0.85, 1.7),
+        mat.vis,
+        [0.46, 0, 0.67],
+        [Math.PI / 2, 0, -Math.PI / 2]
+      )
     ),
     { layer: 'body', d: [0.2, 0, 0.1] }
   );
 
   if (era.hasHalo) {
-    const hp = (s: number) => cvv([[0.2, s * 0.3, 0.56], [0.55, s * 0.31, 0.75], [0.95, s * 0.05, 0.72]]);
+    const hp = (s: number) => cvv([[0.2, s * 0.28, 0.56], [0.55, s * 0.29, 0.74], [0.95, s * 0.04, 0.72]]);
     registerPart(
       'halo',
       grp(
-        tube(hp(1), 0.017, mat.ti),
-        tube(hp(-1), 0.017, mat.ti),
-        tube(new THREE.LineCurve3(new THREE.Vector3(0.98, 0, 0.5), new THREE.Vector3(0.96, 0, 0.72)), 0.022, mat.ti)
+        tube(hp(1), 0.019, mat.cf),
+        tube(hp(-1), 0.019, mat.cf),
+        tube(new THREE.LineCurve3(new THREE.Vector3(0.98, 0, 0.5), new THREE.Vector3(0.95, 0, 0.72)), 0.023, mat.cf)
       ),
       { layer: 'body', d: [0, 0, 0.7] }
     );
   } else {
     registerPart(
       'halo',
-      makeMesh(new THREE.CylinderGeometry(0.24, 0.27, 0.12, 16, 1, true, -1.1, 2.2), mat.cf, [0.65, 0, 0.6], [Math.PI / 2, 0, 0]),
+      makeMesh(new THREE.CylinderGeometry(0.24, 0.27, 0.11, 22, 1, true, -1.1, 2.2), mat.cf, [0.65, 0, 0.59], [Math.PI / 2, 0, 0]),
       { layer: 'body', d: [0, 0, 0.6] }
     );
   }
 
   registerPart(
     'air',
-    makeMesh(
-      loftSuperellipse([
-        [-0.1, 0.12, 0.62, 0.9, 2.2],
-        [-0.35, 0.17, 0.62, 0.96, 2.4],
-        [-0.65, 0.13, 0.62, 0.84, 2.6],
-      ]),
-      mat.cowl
+    grp(
+      makeMesh(
+        loftSuperellipse([
+          [-0.1, 0.12, 0.62, 0.9, 2.2],
+          [-0.35, 0.17, 0.62, 0.96, 2.4],
+          [-0.65, 0.13, 0.62, 0.84, 2.6],
+        ]),
+        mat.cowl
+      ),
+      cl(0.085, 0.06, mat.cf, [-0.09, 0, 0.76], [0, 0, Math.PI / 2])
     ),
     { layer: 'body', d: [0, 0, 0.9] }
   );
+
+  const finShape = new THREE.Shape();
+  finShape.moveTo(-0.35, 0.84);
+  finShape.quadraticCurveTo(-1.1 * scaleLen, eraId === '2017' ? 0.9 : 0.76, -1.88 * scaleLen, eraId === '2017' ? 0.86 : 0.62);
+  finShape.lineTo(-2.15 * scaleLen, 0.36);
+  finShape.lineTo(-0.35, 0.46);
+  finShape.closePath();
 
   registerPart(
     'cover',
@@ -750,8 +914,10 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
       ),
       ...(era.hasSharkFin
         ? [
-            bx(1.65, 0.015, eraId === '2017' ? 0.38 : 0.28, mat.body, [-1.35, 0, 0.62], [0, 0.06, 0]),
-            ...(eraId === '2017' ? [bx(0.09, 0.7, 0.015, mat.cf, [-1.95 * scaleLen, 0, 0.88])] : []),
+            makeMesh(sideExtrude(finShape, 0.014, true), mat.body),
+            ...(eraId === '2017'
+              ? [makeMesh(airfoilGeo(0.11, 0.015, 0.72), mat.cf, [-1.92 * scaleLen, 0, 0.91])]
+              : []),
           ]
         : [bx(0.42, 0.015, 0.09, mat.body, [-0.85, 0, 0.66])])
     ),
@@ -764,20 +930,31 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
       grp(
         makeMesh(
           loftSuperellipse([
-            [0.6, 0.06, 0.1, 0.3],
-            [0.35, 0.17, 0.08, 0.42],
-            [-0.2, 0.19, 0.08, 0.4],
-            [-0.9, 0.15, 0.1, 0.3],
-            [-1.5, 0.05, 0.12, 0.22],
+            [0.6, 0.065, 0.12, 0.32],
+            [0.35, 0.175, 0.09, 0.43],
+            [-0.2, 0.195, 0.08, 0.41],
+            [-0.9, 0.15, 0.1, 0.31],
+            [-1.5, 0.055, 0.12, 0.22],
           ]),
           mat.body
         ),
+        // Overbite sidepod carbon inlet scoop & dark intake face
+        makeMesh(airfoilGeo(0.11, 0.016, 0.28), mat.cf, [0.58, 0, 0.37]),
+        bx(0.06, 0.24, 0.13, mat.cf, [0.52, 0, 0.28]),
         ...(eraId === '2004'
           ? [
-              bx(0.16, 0.09, 0.15, mat.body, [-0.22, 0, 0.46], [0, 0.28, 0]),
-              cl(0.04, 0.22, mat.inc, [-0.62, 0, 0.44], [0, 0.24, Math.PI / 2]),
+              makeMesh(
+                loftSuperellipse([
+                  [-0.12, 0.055, 0.36, 0.5],
+                  [-0.26, 0.05, 0.41, 0.56],
+                  [-0.38, 0.04, 0.43, 0.53],
+                ]),
+                mat.body
+              ),
+              makeMesh(airfoilGeo(0.1, 0.015, 0.2), mat.body, [-0.82, s * 0.08, 0.41], [s * 0.25, 0, 0]),
+              cl(0.038, 0.24, mat.inc, [-0.62, 0, 0.44], [0, 0.24, Math.PI / 2]),
             ]
-          : [0, 1, 2, 3, 4].map((i) => bx(0.12, 0.2, 0.008, mat.cf, [-0.45 - 0.14 * i, 0, 0.39 - 0.02 * i])))
+          : [0, 1, 2, 3, 4, 5].map((i) => bx(0.1, 0.19, 0.008, mat.cf, [-0.42 - 0.125 * i, 0, 0.4 - 0.016 * i])))
       ),
       { p: [0, s * 0.4, 0], layer: 'body', d: [0, s * 0.65, 0.1] }
     )
@@ -796,58 +973,108 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     registerPart(
       'floor',
       grp(
-        makeMesh(polyExtrude([...hf, ...hf.slice().reverse().map((p): [number, number] => [p[0], -p[1]])], 0.025), mat.cf, [0, 0, 0.04]),
-        bx(2.6, 0.3, 0.02, mat.wh, [-0.5, 0, 0.01])
+        makeMesh(polyExtrude([...hf, ...hf.slice().reverse().map((p): [number, number] => [p[0], -p[1]])], 0.025, true), mat.cf, [0, 0, 0.04]),
+        bx(2.6, 0.3, 0.02, mat.wh, [-0.5, 0, 0.01]),
+        ...[1, -1].flatMap((s) => [
+          bx(1.32 * scaleLen, 0.04, 0.024, mat.cf, [-0.55, s * (fHalfW + 0.01), 0.065], [s * 0.2, 0, 0]),
+          ...(eraId === '2022'
+            ? [rod([-1.65 * scaleLen, s * (fHalfW - 0.06), 0.07], [-1.52 * scaleLen, s * 0.14, 0.32], 0.006, mat.ti)]
+            : []),
+        ])
       ),
       { layer: 'body', d: [0, 0, -0.25] }
     );
   }
 
+  const diffStrakeShape = new THREE.Shape();
+  diffStrakeShape.moveTo(0, 0);
+  diffStrakeShape.lineTo(-0.55, 0);
+  diffStrakeShape.lineTo(-0.52, 0.16);
+  diffStrakeShape.lineTo(-0.04, 0.07);
+  diffStrakeShape.closePath();
+
   registerPart(
     'diff',
     grp(
-      makeMesh(polyExtrude([[0, 0.4], [-0.55, 0.5], [-0.55, -0.5], [0, -0.4]], 0.015), mat.cf),
-      ...[-0.3, -0.15, 0.15, 0.3].map((y) => bx(0.55, 0.01, 0.1, mat.cf, [-0.28, y, 0.05]))
+      makeMesh(polyExtrude([[0, 0.4], [-0.55, 0.5], [-0.55, -0.5], [0, -0.4]], 0.016, true), mat.cf),
+      ...(eraId === '2009'
+        ? [makeMesh(polyExtrude([[-0.1, 0.29], [-0.54, 0.33], [-0.54, -0.33], [-0.1, -0.29]], 0.014, true), mat.cf, [0, 0, 0.14])]
+        : []),
+      ...[-0.3, -0.15, 0.15, 0.3].map((y) => makeMesh(sideExtrude(diffStrakeShape, 0.012, true), mat.cf, [0, y, 0.01]))
     ),
     { p: [-1.95 * scaleLen, 0, 0.04], layer: 'body', d: [-0.5, 0, -0.1] }
   );
 
-  registerPart('lt', bx(0.02, 0.12, 0.05, mat.lt, [-2.46 * scaleLen, 0, 0.27]), {
+  registerPart('lt', bx(0.024, 0.11, 0.055, mat.lt, [-2.46 * scaleLen, 0, 0.27]), {
     layer: 'body',
     d: [-0.3, 0, 0],
   });
 
   [1, -1].forEach((s) => {
     if (eraId === '2017') {
+      const bargeShape = new THREE.Shape();
+      bargeShape.moveTo(0, 0);
+      bargeShape.lineTo(0.32, 0);
+      bargeShape.quadraticCurveTo(0.24, 0.22, 0.02, 0.18);
+      bargeShape.closePath();
       registerPart(
         'wake',
         grp(
-          bx(0.32, 0.012, 0.22, mat.cf, [0.98 * scaleLen, s * 0.44, 0.16], [0, 0, s * 0.18]),
-          bx(0.26, 0.012, 0.18, mat.cf, [0.78 * scaleLen, s * 0.56, 0.15], [0, 0, s * 0.12]),
-          bx(0.08, 0.26, 0.014, mat.cf, [0.85 * scaleLen, s * 0.52, 0.28])
+          makeMesh(sideExtrude(bargeShape, 0.012, true), mat.cf, [0.76 * scaleLen, s * 0.44, 0.06], [0, 0, s * 0.18]),
+          makeMesh(sideExtrude(bargeShape, 0.012, true), mat.cf, [0.58 * scaleLen, s * 0.56, 0.06], [0, 0, s * 0.12]),
+          makeMesh(airfoilGeo(0.11, 0.016, 0.26), mat.cf, [0.85 * scaleLen, s * 0.52, 0.28])
         ),
         { layer: 'body', d: [0.2, s * 0.45, 0] }
       );
     } else {
-      registerPart('wake', bx(0.4, 0.012, 0.2, mat.cf, [1.7 * scaleLen, s * 0.55, 0.12], [0, 0, s * 0.15]), {
+      const wakeShape = new THREE.Shape();
+      wakeShape.moveTo(0, 0);
+      wakeShape.lineTo(0.42, 0);
+      wakeShape.quadraticCurveTo(0.36, 0.22, 0.04, 0.15);
+      wakeShape.closePath();
+      registerPart('wake', makeMesh(sideExtrude(wakeShape, 0.014, true), mat.cf, [1.5 * scaleLen, s * 0.55, 0.05], [0, 0, s * 0.15]), {
         layer: 'body',
         d: [0.2, s * 0.45, 0],
       });
     }
   });
 
+  // Sculpted Butterfly Carbon Steering Wheel
+  const swShape = new THREE.Shape();
+  swShape.moveTo(-0.125, 0.042);
+  swShape.quadraticCurveTo(-0.125, 0.072, -0.065, 0.065);
+  swShape.lineTo(0.065, 0.065);
+  swShape.quadraticCurveTo(0.125, 0.072, 0.125, 0.042);
+  swShape.lineTo(0.118, -0.05);
+  swShape.quadraticCurveTo(0.105, -0.074, 0.055, -0.058);
+  swShape.quadraticCurveTo(0, -0.042, -0.055, -0.058);
+  swShape.quadraticCurveTo(-0.105, -0.074, -0.118, -0.05);
+  swShape.closePath();
+  const swGeo = new THREE.ExtrudeGeometry(swShape, {
+    depth: 0.024,
+    bevelEnabled: true,
+    bevelThickness: 0.004,
+    bevelSize: 0.004,
+    bevelSegments: 2,
+  });
+  swGeo.rotateX(Math.PI / 2);
+  swGeo.rotateZ(Math.PI / 2);
+  swGeo.translate(-0.012, 0, 0);
+
   registerPart(
     'whl',
     grp(
-      bx(0.04, 0.22, 0.1, mat.cf),
-      cl(0.018, 0.1, mat.rb, [0, 0.11, 0], [Math.PI / 2, 0, 0]),
-      cl(0.018, 0.1, mat.rb, [0, -0.11, 0], [Math.PI / 2, 0, 0]),
-      bx(0.012, 0.1, 0.04, mat.sc, [-0.025, 0, 0.02])
+      makeMesh(swGeo, mat.cf),
+      cl(0.016, 0.095, mat.rb, [0, 0.118, 0], [Math.PI / 2, 0, 0]),
+      cl(0.016, 0.095, mat.rb, [0, -0.118, 0], [Math.PI / 2, 0, 0]),
+      bx(0.006, 0.04, 0.028, mat.cf, [0.02, 0.065, 0.005]),
+      bx(0.006, 0.04, 0.028, mat.cf, [0.02, -0.065, 0.005]),
+      bx(0.01, 0.095, 0.045, mat.sc, [-0.018, 0, 0.01])
     ),
     { p: [0.62, 0, 0.48], layer: 'body', d: [0.2, 0, 0.6] }
   );
 
-  // ---- Wings (cambered airfoils + active flaps)
+  // ---- Wings (cambered airfoils + beveled swept endplates + active flaps)
   const fwSpan = eraId === '2026' ? 1.76 : eraId === '2004' ? 1.52 : 1.94;
   const fwX = 2.72 * scaleLen;
   const fwPylonH = highNose ? 0.23 : 0.13;
@@ -856,8 +1083,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     'fw',
     grp(
       makeMesh(airfoilGeo(0.32, 0.045, fwSpan), mat.cf, [fwX - 0.08, 0, 0.07]),
-      bx(0.1, 0.025, fwPylonH, mat.cf, [fwX - 0.38, 0.12, fwPylonZ]),
-      bx(0.1, 0.025, fwPylonH, mat.cf, [fwX - 0.38, -0.12, fwPylonZ])
+      bx(0.1, 0.024, fwPylonH, mat.cf, [fwX - 0.38, 0.12, fwPylonZ]),
+      bx(0.1, 0.024, fwPylonH, mat.cf, [fwX - 0.38, -0.12, fwPylonZ])
     ),
     { layer: 'aero', d: [0.85, 0, -0.1] }
   );
@@ -876,26 +1103,55 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
   const rwZ = eraId === '2009' ? 0.94 : eraId === '2004' ? 0.72 : 0.74;
   const rwX = -2.14 * scaleLen;
 
+  const fwEndShape = new THREE.Shape();
+  fwEndShape.moveTo(0.22, 0);
+  fwEndShape.lineTo(-0.22, 0);
+  fwEndShape.quadraticCurveTo(-0.2, 0.24, -0.08, 0.29);
+  fwEndShape.quadraticCurveTo(0.08, 0.25, 0.22, 0.12);
+  fwEndShape.closePath();
+
+  const rwEndShape = new THREE.Shape();
+  rwEndShape.moveTo(0.18, 0);
+  rwEndShape.lineTo(-0.2, 0);
+  if (eraId === '2022') {
+    rwEndShape.quadraticCurveTo(-0.22, 0.38, -0.14, 0.56);
+    rwEndShape.quadraticCurveTo(0.02, 0.58, 0.16, 0.44);
+  } else {
+    rwEndShape.lineTo(-0.2, 0.56);
+    rwEndShape.lineTo(0.16, 0.52);
+  }
+  rwEndShape.closePath();
+
   [1, -1].forEach((s) => {
     registerPart(
       'fwe',
       grp(
-        bx(0.34, 0.015, 0.3, mat.body, [fwX - 0.16, s * (fwSpan * 0.5 + 0.02), 0.15]),
-        bx(0.14, 0.1, 0.01, mat.cf, [fwX - 0.18, s * (fwSpan * 0.46), 0.2])
+        makeMesh(sideExtrude(fwEndShape, 0.016, true), mat.body, [fwX - 0.14, s * (fwSpan * 0.5 + 0.015), 0.04]),
+        makeMesh(airfoilGeo(0.2, 0.012, 0.08), mat.cf, [fwX - 0.16, s * (fwSpan * 0.5 + 0.03), 0.17]),
+        bx(0.38, 0.05, 0.01, mat.cf, [fwX - 0.14, s * (fwSpan * 0.5 + 0.03), 0.05])
       ),
       { layer: 'aero', d: [0.5, s * 0.6, 0.1] }
     );
-    registerPart('rwe', bx(0.34, 0.012, 0.6, mat.body, [rwX - 0.16, s * (rwSpan * 0.5 + 0.02), rwZ - 0.09]), {
-      layer: 'aero',
-      d: [-0.4, s * 0.6, 0.1],
-    });
+    registerPart(
+      'rwe',
+      grp(
+        makeMesh(sideExtrude(rwEndShape, 0.014, true), mat.body, [rwX - 0.14, s * (rwSpan * 0.5 + 0.015), rwZ - 0.38]),
+        ...(eraId !== '2022'
+          ? [0, 1, 2].map((sl) => bx(0.1, 0.02, 0.01, mat.cf, [rwX - 0.2, s * (rwSpan * 0.5 + 0.02), rwZ - 0.04 - sl * 0.04], [0, 0.35, 0]))
+          : [])
+      ),
+      {
+        layer: 'aero',
+        d: [-0.4, s * 0.6, 0.1],
+      }
+    );
   });
 
   registerPart(
     'rw',
     grp(
       makeMesh(airfoilGeo(0.32, 0.045, rwSpan), mat.cf, [rwX - 0.08, 0, rwZ]),
-      bx(0.1, 0.05, 0.5, mat.cf, [rwX - 0.06, 0, rwZ - 0.24])
+      bx(0.1, 0.046, 0.5, mat.cf, [rwX - 0.06, 0, rwZ - 0.24])
     ),
     { layer: 'aero', d: [-0.6, 0, 0.25] }
   );
@@ -915,7 +1171,7 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
     d: [-0.7, 0, -0.15],
   });
 
-  // ---- Wheel Corners (Lathe tire profile, forged rim/cover, disc, 6-piston caliper, duct, upright, double wishbone, pushrod, driveshaft)
+  // ---- Wheel Corners (Stepped Deep-Dish Rims, 3D Forged Spokes / Aero Wheel Covers, Drilled Discs & Billet Calipers)
   [true, false].forEach((isFront) => {
     [1, -1].forEach((s) => {
       const w = isFront ? era.wheelWidthFront * 0.9 : era.wheelWidthRear * 0.96;
@@ -941,35 +1197,74 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
         [rimInner, w / 2],
       ].map((a) => new THREE.Vector2(a[0], a[1]));
 
-      registerPart(`ty${key}`, makeMesh(new THREE.LatheGeometry(tp, 34), mat.rb), {
+      registerPart(`ty${key}`, makeMesh(new THREE.LatheGeometry(tp, 42), mat.rb), {
         ...opts,
         p: pos,
         d: [0, s * 0.9, 0],
       });
 
+      const barrelPts = [
+        new THREE.Vector2(rimInner * 0.99, s * (w * 0.48)),
+        new THREE.Vector2(rimInner * 0.89, s * (w * 0.48)),
+        new THREE.Vector2(rimInner * 0.85, s * (w * 0.2)),
+        new THREE.Vector2(rimInner * 0.85, -s * (w * 0.42)),
+        new THREE.Vector2(rimInner * 0.97, -s * (w * 0.42)),
+      ];
+      const spokeGroup: THREE.Object3D[] = [];
+      if (!era.hasWheelCovers) {
+        for (let sp = 0; sp < 5; sp++) {
+          const baseA = (sp / 5) * Math.PI * 2;
+          for (const br of [-1, 1]) {
+            const ang = baseA + br * 0.22;
+            const sg = trackGeo(new THREE.BoxGeometry(0.016, 0.014, rimInner * 0.68));
+            const sm = new THREE.Mesh(sg, mat.ti);
+            sm.position.set(Math.cos(ang) * rimInner * 0.54, s * (w * 0.34), Math.sin(ang) * rimInner * 0.54);
+            sm.rotation.y = -ang + Math.PI / 2;
+            spokeGroup.push(sm);
+          }
+        }
+      }
+      const rimFace = makeMesh(
+        new THREE.CircleGeometry(rimInner * 0.9, 32),
+        era.hasWheelCovers ? mat.cov : mat.al,
+        [0, s * (era.hasWheelCovers ? w * 0.46 : w * 0.22), 0],
+        [s > 0 ? -Math.PI / 2 : Math.PI / 2, 0, 0]
+      );
+
       registerPart(
         'rim',
         grp(
-          makeMesh(new THREE.CylinderGeometry(rimInner, rimInner, w * 0.8, 28, 1, true), era.hasWheelCovers ? mat.cf : mat.al),
-          cl(rimInner * 0.94, 0.012, era.hasWheelCovers ? mat.hs : mat.al, [0, s * w * 0.4, 0]),
-          cl(0.045, w * 0.9, mat.ti)
+          makeMesh(new THREE.LatheGeometry(barrelPts, 34), era.hasWheelCovers ? mat.hs : mat.ti),
+          rimFace,
+          ...spokeGroup,
+          makeMesh(new THREE.CylinderGeometry(0.036, 0.044, 0.045, 6), mat.accent, [0, s * (w * 0.46), 0])
         ),
         { ...opts, p: pos, d: [0, s * 0.55, 0] }
       );
 
-      registerPart('disc', cl(discR, 0.03, mat.cc, [0, -s * 0.07, 0]), {
+      registerPart('disc', cl(discR, 0.032, mat.cc, [0, -s * 0.07, 0]), {
         ...opts,
         p: pos,
         d: [0, s * 0.15, 0],
       });
 
-      registerPart('cal', bx(0.12, 0.07, 0.11, mat.body, [0, -s * 0.07, discR * 0.85]), {
+      const calShape = new THREE.Shape();
+      calShape.absarc(0, 0, discR * 1.12, 0.35, 1.35, false);
+      calShape.absarc(0, 0, discR * 0.72, 1.35, 0.35, true);
+      calShape.closePath();
+      registerPart('cal', makeMesh(sideExtrude(calShape, 0.068, true), mat.body, [0, -s * 0.07, 0]), {
         ...opts,
         p: pos,
         d: [0, s * 0.1, 0.3],
       });
 
-      registerPart('duct', bx(0.2, 0.08, 0.09, mat.cf, [0.05, -s * (w / 2 - 0.03), -0.12]), {
+      const ductShape = new THREE.Shape();
+      ductShape.moveTo(-0.08, -0.05);
+      ductShape.lineTo(0.11, -0.05);
+      ductShape.quadraticCurveTo(0.14, 0.04, 0.06, 0.06);
+      ductShape.lineTo(-0.08, 0.04);
+      ductShape.closePath();
+      registerPart('duct', makeMesh(sideExtrude(ductShape, 0.075, true), mat.cf, [0.04, -s * (w / 2 - 0.03), -0.06]), {
         ...opts,
         p: pos,
         d: [0, -s * 0.2, -0.2],
@@ -1407,6 +1702,8 @@ export function createExplorerCar(eraId: CarEraId, livery: LiveryOption): Explor
       localTex.dispose();
       grooveTex?.dispose();
       alloyTex?.dispose();
+      coverTex?.dispose();
+      discTex.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
     },
