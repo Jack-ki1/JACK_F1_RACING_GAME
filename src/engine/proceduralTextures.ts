@@ -15,6 +15,8 @@ export interface ProceduralTexturePack {
   sandMap: THREE.CanvasTexture;
   gravelMap: THREE.CanvasTexture;
   vergeMap: THREE.CanvasTexture;
+  rockCliffMap: THREE.CanvasTexture;
+  dirtWearMap: THREE.CanvasTexture;
   carbonMap: THREE.CanvasTexture;
   wheelSpokeMap: THREE.CanvasTexture;
   wheelCoverMap: THREE.CanvasTexture;
@@ -25,10 +27,12 @@ export interface ProceduralTexturePack {
   cityFacadeMap: THREE.CanvasTexture;
   tireSidewallMap: THREE.CanvasTexture;
   tireGroovedMap: THREE.CanvasTexture;
+  board200Map: THREE.CanvasTexture;
   board150Map: THREE.CanvasTexture;
   board100Map: THREE.CanvasTexture;
   board50Map: THREE.CanvasTexture;
   drsBoardMap: THREE.CanvasTexture;
+  marshalSignMap: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   particleMap: THREE.CanvasTexture;
   dispose: () => void;
@@ -372,74 +376,100 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const chevronMap = register(new THREE.CanvasTexture(chevCanvas), true, 1, 1);
 
-  // 3e. High-Grip Asphalt Corner Runoff Apron
+  // 3e. Dark Asphalt Corner Runoff Apron with Rubber Wear & FIA High-Grip Friction Stripes
   const roSize = compact ? 128 : 256;
   const roScale = roSize / 256;
   const runoffCanvas = document.createElement('canvas');
   runoffCanvas.width = roSize;
   runoffCanvas.height = roSize;
   const roctx = runoffCanvas.getContext('2d')!;
-  roctx.fillStyle = '#2b313a';
+  roctx.fillStyle = '#20242b';
   roctx.fillRect(0, 0, roSize, roSize);
-  const roStep = Math.round(48 * roScale);
+  // Subtle dark asphalt aggregate gradient
+  const roGrad = roctx.createLinearGradient(0, 0, roSize, 0);
+  roGrad.addColorStop(0, 'rgba(12, 14, 18, 0.36)');
+  roGrad.addColorStop(0.5, 'rgba(34, 38, 46, 0.08)');
+  roGrad.addColorStop(1, 'rgba(14, 16, 20, 0.3)');
+  roctx.fillStyle = roGrad;
+  roctx.fillRect(0, 0, roSize, roSize);
+
+  const roStep = Math.round(44 * roScale);
   for (let i = -roSize; i < roSize * 2; i += roStep) {
-    roctx.fillStyle = (Math.floor(i / roStep) & 1) === 0 ? '#1e3a8a' : '#b91c1c';
+    roctx.fillStyle = (Math.floor(i / roStep) & 1) === 0 ? 'rgba(29, 78, 216, 0.72)' : 'rgba(185, 28, 28, 0.74)';
     roctx.beginPath();
-    roctx.moveTo(0, i);
-    roctx.lineTo(roSize, i + 128 * roScale);
-    roctx.lineTo(roSize, i + 152 * roScale);
-    roctx.lineTo(0, i + 24 * roScale);
+    roctx.moveTo(roSize * 0.22, i);
+    roctx.lineTo(roSize, i + 110 * roScale);
+    roctx.lineTo(roSize, i + 132 * roScale);
+    roctx.lineTo(roSize * 0.22, i + 22 * roScale);
     roctx.closePath();
     roctx.fill();
   }
+  // Curved rubber skid arcs across runoff
+  roctx.strokeStyle = 'rgba(10, 11, 14, 0.36)';
+  roctx.lineWidth = Math.max(2, Math.round(4 * roScale));
+  for (let rIdx = 0; rIdx < 3; rIdx++) {
+    roctx.beginPath();
+    roctx.moveTo(4 * roScale, (28 + rIdx * 76) * roScale);
+    roctx.quadraticCurveTo(roSize * 0.55, (64 + rIdx * 70) * roScale, roSize * 0.88, (112 + rIdx * 62) * roScale);
+    roctx.stroke();
+  }
   const roImg = roctx.getImageData(0, 0, roSize, roSize);
   const roData = roImg.data;
-  const roCount = compact ? 1000 : 3800;
+  const roCount = compact ? 1400 : 4800;
   for (let i = 0; i < roCount; i++) {
+    const shade = (i & 1) === 0 ? 18 : 225;
     splatPixelLut(
       roData,
       roSize,
       roSize,
       NOISE_FLOAT_LUT[(i * 71) & LUT_MASK] * roSize,
       NOISE_FLOAT_LUT[(i * 157) & LUT_MASK] * roSize,
-      255,
-      255,
-      255,
-      15
+      shade,
+      shade,
+      shade,
+      20
     );
   }
   roctx.putImageData(roImg, 0, 0);
   const paintedRunoffMap = register(new THREE.CanvasTexture(runoffCanvas), true, 1, 1);
 
-  // 4. Natural Organic Circuit Grass & Turf Texture
+  // 4. Natural Organic Circuit Grass & Turf Texture (multi-tone patchy meadow)
   const gSize = compact ? 256 : 512;
   const gScale = gSize / 512;
   const grassCanvas = document.createElement('canvas');
   grassCanvas.width = gSize;
   grassCanvas.height = gSize;
   const gctx = grassCanvas.getContext('2d')!;
-  gctx.fillStyle = '#a3b393';
+  gctx.fillStyle = '#9aa984';
   gctx.fillRect(0, 0, gSize, gSize);
-  const patchCount = compact ? 90 : 220;
+  const patchCount = compact ? 120 : 280;
   for (let i = 0; i < patchCount; i++) {
     const px = lutNext() * gSize;
     const py = lutNext() * gSize;
-    const rad = (12 + lutNext() * 34) * gScale;
-    gctx.fillStyle = (i & 1) === 0 ? 'rgba(220, 232, 204, 0.14)' : 'rgba(92, 108, 78, 0.14)';
+    const rad = (10 + lutNext() * 38) * gScale;
+    const mode = i % 3;
+    gctx.fillStyle =
+      mode === 0
+        ? 'rgba(214, 224, 186, 0.16)'
+        : mode === 1
+          ? 'rgba(78, 96, 62, 0.16)'
+          : 'rgba(132, 118, 86, 0.12)';
     gctx.beginPath();
     gctx.arc(px, py, rad, 0, Math.PI * 2);
     gctx.fill();
   }
   const gImg = gctx.getImageData(0, 0, gSize, gSize);
   const gData = gImg.data;
-  const grassSpecks = compact ? 4500 : 16000;
+  const grassSpecks = compact ? 5500 : 19000;
   for (let i = 0; i < grassSpecks; i++) {
     const gx = NOISE_FLOAT_LUT[(i * 61) & LUT_MASK] * gSize;
     const gy = NOISE_FLOAT_LUT[(i * 181 + 11) & LUT_MASK] * gSize;
-    if ((i & 1) === 0) {
-      splatPixelLut(gData, gSize, gSize, gx, gy, 72, 86, 62, 51);
+    if ((i & 3) === 0) {
+      splatPixelLut(gData, gSize, gSize, gx, gy, 62, 78, 52, 60);
+    } else if ((i & 3) === 1) {
+      splatPixelLut(gData, gSize, gSize, gx, gy, 148, 134, 96, 42);
     } else {
-      splatPixelLut(gData, gSize, gSize, gx, gy, 235, 242, 224, 41);
+      splatPixelLut(gData, gSize, gSize, gx, gy, 224, 232, 208, 44);
     }
   }
   gctx.putImageData(gImg, 0, 0);
@@ -453,12 +483,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   sctx.fillStyle = '#d4c19c';
   sctx.fillRect(0, 0, gSize, gSize);
   for (let y = 0; y < gSize; y += Math.max(8, Math.round(16 * gScale))) {
-    sctx.fillStyle = 'rgba(165, 138, 96, 0.12)';
+    sctx.fillStyle = 'rgba(165, 138, 96, 0.14)';
     sctx.fillRect(0, y, gSize, Math.max(3, Math.round(6 * gScale)));
   }
   const sImg = sctx.getImageData(0, 0, gSize, gSize);
   const sData = sImg.data;
-  const sandSpecks = compact ? 4000 : 14000;
+  const sandSpecks = compact ? 4500 : 15000;
   for (let i = 0; i < sandSpecks; i++) {
     const toneIdx = (NOISE_BYTE_LUT[(i * 331) & LUT_MASK] >> 2) * 3;
     splatPixelLut(
@@ -470,76 +500,220 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       SAND_TONE_LUT[toneIdx],
       SAND_TONE_LUT[toneIdx + 1],
       SAND_TONE_LUT[toneIdx + 2],
-      61
+      64
     );
   }
   sctx.putImageData(sImg, 0, 0);
   const sandMap = register(new THREE.CanvasTexture(sandCanvas), true, 140, 140);
 
-  // 4b. Raked Pebble Gravel Trap Bed Texture (GRAVEL_TONE_LUT)
+  // 4b. Coarse Gravel Trap Texture with Deep Raked Ridges & Tire Grooves
   const grSize = compact ? 128 : 256;
+  const grScale = grSize / 256;
   const gravCanvas = document.createElement('canvas');
   gravCanvas.width = grSize;
   gravCanvas.height = grSize;
   const grctx = gravCanvas.getContext('2d')!;
-  grctx.fillStyle = '#b9ad99';
+  grctx.fillStyle = '#b4a58f';
   grctx.fillRect(0, 0, grSize, grSize);
-  for (let y = 0; y < grSize; y += 14) {
-    grctx.fillStyle = 'rgba(78, 68, 56, 0.12)';
-    grctx.fillRect(0, y, grSize, 5);
+  // Raked gravel trap furrow ridges (highlight + shadow ribs)
+  const rakeStep = Math.max(6, Math.round(12 * grScale));
+  for (let y = 0; y < grSize; y += rakeStep) {
+    grctx.fillStyle = 'rgba(64, 54, 42, 0.22)';
+    grctx.fillRect(0, y, grSize, Math.max(2, Math.round(4 * grScale)));
+    grctx.fillStyle = 'rgba(235, 224, 205, 0.16)';
+    grctx.fillRect(0, y + Math.max(2, Math.round(4 * grScale)), grSize, Math.max(1, Math.round(2 * grScale)));
+  }
+  // Raked tire drag grooves curving into the gravel bed
+  grctx.strokeStyle = 'rgba(46, 39, 31, 0.42)';
+  grctx.lineWidth = Math.max(2, Math.round(5 * grScale));
+  for (const offset of [0, 14 * grScale, 82 * grScale, 96 * grScale]) {
+    grctx.beginPath();
+    grctx.moveTo(0, (34 + offset) * grScale * (256 / grSize));
+    grctx.bezierCurveTo(
+      grSize * 0.35,
+      (52 + offset) * grScale * (256 / grSize),
+      grSize * 0.65,
+      (78 + offset) * grScale * (256 / grSize),
+      grSize,
+      (94 + offset) * grScale * (256 / grSize)
+    );
+    grctx.stroke();
   }
   const grImg = grctx.getImageData(0, 0, grSize, grSize);
   const grData = grImg.data;
-  const grCount = compact ? 2200 : 8500;
+  const grCount = compact ? 3200 : 12000;
   for (let i = 0; i < grCount; i++) {
     const toneIdx = (NOISE_BYTE_LUT[(i * 277) & LUT_MASK] >> 2) * 3;
+    const gx = NOISE_FLOAT_LUT[(i * 53) & LUT_MASK] * grSize;
+    const gy = NOISE_FLOAT_LUT[(i * 149) & LUT_MASK] * grSize;
     splatPixelLut(
       grData,
       grSize,
       grSize,
-      NOISE_FLOAT_LUT[(i * 53) & LUT_MASK] * grSize,
-      NOISE_FLOAT_LUT[(i * 149) & LUT_MASK] * grSize,
+      gx,
+      gy,
       GRAVEL_TONE_LUT[toneIdx],
       GRAVEL_TONE_LUT[toneIdx + 1],
       GRAVEL_TONE_LUT[toneIdx + 2],
-      218
+      225
     );
+    if (!compact && (i & 3) === 0) {
+      splatPixelLut(
+        grData,
+        grSize,
+        grSize,
+        gx + 1,
+        gy + 1,
+        GRAVEL_TONE_LUT[toneIdx] * 0.85,
+        GRAVEL_TONE_LUT[toneIdx + 1] * 0.85,
+        GRAVEL_TONE_LUT[toneIdx + 2] * 0.85,
+        180
+      );
+    }
   }
   grctx.putImageData(grImg, 0, 0);
   const gravelMap = register(new THREE.CanvasTexture(gravCanvas), true, 1, 1);
 
-  // 4c. Astroturf + Asphalt Runoff Verge Texture
+  // 4c. Dark Asphalt Runoff + Weathered Dirt/Rubber Kerb Edge + Natural Verge Transition
   const vergeCanvas = document.createElement('canvas');
   vergeCanvas.width = grSize;
   vergeCanvas.height = grSize;
   const vctx = vergeCanvas.getContext('2d')!;
-  vctx.fillStyle = '#477236';
+  const vScale = grSize / 256;
+  // Outer turf edge (patchy olive-green & earth)
+  vctx.fillStyle = '#4e633b';
   vctx.fillRect(0, 0, grSize, grSize);
-  vctx.fillStyle = '#333840';
-  const asphaltStripW = Math.round(74 * (grSize / 256));
+  // Dirt/rubber wear border strip
+  const dirtStart = Math.round(92 * vScale);
+  const dirtW = Math.round(48 * vScale);
+  const dirtGrad = vctx.createLinearGradient(dirtStart, 0, dirtStart + dirtW, 0);
+  dirtGrad.addColorStop(0, '#3a342c');
+  dirtGrad.addColorStop(0.5, '#594e3f');
+  dirtGrad.addColorStop(1, 'rgba(78, 99, 59, 0.0)');
+  vctx.fillStyle = dirtGrad;
+  vctx.fillRect(dirtStart, 0, dirtW, grSize);
+  // Dark weathered asphalt runoff shoulder
+  const asphaltStripW = Math.round(94 * vScale);
+  vctx.fillStyle = '#252930';
   vctx.fillRect(0, 0, asphaltStripW, grSize);
-  vctx.fillStyle = '#3d6330';
-  for (let y = 0; y < grSize; y += 32) {
-    vctx.fillRect(asphaltStripW, y, grSize - asphaltStripW, 16);
+  // Rubber wear & scuffing near track edge
+  vctx.fillStyle = 'rgba(12, 14, 17, 0.35)';
+  vctx.fillRect(0, 0, Math.round(24 * vScale), grSize);
+  // Subtle drainage/expansion seams on tarmac shoulder
+  vctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  vctx.fillRect(asphaltStripW - Math.round(6 * vScale), 0, Math.max(2, Math.round(4 * vScale)), grSize);
+  for (let y = 0; y < grSize; y += Math.round(32 * vScale)) {
+    vctx.fillStyle = 'rgba(18, 20, 24, 0.25)';
+    vctx.fillRect(0, y, asphaltStripW, Math.max(1, Math.round(2 * vScale)));
   }
   const vImg = vctx.getImageData(0, 0, grSize, grSize);
   const vData = vImg.data;
-  const vCount = compact ? 1000 : 4000;
+  const vCount = compact ? 1500 : 5000;
   for (let i = 0; i < vCount; i++) {
+    const shade = (i & 1) === 0 ? 30 : 210;
     splatPixelLut(
       vData,
       grSize,
       grSize,
       NOISE_FLOAT_LUT[(i * 67) & LUT_MASK] * grSize,
       NOISE_FLOAT_LUT[(i * 179) & LUT_MASK] * grSize,
-      255,
-      255,
-      255,
-      12
+      shade,
+      shade,
+      shade,
+      20
     );
   }
   vctx.putImageData(vImg, 0, 0);
   const vergeMap = register(new THREE.CanvasTexture(vergeCanvas), true, 1, 1);
+
+  // 4c-rock. Geological Stratified Cliff Face Texture (for steep terrain slopes & cuttings)
+  const rkSize = compact ? 128 : 256;
+  const rkScale = rkSize / 256;
+  const rockCanvas = document.createElement('canvas');
+  rockCanvas.width = rkSize;
+  rockCanvas.height = rkSize;
+  const rkctx = rockCanvas.getContext('2d')!;
+  rkctx.fillStyle = '#6c6862';
+  rkctx.fillRect(0, 0, rkSize, rkSize);
+  // Sedimentary horizontal/tilted strata bands
+  for (let y = 0; y < rkSize; y += Math.max(4, Math.round(9 * rkScale))) {
+    const tone = 82 + ((NOISE_BYTE_LUT[(y * 43) & LUT_MASK] * 48) >> 8);
+    rkctx.fillStyle = `rgba(${tone + 6}, ${tone}, ${tone - 8}, 0.45)`;
+    rkctx.fillRect(0, y, rkSize, Math.max(3, Math.round((4 + (y % 5)) * rkScale)));
+  }
+  // Vertical geological fractures & crevice shadows
+  rkctx.strokeStyle = 'rgba(26, 24, 22, 0.46)';
+  rkctx.lineWidth = Math.max(1, Math.round(2 * rkScale));
+  for (let f = 0; f < 16; f++) {
+    let fx = NOISE_FLOAT_LUT[(f * 97) & LUT_MASK] * rkSize;
+    rkctx.beginPath();
+    rkctx.moveTo(fx, 0);
+    for (let seg = 1; seg <= 6; seg++) {
+      fx += (NOISE_FLOAT_LUT[(f * 31 + seg * 19) & LUT_MASK] - 0.5) * 18 * rkScale;
+      rkctx.lineTo(fx, (seg / 6) * rkSize);
+    }
+    rkctx.stroke();
+  }
+  const rkImg = rkctx.getImageData(0, 0, rkSize, rkSize);
+  const rkData = rkImg.data;
+  const rkSpecks = compact ? 2200 : 7500;
+  for (let i = 0; i < rkSpecks; i++) {
+    const shade = 52 + ((NOISE_BYTE_LUT[(i * 193) & LUT_MASK] * 110) >> 8);
+    splatPixelLut(
+      rkData,
+      rkSize,
+      rkSize,
+      NOISE_FLOAT_LUT[(i * 79) & LUT_MASK] * rkSize,
+      NOISE_FLOAT_LUT[(i * 223) & LUT_MASK] * rkSize,
+      shade + 4,
+      shade,
+      shade - 6,
+      115
+    );
+  }
+  rkctx.putImageData(rkImg, 0, 0);
+  const rockCliffMap = register(new THREE.CanvasTexture(rockCanvas), true, 1, 1);
+
+  // 4c-dirt. Patchy Dirt, Trampled Earth & Rubber Wear Texture (kerb & runoff transition)
+  const dtCanvas = document.createElement('canvas');
+  dtCanvas.width = rkSize;
+  dtCanvas.height = rkSize;
+  const dtctx = dtCanvas.getContext('2d')!;
+  dtctx.fillStyle = '#5f5343';
+  dtctx.fillRect(0, 0, rkSize, rkSize);
+  for (let i = 0; i < (compact ? 45 : 110); i++) {
+    const px = lutNext() * rkSize;
+    const py = lutNext() * rkSize;
+    const rad = (8 + lutNext() * 24) * rkScale;
+    dtctx.fillStyle =
+      i % 3 === 0
+        ? 'rgba(42, 38, 34, 0.25)'
+        : i % 3 === 1
+          ? 'rgba(116, 102, 78, 0.22)'
+          : 'rgba(72, 86, 54, 0.2)';
+    dtctx.beginPath();
+    dtctx.arc(px, py, rad, 0, Math.PI * 2);
+    dtctx.fill();
+  }
+  const dtImg = dtctx.getImageData(0, 0, rkSize, rkSize);
+  const dtData = dtImg.data;
+  const dtSpecks = compact ? 1800 : 6200;
+  for (let i = 0; i < dtSpecks; i++) {
+    const toneIdx = (NOISE_BYTE_LUT[(i * 167) & LUT_MASK] >> 2) * 3;
+    splatPixelLut(
+      dtData,
+      rkSize,
+      rkSize,
+      NOISE_FLOAT_LUT[(i * 41) & LUT_MASK] * rkSize,
+      NOISE_FLOAT_LUT[(i * 137) & LUT_MASK] * rkSize,
+      GRAVEL_TONE_LUT[toneIdx] * 0.72,
+      GRAVEL_TONE_LUT[toneIdx + 1] * 0.68,
+      GRAVEL_TONE_LUT[toneIdx + 2] * 0.62,
+      96
+    );
+  }
+  dtctx.putImageData(dtImg, 0, 0);
+  const dirtWearMap = register(new THREE.CanvasTexture(dtCanvas), true, 1, 1);
 
   // 4d. Crisp 2x2 Diagonal Twill Woven Carbon Fiber Texture
   const carbSize = compact ? 128 : 256;
@@ -871,8 +1045,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const tireGroovedMap = register(new THREE.CanvasTexture(grooveCanvas), true, 1, 2);
 
-  // 8c. Braking Distance Marker Boards (150m, 100m, 50m)
-  const makeBoard = (label: string) => {
+  // 8c. Braking Distance Marker Boards (200m, 150m, 100m, 50m) + FIA Marshal Flag Sign
+  const makeBoard = (label: string, bars = 0) => {
     const c = document.createElement('canvas');
     c.width = 128;
     c.height = 128;
@@ -880,21 +1054,32 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, 128, 128);
     ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 7;
     ctx.strokeRect(5, 5, 118, 118);
+    // FIA red accent header bar
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(10, 10, 108, 14);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '700 54px "JetBrains Mono", monospace';
+    ctx.font = '800 50px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 64, 66);
+    ctx.fillText(label, 64, 68);
+    // Distance hash bars at bottom
+    if (bars > 0) {
+      ctx.fillStyle = '#facc15';
+      for (let b = 0; b < bars; b++) {
+        ctx.fillRect(16 + b * 25, 104, 18, 10);
+      }
+    }
     const tex = register(new THREE.CanvasTexture(c), true, 1, 1);
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
     return tex;
   };
-  const board150Map = makeBoard('150');
-  const board100Map = makeBoard('100');
-  const board50Map = makeBoard('50');
+  const board200Map = makeBoard('200', 4);
+  const board150Map = makeBoard('150', 3);
+  const board100Map = makeBoard('100', 2);
+  const board50Map = makeBoard('50', 1);
 
   const drsCanvas = document.createElement('canvas');
   drsCanvas.width = 128;
@@ -913,6 +1098,26 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const drsBoardMap = register(new THREE.CanvasTexture(drsCanvas), true, 1, 1);
   drsBoardMap.wrapS = THREE.ClampToEdgeWrapping;
   drsBoardMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  const marshalCanvas = document.createElement('canvas');
+  marshalCanvas.width = 128;
+  marshalCanvas.height = 128;
+  const mctx = marshalCanvas.getContext('2d')!;
+  mctx.fillStyle = '#090d14';
+  mctx.fillRect(0, 0, 128, 128);
+  mctx.strokeStyle = '#f97316';
+  mctx.lineWidth = 6;
+  mctx.strokeRect(6, 6, 116, 116);
+  mctx.fillStyle = '#10b981';
+  mctx.fillRect(20, 22, 88, 52);
+  mctx.fillStyle = '#f8fafc';
+  mctx.font = '700 22px "JetBrains Mono", monospace';
+  mctx.textAlign = 'center';
+  mctx.textBaseline = 'middle';
+  mctx.fillText('FIA POST', 64, 100);
+  const marshalSignMap = register(new THREE.CanvasTexture(marshalCanvas), true, 1, 1);
+  marshalSignMap.wrapS = THREE.ClampToEdgeWrapping;
+  marshalSignMap.wrapT = THREE.ClampToEdgeWrapping;
 
   // 9. Soft Radial Contact Shadow via Pre-computed Radial Falloff LUT (zero Canvas2D radial gradient shader)
   const shCanvas = document.createElement('canvas');
@@ -980,6 +1185,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     sandMap,
     gravelMap,
     vergeMap,
+    rockCliffMap,
+    dirtWearMap,
     carbonMap,
     wheelSpokeMap,
     wheelCoverMap,
@@ -990,10 +1197,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     cityFacadeMap,
     tireSidewallMap,
     tireGroovedMap,
+    board200Map,
     board150Map,
     board100Map,
     board50Map,
     drsBoardMap,
+    marshalSignMap,
     contactShadowMap,
     particleMap,
     dispose: () => {

@@ -95,6 +95,9 @@ export interface SkyLightingRig {
   hemiLight: THREE.HemisphereLight;
   carHeadlight: THREE.SpotLight;
   nightFactor: number;
+  horizonColor: THREE.Color;
+  sunDirection: THREE.Vector3;
+  sunColor: THREE.Color;
   applyPreset: (preset: TimePreset, renderer: THREE.WebGLRenderer, weather?: WeatherMode) => void;
   setShadowQuality: (quality: GraphicsQuality) => void;
   updateAnchor: (carPos: THREE.Vector3, carForward: THREE.Vector3) => void;
@@ -188,10 +191,12 @@ export function createSkyAndLighting(
         }
 
         // Atmospheric Rayleigh+Mie horizon warmth & crisp solar corona
+        // Fade sun scatter smoothly to zero at dir.y == 0 so fogged terrain horizon blends with zero seam
+        float horizonBlend = smoothstep(-0.02, 0.14, dir.y);
         float sunDot = max(dot(dir, sunDir), 0.0);
-        float horizonBand = pow(1.0 - h, 4.2);
+        float horizonBand = pow(1.0 - h, 4.2) * horizonBlend;
         col += sunColor * horizonBand * (0.14 + 0.24 * pow(sunDot, 3.0)) * (1.0 - nightFactor * 0.68);
-        col += sunColor * pow(sunDot, 14.0) * 0.26 * (1.0 - nightFactor * 0.72);
+        col += sunColor * pow(sunDot, 14.0) * 0.26 * (1.0 - nightFactor * 0.72) * horizonBlend;
         col += sunColor * pow(sunDot, 64.0) * 0.42 * (1.0 - nightFactor * 0.6);
         col += sunColor * pow(sunDot, 480.0) * 1.25;
 
@@ -212,6 +217,7 @@ export function createSkyAndLighting(
         }
 
         gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -359,6 +365,15 @@ export function createSkyAndLighting(
     carHeadlight,
     get nightFactor() {
       return currentNightFactor;
+    },
+    get horizonColor() {
+      return skyUniforms.bottomColor.value;
+    },
+    get sunDirection() {
+      return skyUniforms.sunDir.value;
+    },
+    get sunColor() {
+      return skyUniforms.sunColor.value;
     },
     applyPreset,
     setShadowQuality,

@@ -395,6 +395,7 @@ export class RaceEngine {
     if (weatherChanged) {
       this.skyRig.applyPreset(this.timePreset, this.renderer, cfg.weather);
       this.trackHandle?.setWetMode(cfg.weather === 'Wet');
+      this.syncTrackAtmosphere();
       this.trackEvolution.reset(cfg.weather);
     }
     if (this.phase === 'menu') this.wakeMenuBackdrop();
@@ -462,6 +463,7 @@ export class RaceEngine {
     this.trackHandle = buildTrackScene(track, this.textures, this.trackAssetPool);
     this.trackHandle.setNightModeFactor(this.skyRig.nightFactor);
     this.trackHandle.setWetMode(this.raceConfig.weather === 'Wet');
+    this.syncTrackAtmosphere();
     this.scene.add(this.trackHandle.group);
 
     this.qualifiedGridSlot = 0;
@@ -611,10 +613,20 @@ export class RaceEngine {
     this.callbacks.onSettingsSync({ steeringSensitivity: val });
   }
 
+  private syncTrackAtmosphere(): void {
+    this.trackHandle?.setAtmosphere(
+      this.skyRig.horizonColor,
+      this.skyRig.sunDirection,
+      this.skyRig.sunColor,
+      this.skyRig.nightFactor
+    );
+  }
+
   public setTimePreset(preset: TimePreset): void {
     this.timePreset = preset;
     this.skyRig.applyPreset(preset, this.renderer, this.raceConfig.weather);
     this.trackHandle?.setNightModeFactor(this.skyRig.nightFactor);
+    this.syncTrackAtmosphere();
     this.callbacks.onSettingsSync({ timePreset: preset });
     if (this.phase === 'menu') this.wakeMenuBackdrop();
   }
