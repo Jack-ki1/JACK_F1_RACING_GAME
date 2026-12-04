@@ -194,22 +194,22 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
     treeLineOffset: biome === 'alpine' ? 140 : biome === 'desert' ? 60 : 185,
     snowLineOffset: biome === 'alpine' ? 275 : 9999,
     snowStrength: biome === 'alpine' ? 0.68 : 0,
-    cVerge: biome === 'desert' ? '#b39d78' : biome === 'street' ? '#3d454f' : '#5f6f42',
+    cVerge: biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : '#4a5a36',
     cMid:
       biome === 'desert'
-        ? '#c7b085'
+        ? '#b59a70'
         : biome === 'street'
-          ? '#4a5562'
+          ? '#414c57'
           : biome === 'alpine'
-            ? '#476833'
-            : '#52763a',
-    cLush: biome === 'desert' ? '#ab8d60' : biome === 'street' ? '#3d513c' : '#314f26',
-    cRock: biome === 'desert' ? '#8f7554' : '#65696e',
-    cRidge: biome === 'desert' ? '#7d6346' : biome === 'alpine' ? '#585c62' : '#575d52',
-    waterColor: 0x0e4f6e,
+            ? '#3c582c'
+            : '#426031',
+    cLush: biome === 'desert' ? '#95774d' : biome === 'street' ? '#334632' : '#263f1e',
+    cRock: biome === 'desert' ? '#7a6144' : '#5b6067',
+    cRidge: biome === 'desert' ? '#6b533a' : biome === 'alpine' ? '#4d525a' : '#4a5047',
+    waterColor: 0x0b425e,
     waterEmissive: 0x000000,
     waterEmissiveIntensity: 0,
-    vergeTint: biome === 'desert' ? 0xc2b294 : biome === 'street' ? 0x646b73 : 0xffffff,
+    vergeTint: biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : 0xeff3eb,
   };
 }
 
@@ -308,6 +308,7 @@ export interface TerrainSystemHandle {
   material: THREE.MeshStandardMaterial;
   sampleHeight: (x: number, z: number) => number;
   sampleTrackDistance: (x: number, z: number) => number;
+  setWetMode: (wet: boolean) => void;
   updateAtmosphere: (
     horizonColor: THREE.Color,
     sunDir: THREE.Vector3,
@@ -353,10 +354,10 @@ export function buildTerrainSystem(
 
     let bestDistSq = 195 * 195;
     let bestY = track.minElevationM;
-    let minLowerY = Infinity;
     let bestIdx = 0;
     let bestBridge = false;
     let bestLat = 0;
+    let bestBankY = 0;
 
     if (cellX >= -3 && cellX < grid.cols + 3 && cellZ >= -3 && cellZ < grid.rows + 3) {
       const rStartX = Math.max(0, cellX - 3);
@@ -381,9 +382,34 @@ export function buildTerrainSystem(
               bestIdx = idx;
               bestBridge = bridgeMask[idx] ?? false;
               bestLat = dx * s.right.x + dz * s.right.z;
+              bestBankY = s.right.y;
             }
-            if (d2 < 78 * 78 && sp.y < minLowerY) {
-              minLowerY = sp.y;
+          }
+        }
+      }
+    }
+
+    // Only pull terrain down beneath genuine non-contiguous overpass/bridge crossings (never nearby hills)
+    let datumY = bestY;
+    if (bestBridge && cellX >= -3 && cellX < grid.cols + 3 && cellZ >= -3 && cellZ < grid.rows + 3) {
+      const rStartX = Math.max(0, cellX - 2);
+      const rEndX = Math.min(grid.cols - 1, cellX + 2);
+      const rStartZ = Math.max(0, cellZ - 2);
+      const rEndZ = Math.min(grid.rows - 1, cellZ + 2);
+      const minSep = Math.max(12, Math.floor(n * 0.05));
+      for (let gz = rStartZ; gz <= rEndZ; gz++) {
+        const rowOff = gz * grid.cols;
+        for (let gx = rStartX; gx <= rEndX; gx++) {
+          const bucket = grid.cells[rowOff + gx];
+          for (let k = 0; k < bucket.length; k++) {
+            const idx = bucket[k];
+            const diff = Math.min(Math.abs(idx - bestIdx), n - Math.abs(idx - bestIdx));
+            if (diff < minSep) continue;
+            const sp = samples[idx].position;
+            const dx = vx - sp.x;
+            const dz = vz - sp.z;
+            if (dx * dx + dz * dz < 68 * 68 && bestY - sp.y > 4.0 && sp.y < datumY) {
+              datumY = sp.y;
             }
           }
         }
@@ -391,47 +417,49 @@ export function buildTerrainSystem(
     }
 
     const dist = bestDistSq >= 195 * 195 ? 195 : Math.sqrt(bestDistSq);
-    const datumY = minLowerY < Infinity ? minLowerY : bestY;
-    return { dist, datumY, bestIdx, isBridge: bestBridge, bestLat };
+    return { dist, datumY, bestIdx, isBridge: bestBridge, bestLat, bestBankY };
   };
 
   // Evaluate sculpted geological terrain height + metadata at any world (x, z)
   const evaluatePoint = (vx: number, vz: number) => {
     const q = queryTrack(vx, vz);
     const dist = q.dist;
-    const roadDatum = q.datumY - 0.38;
+    const bankDrop = Math.min(0, q.bestBankY * Math.max(-14.5, Math.min(14.5, q.bestLat)));
+    const roadDatum = q.datumY + bankDrop - 0.48;
 
-    // Domain warp coordinates for natural geological folding
+    // Domain warp coordinates for natural geological folding & carved erosion gullies
     const wx = vx * 0.0014 + ox;
     const wz = vz * 0.0014 + oz;
-    const warpX = (fbm2D(wx * 1.4 + 3.1, wz * 1.4 + 1.7, 2) - 0.5) * 0.65;
-    const warpZ = (fbm2D(wx * 1.4 + 8.4, wz * 1.4 + 5.2, 2) - 0.5) * 0.65;
+    const warpX = (fbm2D(wx * 1.4 + 3.1, wz * 1.4 + 1.7, 2) - 0.5) * 0.72;
+    const warpZ = (fbm2D(wx * 1.4 + 8.4, wz * 1.4 + 5.2, 2) - 0.5) * 0.72;
 
-    const rFbm = ridgedFbm2D(wx * 1.55 + warpX, wz * 1.55 + warpZ, 4);
-    const mFbm = fbm2D(wx * 2.4 - warpZ, wz * 2.4 + warpX, 3);
-    const fineDetail = (fbm2D(vx * 0.015 + ox, vz * 0.015 + oz, 2) - 0.5) * 3.2;
+    const rFbm = ridgedFbm2D(wx * 1.65 + warpX, wz * 1.65 + warpZ, 4);
+    const mFbm = fbm2D(wx * 2.5 - warpZ, wz * 2.5 + warpX, 3);
+    const gullyRaw = Math.abs(fbm2D(wx * 3.8 + warpX * 1.4, wz * 3.8 - warpZ * 1.4, 3) - 0.5) * 2.0;
+    const erosionCut = Math.pow(gullyRaw, 0.72);
+    const fineDetail = (fbm2D(vx * 0.022 + ox, vz * 0.022 + oz, 2) - 0.5) * 2.6;
 
     const distFromCenter = Math.hypot(vx - cx, vz - cz);
     const relRadius = distFromCenter / trackRadius;
 
-    // Near-track natural rolling hills & valley contours (creates cuttings & embankments!)
+    // Near-track rolling meadow undulations & natural drainage swales
     const nearHills =
-      (mFbm - 0.44) * (18 + track.elevationDeltaM * 0.42) +
-      (rFbm - 0.35) * 14 * profile.ridgeScale +
+      (mFbm - 0.45) * (17 + track.elevationDeltaM * 0.4) +
+      (rFbm - 0.36) * 13 * profile.ridgeScale +
       fineDetail;
 
-    // Multi-tiered geological mountain ranges
-    const tier1 = smoothstep(1.08, 1.85, relRadius); // Foothills & valley spurs
-    const tier2 = smoothstep(1.65, 2.85, relRadius); // Mid-range eroded ridges
-    const tier3 = smoothstep(2.65, 4.15, relRadius); // High alpine/distant massifs
+    // Multi-tiered geological mountain ranges with carved river/erosion valleys
+    const tier1 = smoothstep(1.06, 1.82, relRadius);
+    const tier2 = smoothstep(1.62, 2.8, relRadius);
+    const tier3 = smoothstep(2.6, 4.1, relRadius);
 
-    const ridgeShape = ridgedFbm2D(wx * 1.15 + warpX * 1.3, wz * 1.15 + warpZ * 1.3, 4);
-    const peakShape = ridgedFbm2D(wx * 0.68 - warpZ, wz * 0.68 + warpX, 4);
+    const ridgeShape = ridgedFbm2D(wx * 1.2 + warpX * 1.3, wz * 1.2 + warpZ * 1.3, 4);
+    const peakShape = ridgedFbm2D(wx * 0.7 - warpZ, wz * 0.7 + warpX, 4);
 
     let mountainElevation =
-      tier1 * (16 + ridgeShape * 46) * profile.ridgeScale +
-      tier2 * (28 + ridgeShape * 118 + mFbm * 32) * profile.ridgeScale +
-      tier3 * (44 + peakShape * 245 + ridgeShape * 75) * profile.ridgeScale;
+      tier1 * (14 + ridgeShape * 48 * erosionCut) * profile.ridgeScale +
+      tier2 * (26 + ridgeShape * 124 * (0.45 + 0.55 * erosionCut) + mFbm * 28) * profile.ridgeScale +
+      tier3 * (46 + peakShape * 255 + ridgeShape * 82) * profile.ridgeScale;
 
     // Custom Canyon & Caldera dramatic terrain shaping
     if (profile.customTheme === 'canyon') {
@@ -456,75 +484,73 @@ export function buildTerrainSystem(
     const horizonTaper = 1 - smoothstep(maxEdge * 0.82, maxEdge * 0.99, distFromCenter);
     mountainElevation *= horizonTaper;
 
-    // Sculpted blend between road prism, cuttings/embankments, and surrounding geology
+    // Sculpted blend between road prism, graded shoulder swale, and surrounding geology
     const baseTerrain = track.minElevationM + nearHills + mountainElevation;
     const naturalY = hasCoastalBay ? baseTerrain * (1 - waterMask) + (waterY - 2.4) * waterMask : baseTerrain;
 
     let finalY: number;
-    if (dist <= 13.8) {
-      // Directly under track & runoff apron: lock cleanly below road datum
+    if (dist <= 16.8) {
+      // Directly under track, runoff & outer verge skirt: lock cleanly below road/banked edge datum
       finalY = roadDatum;
-    } else if (dist < 165) {
-      // Sculpted embankment / cutting transition
+    } else if (dist < 170) {
+      const swale = -0.14 * Math.exp(-Math.pow((dist - 18.8) / 2.1, 2));
       const delta = naturalY - roadDatum;
       if (q.isBridge) {
-        // Under overpass bridges, gently drop terrain to lower valley/road level
-        const bridgeBlend = smoothstep(14, 72, dist);
+        const bridgeBlend = smoothstep(16.8, 76, dist);
         finalY = roadDatum * (1 - bridgeBlend) + Math.min(naturalY, roadDatum + 4) * bridgeBlend;
       } else if (delta > 0) {
-        // Hillside cutting: 14-19m flat shoulder/drainage, then angled rocky cut slope with subtle bench
-        const cutDist = Math.max(0, dist - 17.5);
-        const maxCutRise = cutDist * 0.82 + Math.sin(Math.min(cutDist, 28) * 0.14) * 1.2;
-        const cutBlend = smoothstep(13.8, 34, dist);
-        finalY = roadDatum + Math.min(delta, maxCutRise) * cutBlend;
+        // Hillside cutting: 16.8m graded shoulder + drainage swale, then terraced rocky cut slope
+        const cutDist = Math.max(0, dist - 18.8);
+        const maxCutRise = cutDist * 0.78 + Math.sin(Math.min(cutDist, 28) * 0.16) * 0.95;
+        const cutBlend = smoothstep(16.8, 38, dist);
+        finalY = roadDatum + swale + Math.min(delta, maxCutRise) * cutBlend;
       } else {
-        // Valley fill embankment: smooth shoulder drop into lower valley
-        const fillDist = Math.max(0, dist - 15.5);
-        const maxDrop = fillDist * 0.62;
-        const fillBlend = smoothstep(13.8, 32, dist);
-        finalY = roadDatum + Math.max(delta, -maxDrop) * fillBlend;
+        const fillDist = Math.max(0, dist - 17.5);
+        const maxDrop = fillDist * 0.58;
+        const fillBlend = smoothstep(16.8, 36, dist);
+        finalY = roadDatum + swale + Math.max(delta, -maxDrop) * fillBlend;
       }
     } else {
       finalY = naturalY;
     }
 
     // Keep trackside start/finish pit & grandstand pads gently graded so buildings sit naturally
-    if (dist < 54 && Math.abs(q.bestIdx - 0) < 28) {
-      const padBlend = 1 - smoothstep(18, 54, dist);
-      finalY = finalY * (1 - padBlend * 0.82) + roadDatum * (padBlend * 0.82);
+    if (dist < 56 && Math.abs(q.bestIdx - 0) < 28) {
+      const padBlend = 1 - smoothstep(18, 56, dist);
+      finalY = finalY * (1 - padBlend * 0.85) + roadDatum * (padBlend * 0.85);
     }
 
-    // Kerb/runoff dirt & rubber wear factor (strongest just outside runoff edge 13..24m)
+    // Kerb/runoff dirt & rubber wear factor (strongest just outside runoff edge 13..28m)
     const dirtWear =
-      dist < 28
-        ? (1 - smoothstep(13.5, 27.5, dist)) * (0.55 + 0.45 * noise2D(vx * 0.09, vz * 0.09))
+      dist < 29
+        ? (1 - smoothstep(13.8, 28.5, dist)) * (0.52 + 0.48 * noise2D(vx * 0.095, vz * 0.095))
         : 0;
 
     return {
       y: finalY,
       dist,
       dirtWear,
-      patchNoise: fbm2D(vx * 0.018 + 4.2, vz * 0.018 - 2.7, 2),
+      patchNoise: fbm2D(vx * 0.017 + 4.2, vz * 0.017 - 2.7, 3),
       mountainElevation,
       relRadius,
+      cavityOccl: Math.max(0.45, Math.min(1.0, 0.72 + erosionCut * 0.34)),
     };
   };
 
-  // Build single continuous adaptive-resolution mesh (dense near track, wide out to mountain horizon)
-  const segs = device.isMobileOrTablet ? 116 : 176;
-  const innerSpan = Math.max(trackRadius + 185, 740);
+  // Higher-density adaptive-resolution mesh (~4-6m resolution right around circuit, extending to mountain horizon)
+  const segs = device.isMobileOrTablet ? 144 : 256;
+  const innerSpan = Math.max(trackRadius + 165, 580);
   const maxExtent = Math.max(trackRadius * 4.85, 4600);
 
   const warpAxis = (u: number): number => {
     const s = Math.sign(u);
     const a = Math.abs(u);
-    const split = 0.56;
+    const split = 0.6;
     if (a <= split) {
       return s * (a / split) * innerSpan;
     }
     const t = (a - split) / (1 - split);
-    // C1-smooth cubic ramp from innerSpan to maxExtent
-    const ramp = t * 0.28 + t * t * 0.72;
+    const ramp = t * 0.24 + t * t * 0.76;
     return s * (innerSpan + ramp * (maxExtent - innerSpan));
   };
 
@@ -555,24 +581,24 @@ export function buildTerrainSystem(
       positions[ptr * 3 + 1] = res.y;
       positions[ptr * 3 + 2] = wz;
 
-      // World-space planar UVs (scale 0.045 => ~22m tile)
       uvs[ptr * 2] = wx * 0.045;
       uvs[ptr * 2 + 1] = wz * 0.045;
 
-      // Organic vertex biome coloring
+      // Rich organic vertex biome coloring + valley cavity darkening
       tmpCol.copy(cMid);
-      if (res.dist < 32) {
-        tmpCol.lerp(cVerge, (1 - smoothstep(14, 32, res.dist)) * 0.72);
-      } else if (res.patchNoise > 0.48) {
-        tmpCol.lerp(cLush, Math.min(0.72, (res.patchNoise - 0.48) * 1.65));
+      if (res.dist < 34) {
+        tmpCol.lerp(cVerge, (1 - smoothstep(14, 34, res.dist)) * 0.75);
+      } else if (res.patchNoise > 0.46) {
+        tmpCol.lerp(cLush, Math.min(0.78, (res.patchNoise - 0.46) * 1.75));
       }
-      if (res.mountainElevation > 24) {
-        const ridgeBlend = Math.min(0.82, (res.mountainElevation - 24) / 110);
+      if (res.mountainElevation > 22) {
+        const ridgeBlend = Math.min(0.84, (res.mountainElevation - 22) / 108);
         tmpCol.lerp(cRidge, ridgeBlend);
       }
-      if (res.mountainElevation > 95) {
-        tmpCol.lerp(cRock, Math.min(0.78, (res.mountainElevation - 95) / 160));
+      if (res.mountainElevation > 88) {
+        tmpCol.lerp(cRock, Math.min(0.82, (res.mountainElevation - 88) / 150));
       }
+      tmpCol.multiplyScalar(res.cavityOccl);
 
       colors[ptr * 3] = tmpCol.r;
       colors[ptr * 3 + 1] = tmpCol.g;
@@ -596,7 +622,6 @@ export function buildTerrainSystem(
       const b = a + 1;
       const c = a + rowStride;
       const d = c + 1;
-      // Counter-clockwise winding facing +Y
       indices[iPtr++] = a;
       indices[iPtr++] = c;
       indices[iPtr++] = b;
@@ -628,7 +653,8 @@ export function buildTerrainSystem(
   const uniforms = {
     uDirtWearMap: { value: textures.dirtWearMap },
     uRockCliffMap: { value: textures.rockCliffMap },
-    uHorizonColor: { value: new THREE.Color('#c8e1f5') },
+    uGravelMap: { value: textures.gravelMap },
+    uHorizonColor: { value: new THREE.Color('#bdd8ee') },
     uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() },
     uSunColor: { value: new THREE.Color('#fff4dc') },
     uTreeLineH: { value: profile.treeLineOffset },
@@ -637,14 +663,17 @@ export function buildTerrainSystem(
     uCliffTint: { value: new THREE.Color(profile.cRock) },
     uRidgeTint: { value: new THREE.Color(profile.cRidge) },
     uNightFactor: { value: 0 },
+    uWetness: { value: 0 },
+    uWaterLevelY: { value: waterY },
+    uHasWater: { value: profile.hasWater ? 1.0 : 0.0 },
   };
 
   const material = new THREE.MeshStandardMaterial({
     map: baseMap,
     vertexColors: true,
-    roughness: profile.customTheme === 'glacier' ? 0.84 : 0.94,
+    roughness: profile.customTheme === 'glacier' ? 0.8 : 0.92,
     metalness: 0.0,
-    envMapIntensity: 0.65,
+    envMapIntensity: 0.58,
   });
 
   material.onBeforeCompile = (shader) => {
@@ -673,6 +702,7 @@ vTerrainWNorm = normalize(mat3(modelMatrix) * objectNormal);`
         `#include <common>
 uniform sampler2D uDirtWearMap;
 uniform sampler2D uRockCliffMap;
+uniform sampler2D uGravelMap;
 uniform vec3 uHorizonColor;
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
@@ -682,52 +712,99 @@ uniform float uSnowStrength;
 uniform vec3 uCliffTint;
 uniform vec3 uRidgeTint;
 uniform float uNightFactor;
+uniform float uWetness;
+uniform float uWaterLevelY;
+uniform float uHasWater;
 varying vec4 vTerrainMeta;
 varying vec3 vTerrainWPos;
-varying vec3 vTerrainWNorm;`
+varying vec3 vTerrainWNorm;
+
+float tHash2(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+float tNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(tHash2(i), tHash2(i + vec2(1.0, 0.0)), u.x),
+    mix(tHash2(i + vec2(0.0, 1.0)), tHash2(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
+  float h = tNoise(xz * 0.42) * 0.52 + tNoise(xz * 1.15) * 0.28 + tNoise(xz * 3.1) * 0.14;
+  float strata = sin(yCoord * 1.65 + tNoise(xz * 0.12) * 3.8) * 0.5 + 0.5;
+  return mix(h, h * 0.45 + strata * 0.65, slopeFactor);
+}`
       )
       .replace(
         '#include <map_fragment>',
         `
 #ifdef USE_MAP
-  // Dual-scale rotated world-space ground sampling (zero grid tiling)
-  vec2 uvA = vTerrainWPos.xz * 0.042;
-  vec2 uvB = vec2(vTerrainWPos.x * 0.011 - vTerrainWPos.z * 0.009, vTerrainWPos.x * 0.009 + vTerrainWPos.z * 0.011);
+  // Stochastic 3-scale rotated ground sampling (zero grid tiling)
+  vec2 uvA = vTerrainWPos.xz * 0.048;
+  vec2 uvB = vec2(vTerrainWPos.x * 0.013 - vTerrainWPos.z * 0.011, vTerrainWPos.x * 0.011 + vTerrainWPos.z * 0.013);
+  vec2 uvC = vec2(vTerrainWPos.x * 0.16 + vTerrainWPos.z * 0.07, -vTerrainWPos.x * 0.07 + vTerrainWPos.z * 0.16);
+  float macroMix = tNoise(vTerrainWPos.xz * 0.0085);
   vec4 texA = texture2D(map, uvA);
   vec4 texB = texture2D(map, uvB);
-  vec4 sampledBase = mix(texA, texB, 0.38);
+  vec4 texC = texture2D(map, uvC);
+  vec4 sampledBase = mix(mix(texA, texB, 0.34 + macroMix * 0.28), texC, 0.22);
+
+  // Subtle macro biome tint variation (sun-baked ochre patches vs cooler shaded hollows)
+  float dryMacro = smoothstep(0.46, 0.82, tNoise(vTerrainWPos.xz * 0.0052 + vec2(3.7, 1.9)));
+  sampledBase.rgb = mix(sampledBase.rgb, sampledBase.rgb * vec3(1.08, 1.02, 0.88), dryMacro * 0.36);
 
   // Patchy dirt & rubber wear near kerbs and runoff edges
-  vec4 dirtSample = texture2D(uDirtWearMap, vTerrainWPos.xz * 0.065);
+  vec4 dirtSample = texture2D(uDirtWearMap, vTerrainWPos.xz * 0.072);
   float wearMask = clamp(vTerrainMeta.x, 0.0, 1.0);
-  sampledBase = mix(sampledBase, dirtSample * 1.15, wearMask * 0.85);
+  sampledBase = mix(sampledBase, dirtSample * 1.18, wearMask * 0.88);
+
+  // Mid-slope gravel & talus scree apron transition before steep cliffs
+  vec3 absN = abs(normalize(vTerrainWNorm));
+  float slope = 1.0 - clamp(absN.y, 0.0, 1.0);
+  float screeMask = smoothstep(0.08, 0.22, slope) * (1.0 - smoothstep(0.24, 0.44, slope));
+  vec4 gravelSample = texture2D(uGravelMap, vTerrainWPos.xz * 0.085);
+  sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * 0.92, screeMask * 0.65);
 
   // Triplanar geological stratified rock on steep slopes & road cuttings
-  vec3 absN = abs(normalize(vTerrainWNorm));
-  vec3 triW = pow(absN, vec3(3.0));
+  vec3 triW = pow(absN, vec3(3.5));
   triW /= max(0.0001, triW.x + triW.y + triW.z);
-  vec4 rockX = texture2D(uRockCliffMap, vTerrainWPos.zy * vec2(0.028, 0.045));
-  vec4 rockY = texture2D(uRockCliffMap, vTerrainWPos.xz * 0.032);
-  vec4 rockZ = texture2D(uRockCliffMap, vTerrainWPos.xy * vec2(0.028, 0.045));
+  vec4 rockX = texture2D(uRockCliffMap, vTerrainWPos.zy * vec2(0.032, 0.052));
+  vec4 rockY = texture2D(uRockCliffMap, vTerrainWPos.xz * 0.036);
+  vec4 rockZ = texture2D(uRockCliffMap, vTerrainWPos.xy * vec2(0.032, 0.052));
   vec4 rockTri = rockX * triW.x + rockY * triW.y + rockZ * triW.z;
 
-  float slope = 1.0 - clamp(absN.y, 0.0, 1.0);
-  float cliffMask = smoothstep(0.14, 0.38, slope + (vTerrainMeta.z - 0.5) * 0.08);
-  vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.75, 1.0);
+  float cliffMask = smoothstep(0.14, 0.36, slope + (vTerrainMeta.z - 0.5) * 0.09);
+  vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.72, 1.0);
   sampledBase = mix(sampledBase, cliffCol, cliffMask);
 
-  // Elevation-based alpine tree line -> rocky grey-brown ridges
+  // Elevation-based alpine tree line -> rocky ridges
   float elev = vTerrainMeta.y;
   float treeLineMask = smoothstep(uTreeLineH * 0.72, uTreeLineH * 1.25, elev);
-  vec4 ridgeCol = vec4(rockTri.rgb * uRidgeTint * 1.55, 1.0);
+  vec4 ridgeCol = vec4(rockTri.rgb * uRidgeTint * 1.52, 1.0);
   sampledBase = mix(sampledBase, ridgeCol, treeLineMask * 0.78);
 
   // High-altitude alpine frost/snow on flatter upper ridge facets
   if (uSnowStrength > 0.01) {
     float snowHeight = smoothstep(uSnowLineH * 0.82, uSnowLineH * 1.25, elev);
-    float snowSlope = smoothstep(0.58, 0.82, absN.y);
+    float snowSlope = smoothstep(0.56, 0.82, absN.y);
     float snowMask = snowHeight * snowSlope * uSnowStrength;
     sampledBase.rgb = mix(sampledBase.rgb, vec3(0.92, 0.95, 0.99), snowMask);
+  }
+
+  // Wet shoreline soil darkening near coastal/lake water & rain moisture darkening
+  if (uHasWater > 0.5) {
+    float wetShore = 1.0 - smoothstep(-0.2, 2.2, vTerrainWPos.y - uWaterLevelY);
+    sampledBase.rgb *= mix(1.0, 0.54, wetShore);
+  }
+  if (uWetness > 0.01) {
+    sampledBase.rgb *= mix(1.0, 0.68, uWetness * (1.0 - slope * 0.35));
   }
 
   diffuseColor *= sampledBase;
@@ -735,18 +812,49 @@ varying vec3 vTerrainWNorm;`
 `
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  // Procedural world-space micro-bump normal perturbation so every hill & rock face catches sunlight crisply
+  float tDist = length(cameraPosition - vTerrainWPos);
+  float bumpFade = 1.0 - smoothstep(140.0, 1400.0, tDist);
+  if (bumpFade > 0.01) {
+    float sSlope = smoothstep(0.10, 0.36, 1.0 - clamp(abs(vTerrainWNorm.y), 0.0, 1.0));
+    float eps = 0.38;
+    float h0 = tDetailHeight(vTerrainWPos.xz, vTerrainWPos.y, sSlope);
+    float hx = tDetailHeight(vTerrainWPos.xz + vec2(eps, 0.0), vTerrainWPos.y, sSlope);
+    float hz = tDetailHeight(vTerrainWPos.xz + vec2(0.0, eps), vTerrainWPos.y, sSlope);
+    float bumpAmp = mix(0.62, 1.38, sSlope) * bumpFade;
+    vec3 wGrad = vec3((hx - h0) / eps, 0.0, (hz - h0) / eps);
+    vec3 surfGrad = wGrad - vTerrainWNorm * dot(vTerrainWNorm, wGrad);
+    vec3 perturbedWorldN = normalize(vTerrainWNorm - surfGrad * bumpAmp);
+    normal = normalize((viewMatrix * vec4(perturbedWorldN, 0.0)).xyz);
+  }
+}`
+      )
+      .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
 float tSlope = 1.0 - clamp(abs(vTerrainWNorm.y), 0.0, 1.0);
-roughnessFactor = mix(roughnessFactor, 0.84, smoothstep(0.16, 0.42, tSlope));`
+roughnessFactor = mix(roughnessFactor, 0.78, smoothstep(0.14, 0.42, tSlope));
+if (uWetness > 0.01) {
+  float damp = tNoise(vTerrainWPos.xz * 0.14);
+  roughnessFactor = mix(roughnessFactor, 0.24 + damp * 0.26, uWetness * (1.0 - tSlope * 0.45) * 0.75);
+}`
       )
       .replace(
         '#include <fog_fragment>',
-        `// Subtle aerial perspective depth haze on distant mountain ridges so horizon blends seamlessly
+        `// Physically grounded Rayleigh-style horizon aerial perspective + sun-scatter haze
 #ifdef USE_FOG
   float camDist = length(cameraPosition - vTerrainWPos);
-  float aerial = smoothstep(900.0, 3600.0, camDist) * 0.42;
-  vec3 aerialTint = mix(fogColor, fogColor * 0.90 + vec3(0.06, 0.11, 0.18), 0.35 * (1.0 - uNightFactor));
+  float aerial = smoothstep(550.0, 3500.0, camDist) * 0.56;
+  vec3 viewRay = normalize(vTerrainWPos - cameraPosition);
+  float sunAlign = pow(max(dot(viewRay, uSunDir), 0.0), 4.0);
+  vec3 aerialTint = mix(
+    mix(fogColor, fogColor * 0.86 + vec3(0.07, 0.13, 0.22), 0.45 * (1.0 - uNightFactor)),
+    uSunColor * 0.75 + fogColor * 0.25,
+    sunAlign * 0.34 * (1.0 - uNightFactor)
+  );
   gl_FragColor.rgb = mix(gl_FragColor.rgb, aerialTint, aerial);
 #endif
 #include <fog_fragment>`
@@ -762,6 +870,9 @@ roughnessFactor = mix(roughnessFactor, 0.84, smoothstep(0.16, 0.42, tSlope));`
     material,
     sampleHeight: (x: number, z: number) => evaluatePoint(x, z).y,
     sampleTrackDistance: (x: number, z: number) => queryTrack(x, z).dist,
+    setWetMode: (wet: boolean) => {
+      uniforms.uWetness.value = wet ? 1.0 : 0.0;
+    },
     updateAtmosphere: (horizonColor, sunDir, sunColor, nightFactor) => {
       uniforms.uHorizonColor.value.copy(horizonColor);
       uniforms.uSunDir.value.copy(sunDir);

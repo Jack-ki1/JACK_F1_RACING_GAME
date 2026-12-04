@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "bun run build",
+  "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "installCommand": "bun install --frozen-lockfile",
+  "installCommand": "npm ci",
   "rewrites": [
     {
       "source": "/(.*)",

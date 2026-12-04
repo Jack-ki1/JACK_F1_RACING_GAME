@@ -108,4 +108,8 @@ export class TrackEvolutionField {
     out.drynessPct = Math.round(this.avgDryness * 100);
     return out;
   }
+
+  public getGlobalRubberPct(): number {
+    return Math.round(this.avgRubber * 100);
+  }
 }

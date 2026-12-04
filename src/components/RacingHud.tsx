@@ -1,31 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bot,
+  Eye,
   Gauge,
   Ghost,
-  Mic,
   Moon,
   Pause,
   Play,
   Radio,
-  Send,
   Sun,
   Trophy,
   Volume2,
   VolumeX,
   Wrench,
-  X,
 } from 'lucide-react';
-import { formatLapTime, formatSectorTime } from '../services/lapStorage';
+import { formatKeyCode } from '../persistence/settingsStore';
 import {
   CameraMode,
   CircuitMeta,
   GameSettings,
   HudTelemetry,
   LiveryOption,
-  SectorDeltaColor,
   TimePreset,
   TrackData,
 } from '../types/racing';
+import { RaceAlerts } from '../ui/RaceAlerts';
+import { RacePrimaryHud } from '../ui/RacePrimaryHud';
+import { MeasurePanelId, RaceSecondaryPanels } from '../ui/RaceSecondaryPanels';
 import { OnScreenSteeringWheel } from './OnScreenSteeringWheel';
 
 interface RacingHudProps {
@@ -42,6 +43,7 @@ interface RacingHudProps {
   onToggleAutopilot: () => void;
   onToggleGhost: () => void;
   onToggleCopilot: () => void;
+  onRestoreHud: () => void;
   onAskPitWall: (query: string) => string;
   onPitStop: () => void;
   onTouchInput: (patch: {
@@ -61,64 +63,6 @@ interface RacingHudProps {
     drsToggle?: boolean;
   }) => void;
 }
-
-type MeasurePanelId = 'telemetry' | 'standings' | 'engineer';
-
-function sectorBadgeClass(delta: SectorDeltaColor): string {
-  switch (delta) {
-    case 'purple':
-      return 'bg-[#9333ea] text-white';
-    case 'green':
-      return 'bg-[#16a34a] text-white';
-    case 'yellow':
-      return 'bg-[#eab308] text-[#111827]';
-    default:
-      return 'bg-white/10 text-white/70';
-  }
-}
-
-/** Custom Robot SVG icon with bold "AI" centered inside the chassis */
-const AiRobotIcon: React.FC<{ active: boolean }> = React.memo(({ active }) => (
-  <svg
-    viewBox="0 0 28 28"
-    className="w-5 h-5"
-    fill="none"
-    aria-hidden="true"
-  >
-    {/* Antenna */}
-    <line x1="14" y1="2.5" x2="14" y2="6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    <circle cx="14" cy="2.2" r="1.3" fill={active ? '#fde047' : 'currentColor'} />
-    {/* Robot Head / Visor Chassis */}
-    <rect
-      x="4"
-      y="6"
-      width="20"
-      height="16"
-      rx="4.5"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      fill={active ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)'}
-    />
-    {/* Side Ears */}
-    <rect x="1.5" y="11" width="2.2" height="6" rx="1" fill="currentColor" />
-    <rect x="24.3" y="11" width="2.2" height="6" rx="1" fill="currentColor" />
-    {/* Centered AI Text */}
-    <text
-      x="14"
-      y="16.8"
-      textAnchor="middle"
-      fill="currentColor"
-      fontSize="8.8"
-      fontWeight="800"
-      fontFamily="ui-sans-serif, system-ui, sans-serif"
-      letterSpacing="0.4"
-    >
-      AI
-    </text>
-    {/* Chin Base */}
-    <line x1="9" y1="24.5" x2="19" y2="24.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-));
 
 const StaticMinimapTrack = React.memo<{ mapPath: string; startPt: number[] }>(({ mapPath, startPt }) => (
   <>
@@ -155,6 +99,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   onToggleAutopilot,
   onToggleGhost,
   onToggleCopilot,
+  onRestoreHud,
   onAskPitWall,
   onPitStop,
   onTouchInput,
@@ -164,10 +109,8 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   const [activePanel, setActivePanel] = useState<MeasurePanelId | null>(null);
   const [radioQuery, setRadioQuery] = useState('');
   const [radioReply, setRadioReply] = useState<string | null>(null);
-  const [listeningVoice, setListeningVoice] = useState(false);
   const [visibleBannerSeq, setVisibleBannerSeq] = useState<number>(0);
 
-  // Trigger crisp top-center banner on Start, Lap transition, or Final Lap for 3.6s
   useEffect(() => {
     if (telemetry.lapEventSeq > 0 && telemetry.lapEventTitle) {
       setVisibleBannerSeq(telemetry.lapEventSeq);
@@ -177,59 +120,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       return () => window.clearTimeout(timer);
     }
   }, [telemetry.lapEventSeq, telemetry.lapEventTitle]);
-
-  const hasSpeechRec =
-    typeof window !== 'undefined' &&
-    Boolean(
-      (window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown })
-        .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition
-    );
-
-  const submitPitQuery = (q: string) => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    setRadioReply(onAskPitWall(trimmed));
-    setRadioQuery('');
-  };
-
-  const triggerVoiceRadio = () => {
-    const Win = window as unknown as {
-      SpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-      };
-      webkitSpeechRecognition?: new () => {
-        lang: string;
-        interimResults: boolean;
-        onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-        onerror: (() => void) | null;
-        onend: (() => void) | null;
-        start: () => void;
-      };
-    };
-    const Ctor = Win.SpeechRecognition || Win.webkitSpeechRecognition;
-    if (!Ctor) return;
-    try {
-      const rec = new Ctor();
-      rec.lang = 'en-US';
-      rec.interimResults = false;
-      setListeningVoice(true);
-      rec.onresult = (ev) => {
-        const transcript = ev.results?.[0]?.[0]?.transcript ?? '';
-        if (transcript) submitPitQuery(transcript);
-      };
-      rec.onerror = () => setListeningVoice(false);
-      rec.onend = () => setListeningVoice(false);
-      rec.start();
-    } catch {
-      setListeningVoice(false);
-    }
-  };
 
   useEffect(() => {
     const checkTouch = () => {
@@ -241,6 +131,13 @@ export const RacingHud: React.FC<RacingHudProps> = ({
     mq?.addEventListener?.('change', checkTouch);
     return () => mq?.removeEventListener?.('change', checkTouch);
   }, []);
+
+  const submitPitQuery = (q: string) => {
+    const trimmed = q.trim();
+    if (!trimmed) return;
+    setRadioReply(onAskPitWall(trimmed));
+    setRadioQuery('');
+  };
 
   const togglePanel = (id: MeasurePanelId) => {
     setActivePanel((prev) => (prev === id ? null : id));
@@ -314,12 +211,22 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   }, [loadedTrack]);
 
   if (telemetry.hudHidden) {
-    return null;
+    return (
+      <button
+        type="button"
+        onClick={onRestoreHud}
+        className="fixed bottom-4 right-4 z-20 min-h-[44px] px-4 rounded-full bg-[#0f172a]/90 hover:bg-[#0f172a] text-white border border-white/25 text-[12px] font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xl"
+      >
+        <Eye className="w-4 h-4" />
+        <span>HUD Hidden — Tap or Press H to Restore</span>
+      </button>
+    );
   }
 
   const layout = settings.hudLayout;
   const safePadPct = layout.tvSafeMarginPct;
   const hudScale = layout.hudScale;
+  const highContrast = Boolean(settings.highContrastHud);
 
   const carSampleIdx = trackDiagrams
     ? Math.floor(telemetry.progressT * trackDiagrams.mapPts.length) % trackDiagrams.mapPts.length
@@ -340,19 +247,21 @@ export const RacingHud: React.FC<RacingHudProps> = ({
     settings.controlScheme === 'buttons' ||
     (settings.controlScheme === 'auto' && isTouchDevice);
   const showTiltPedals = settings.controlScheme === 'tilt';
-  const displaySpeed =
-    settings.speedUnit === 'mph' ? Math.round(telemetry.speedKmh * 0.621371) : telemetry.speedKmh;
 
   const iconBtnBase =
-    'min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 border';
-  const iconBtnIdle =
-    'bg-[#0f172a]/78 hover:bg-[#0f172a]/94 text-white border-white/15';
+    'min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 border';
+  const iconBtnIdle = highContrast
+    ? 'bg-black/95 hover:bg-black text-white border-white'
+    : 'bg-[#0f172a]/80 hover:bg-[#0f172a]/95 text-white border-white/18';
   const iconBtnActive =
-    'bg-[#ef4444] hover:bg-[#dc2626] text-white border-[#fca5a5]/60';
+    'bg-[#dc2626] hover:bg-[#b91c1c] text-white border-[#fca5a5]/70';
   const iconBtnAiActive =
-    'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-300/70 shadow-[0_0_14px_rgba(16,185,129,0.55)]';
+    'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-200/80 shadow-[0_0_12px_rgba(16,185,129,0.5)]';
 
-  const showLapBanner = visibleBannerSeq > 0 && visibleBannerSeq === telemetry.lapEventSeq && telemetry.lapEventTitle;
+  const showLapBanner =
+    visibleBannerSeq > 0 && visibleBannerSeq === telemetry.lapEventSeq && Boolean(telemetry.lapEventTitle);
+
+  const kb = settings.keyBindings;
 
   return (
     <>
@@ -362,15 +271,18 @@ export const RacingHud: React.FC<RacingHudProps> = ({
           padding: `calc(max(10px, env(safe-area-inset-top)) + ${safePadPct}vh) calc(max(12px, env(safe-area-inset-right)) + ${safePadPct}vw) calc(max(10px, env(safe-area-inset-bottom)) + ${safePadPct}vh) calc(max(12px, env(safe-area-inset-left)) + ${safePadPct}vw)`,
         }}
       >
-        {/* Top Row: Left = Terrain View | Right = Compact Clickable Icons */}
         <div className="flex flex-col gap-2 origin-top" style={{ transform: `scale(${hudScale})` }}>
           <div className="flex items-start justify-between gap-3">
             {/* TOP-LEFT: Terrain View (Track Minimap + Elevation Profile) */}
             {(layout.showMinimap || layout.showElevation) && trackDiagrams ? (
               <div className="flex items-start gap-2 shrink-0">
                 {layout.showMinimap && (
-                  <div className="rounded-2xl bg-[#0f172a]/74 border border-white/15 p-2 w-[92px] h-[92px] sm:w-[116px] sm:h-[116px]">
-                    <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible">
+                  <div
+                    className={`rounded-2xl p-2 w-[92px] h-[92px] sm:w-[116px] sm:h-[116px] ${
+                      highContrast ? 'bg-black/95 border-2 border-white' : 'bg-[#0f172a]/78 border border-white/15'
+                    }`}
+                  >
+                    <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible" aria-label="Circuit minimap">
                       <StaticMinimapTrack mapPath={trackDiagrams.mapPath} startPt={trackDiagrams.startPt} />
                       {telemetry.standings
                         .filter((s) => !s.isPlayer)
@@ -414,7 +326,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                 )}
 
                 {layout.showElevation && (
-                  <div className="hidden sm:block rounded-2xl bg-[#0f172a]/74 border border-white/15 px-3 py-2.5 w-[188px]">
+                  <div
+                    className={`hidden sm:block rounded-2xl px-3 py-2.5 w-[188px] ${
+                      highContrast ? 'bg-black/95 border-2 border-white' : 'bg-[#0f172a]/78 border border-white/15'
+                    }`}
+                  >
                     <div className="flex items-center justify-between text-[10px] font-medium tracking-[0.06em] text-white/85 uppercase font-mono-tabular">
                       <span>TERRAIN · {loadedTrack?.elevationDeltaM ?? circuit.elevationDeltaM}M</span>
                       <span>
@@ -424,6 +340,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     <svg
                       viewBox={`0 0 ${trackDiagrams.elevW} ${trackDiagrams.elevH}`}
                       className="w-full h-[36px] mt-1.5 overflow-visible"
+                      aria-label="Circuit elevation profile"
                     >
                       <StaticElevationPaths elevArea={trackDiagrams.elevArea} elevLine={trackDiagrams.elevLine} />
                       <circle
@@ -442,50 +359,62 @@ export const RacingHud: React.FC<RacingHudProps> = ({
               <div />
             )}
 
-            {/* TOP-CENTER: Optional Rear-view Mirror Frame */}
-            {settings.cameraTuning.rearMirror &&
-              cameraMode !== 'Map' &&
-              cameraMode !== 'Top' && (
-                <div className="hidden lg:flex w-[260px] h-[68px] rounded-b-xl border-2 border-white/35 pointer-events-none items-end justify-center pb-1 shrink-0">
-                  <span className="text-[9px] uppercase tracking-widest text-white/75 bg-black/45 px-2 rounded">
-                    REAR MIRROR
-                  </span>
-                </div>
-              )}
+            {/* TOP-CENTER: Optional Rear-view Mirror Frame + Persistent Primary Telemetry */}
+            <div className="hidden md:flex flex-col items-center gap-2">
+              {settings.cameraTuning.rearMirror &&
+                cameraMode !== 'Map' &&
+                cameraMode !== 'Top' && (
+                  <div className="hidden lg:flex w-[260px] h-[64px] rounded-b-xl border-2 border-white/35 pointer-events-none items-end justify-center pb-1 shrink-0">
+                    <span className="text-[9px] uppercase tracking-widest text-white/75 bg-black/45 px-2 rounded">
+                      REAR MIRROR
+                    </span>
+                  </div>
+                )}
 
-            {/* TOP-RIGHT: Streamlined Icon Row */}
+              <RacePrimaryHud
+                telemetry={telemetry}
+                livery={livery}
+                settings={settings}
+                highContrast={highContrast}
+              />
+            </div>
+
+            {/* TOP-RIGHT: Streamlined Accessible Action Bar */}
             <div className="flex flex-col items-end gap-2 min-w-0">
               <div className="flex items-center flex-wrap justify-end gap-1.5 pointer-events-auto">
-                {/* Merged Car Telemetry + Lap Time Icon */}
-                <button
-                  type="button"
-                  onClick={() => togglePanel('telemetry')}
-                  title="Car Telemetry & Lap Timing"
-                  aria-label="Toggle Car Telemetry and Lap Timing"
-                  aria-expanded={activePanel === 'telemetry'}
-                  className={`${iconBtnBase} ${activePanel === 'telemetry' ? iconBtnActive : iconBtnIdle}`}
-                >
-                  <Gauge className="w-4 h-4" />
-                </button>
-
-                {telemetry.raceMode === 'grandprix' && telemetry.standings.length > 0 && (
+                {(layout.showTelemetry || layout.showTiming) && (
                   <button
                     type="button"
-                    onClick={() => togglePanel('standings')}
-                    title="Race Standings"
-                    aria-label="Toggle Standings"
-                    aria-expanded={activePanel === 'standings'}
-                    className={`${iconBtnBase} ${activePanel === 'standings' ? iconBtnActive : iconBtnIdle}`}
+                    onClick={() => togglePanel('telemetry')}
+                    title="Detailed Telemetry & Sectors"
+                    aria-label="Toggle Detailed Telemetry and Sectors"
+                    aria-expanded={activePanel === 'telemetry'}
+                    className={`${iconBtnBase} ${activePanel === 'telemetry' ? iconBtnActive : iconBtnIdle}`}
                   >
-                    <Trophy className="w-4 h-4" />
+                    <Gauge className="w-4 h-4" />
                   </button>
                 )}
+
+                {layout.showLeaderboard &&
+                  telemetry.raceMode === 'grandprix' &&
+                  telemetry.standings.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => togglePanel('standings')}
+                      title="Race Classification"
+                      aria-label="Toggle Race Classification"
+                      aria-expanded={activePanel === 'standings'}
+                      className={`${iconBtnBase} ${activePanel === 'standings' ? iconBtnActive : iconBtnIdle}`}
+                    >
+                      <Trophy className="w-4 h-4" />
+                    </button>
+                  )}
 
                 <button
                   type="button"
                   onClick={() => togglePanel('engineer')}
-                  title="AI Race Engineer & Driver Coach"
-                  aria-label="Toggle AI Race Engineer"
+                  title="Pit Wall Strategy & Driver Coach"
+                  aria-label="Toggle Pit Wall Strategy and Driver Coach"
                   aria-expanded={activePanel === 'engineer'}
                   className={`${iconBtnBase} ${activePanel === 'engineer' ? iconBtnActive : iconBtnIdle}`}
                 >
@@ -496,9 +425,9 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                   <button
                     type="button"
                     onClick={onPitStop}
-                    title="Enter Pit Box (B)"
-                    aria-label="Pit Stop"
-                    className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center bg-amber-400 hover:bg-amber-300 text-[#111827] border border-amber-200 transition-colors cursor-pointer shrink-0"
+                    title={`Enter Pit Box (${formatKeyCode(kb.pit)})`}
+                    aria-label="Enter Pit Box"
+                    className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center bg-amber-400 hover:bg-amber-300 text-[#111827] border border-amber-200 transition-colors cursor-pointer shrink-0"
                   >
                     <Wrench className="w-4 h-4" />
                   </button>
@@ -542,23 +471,21 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                   {telemetry.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
 
-                {/* AI Neural Driver Robot Takeover Button */}
                 <button
                   type="button"
                   onClick={onToggleAutopilot}
-                  title={`Neural AI Takeover ${telemetry.autopilot ? 'Active — Studying Track' : 'Off'} (P)`}
-                  aria-label="Toggle Neural AI Driver"
+                  title={`AI Driver Takeover ${telemetry.autopilot ? 'Active' : 'Off'} (P)`}
+                  aria-label="Toggle AI Driver Takeover"
                   aria-pressed={telemetry.autopilot}
                   className={`${iconBtnBase} ${telemetry.autopilot ? iconBtnAiActive : iconBtnIdle}`}
                 >
-                  <AiRobotIcon active={telemetry.autopilot} />
+                  <Bot className="w-4 h-4" />
                 </button>
 
-                {/* Pause Race Icon */}
                 <button
                   type="button"
                   onClick={onTogglePause}
-                  title={telemetry.paused ? 'Resume Race (Esc)' : 'Pause Race & Car Setup (Esc)'}
+                  title={telemetry.paused ? 'Resume Race (Esc)' : 'Pause Race & Setup (Esc)'}
                   aria-label="Pause Race"
                   aria-pressed={telemetry.paused}
                   className={`${iconBtnBase} ${telemetry.paused ? iconBtnActive : iconBtnIdle}`}
@@ -567,381 +494,57 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                 </button>
               </div>
 
-              {/* Merged Car Telemetry & Lap Timing Popover */}
-              {activePanel === 'telemetry' && (
-                <div className="pointer-events-auto rounded-2xl bg-[#0f172a]/90 border border-white/15 p-3.5 w-[270px] text-white shadow-xl">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/70 truncate">
-                      {circuit.name} · JR-{telemetry.carEra.slice(-2)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActivePanel(null)}
-                      aria-label="Close telemetry and lap timing"
-                      className="p-1 text-white/60 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Speed + Gear + Position */}
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-[34px] font-light italic tracking-[-0.03em] leading-none font-mono-tabular">
-                        {displaySpeed}
-                      </span>
-                      <span className="text-[11px] text-white/70">
-                        {settings.speedUnit === 'mph' ? 'mph' : 'km/h'}
-                      </span>
-                    </div>
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="text-[13px] font-medium text-white/80 font-mono-tabular">
-                        {telemetry.raceMode === 'grandprix'
-                          ? `P${telemetry.playerPosition}/${telemetry.totalCars}`
-                          : telemetry.isOutLap
-                            ? 'Out'
-                            : `L${telemetry.lapNumber}`}
-                      </span>
-                      <span className="text-[22px] font-bold font-mono-tabular text-sky-400">
-                        G{telemetry.gear === 0 ? 'N' : telemetry.gear}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="w-full h-[5px] rounded-full bg-white/15 overflow-hidden mt-2">
-                    <div
-                      className="h-full rounded-full transition-[width] duration-75"
-                      style={{
-                        width: `${Math.round(telemetry.rpmRatio * 100)}%`,
-                        backgroundColor:
-                          telemetry.rpmRatio > 0.88
-                            ? '#ef4444'
-                            : telemetry.rpmRatio > 0.72
-                              ? '#f59e0b'
-                              : livery.primary,
-                      }}
-                    />
-                  </div>
-
-                  {/* Systems: ERS / DRS / Tires */}
-                  <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-[11px] font-semibold font-mono-tabular text-center">
-                    <span
-                      className={`px-2 py-1 rounded-lg ${
-                        telemetry.ersActive ? 'bg-amber-400 text-[#111827]' : 'bg-white/10 text-white'
-                      }`}
-                    >
-                      ERS {Math.round(telemetry.ersEnergy)}%
-                    </span>
-                    <span
-                      className={`px-2 py-1 rounded-lg ${
-                        telemetry.drsOpen
-                          ? 'bg-emerald-500 text-white'
-                          : telemetry.drsAvailable
-                            ? 'bg-emerald-500/35 text-emerald-200 border border-emerald-400/60'
-                            : 'bg-white/10 text-white/55'
-                      }`}
-                    >
-                      DRS
-                    </span>
-                    <span className="px-2 py-1 rounded-lg bg-white/10 text-white flex items-center justify-center gap-1">
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{
-                          backgroundColor:
-                            telemetry.tireCompound === 'Soft'
-                              ? '#ef4444'
-                              : telemetry.tireCompound === 'Medium'
-                                ? '#eab308'
-                                : '#f8fafc',
-                        }}
-                      />
-                      {Math.round(telemetry.tireWear)}%
-                    </span>
-                  </div>
-
-                  {/* Merged Lap & Sector Timing Section */}
-                  <div className="mt-2.5 pt-2.5 border-t border-white/12 space-y-1.5">
-                    <div className="flex items-center justify-between text-[12px]">
-                      <span className="text-white/70">
-                        {telemetry.raceMode === 'grandprix'
-                          ? `Lap ${Math.max(1, telemetry.lapNumber)}/${telemetry.totalLaps}`
-                          : telemetry.isOutLap
-                            ? 'Out lap'
-                            : `Lap ${telemetry.lapNumber}`}
-                      </span>
-                      <span
-                        className={`font-mono-tabular text-[15px] font-semibold ${
-                          telemetry.lapInvalid ? 'text-red-400' : 'text-white'
-                        }`}
-                      >
-                        {telemetry.isOutLap ? '0:00.000' : formatLapTime(telemetry.currentLapMs)}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(['S1', 'S2', 'S3'] as const).map((label, idx) => {
-                        const sec = telemetry.sectors[idx];
-                        return (
-                          <div
-                            key={label}
-                            className={`rounded-md py-1 px-1.5 text-center text-[10.5px] font-medium font-mono-tabular ${sectorBadgeClass(
-                              sec.delta
-                            )}`}
-                          >
-                            {sec.timeMs !== null ? formatSectorTime(sec.timeMs) : label}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-[11px] pt-0.5 font-mono-tabular">
-                      <div className="flex items-center justify-between text-white/70">
-                        <span>Last</span>
-                        <span className="text-white">{formatLapTime(telemetry.lastLapMs)}</span>
-                      </div>
-                      <div className="flex items-center justify-between text-white/70">
-                        <span>Best</span>
-                        <span className="text-white font-semibold">{formatLapTime(telemetry.bestLapMs)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[10.5px] font-mono-tabular text-white/75">
-                    <span>Tires {telemetry.aiTelemetry.tireTempC}°C</span>
-                    <span>
-                      {telemetry.aiTelemetry.slipstreamGainKmh > 0
-                        ? `Tow +${telemetry.aiTelemetry.slipstreamGainKmh} km/h`
-                        : telemetry.aiTelemetry.dirtyAirLossPct > 0
-                          ? `Wake -${telemetry.aiTelemetry.dirtyAirLossPct}% DF`
-                          : `Groove +${telemetry.aiTelemetry.grooveGripBonusPct.toFixed(1)}%`}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {activePanel === 'standings' && telemetry.standings.length > 0 && (
-                <div className="pointer-events-auto rounded-2xl bg-[#0f172a]/90 border border-white/15 p-3 w-[236px] text-white shadow-xl">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/70">
-                      Race Classification
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActivePanel(null)}
-                      aria-label="Close standings panel"
-                      className="p-1 text-white/60 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="space-y-0.5 max-h-[240px] overflow-y-auto no-scrollbar">
-                    {telemetry.standings.map((driver) => (
-                      <div
-                        key={driver.id}
-                        className={`flex items-center justify-between px-2 py-1 rounded-lg text-[11.5px] ${
-                          driver.isPlayer ? 'bg-white/15 font-semibold' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-4 text-right font-mono-tabular text-white/65">
-                            {driver.position}
-                          </span>
-                          <span
-                            className="w-1 h-3 rounded-full shrink-0"
-                            style={{ backgroundColor: driver.color }}
-                          />
-                          <span className="truncate">{driver.name}</span>
-                        </div>
-                        <span className="font-mono-tabular text-[10.5px] text-white/70 shrink-0">
-                          {driver.position === 1 ? 'INT' : `+${driver.gapSeconds.toFixed(1)}`}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {activePanel === 'engineer' && (
-                <div className="pointer-events-auto rounded-2xl bg-[#0f172a]/90 border border-white/15 p-3.5 w-[292px] text-white shadow-xl text-[11.5px] space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
-                      Pit Wall AI · {telemetry.aiTelemetry.pitWindowLabel}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActivePanel(null)}
-                      aria-label="Close AI Race Engineer panel"
-                      className="p-1 text-white/60 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="rounded-xl bg-white/8 p-2.5 text-[11.5px] leading-snug text-white/95 border border-white/10">
-                    {radioReply ?? telemetry.aiTelemetry.engineerBrief}
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-1">
-                    {(['Tire cliff?', 'Pit strategy?', 'Track grip?', 'Gap ahead?'] as const).map(
-                      (q) => (
-                        <button
-                          key={q}
-                          type="button"
-                          onClick={() => submitPitQuery(q)}
-                          className="px-1.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-medium truncate cursor-pointer"
-                        >
-                          {q.replace('?', '')}
-                        </button>
-                      )
-                    )}
-                  </div>
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      submitPitQuery(radioQuery);
-                    }}
-                    className="flex items-center gap-1.5"
-                  >
-                    <input
-                      type="text"
-                      value={radioQuery}
-                      onChange={(e) => setRadioQuery(e.target.value)}
-                      placeholder="Ask race engineer…"
-                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/15 text-[11.5px] text-white placeholder:text-white/45 focus:outline-none focus:border-white/40"
-                    />
-                    {hasSpeechRec && (
-                      <button
-                        type="button"
-                        onClick={triggerVoiceRadio}
-                        title="Voice Radio Query"
-                        aria-label="Voice Radio Query"
-                        className={`p-1.5 rounded-lg border cursor-pointer ${
-                          listeningVoice
-                            ? 'bg-red-500 border-red-300 text-white'
-                            : 'bg-white/10 hover:bg-white/20 border-white/15 text-white'
-                        }`}
-                      >
-                        <Mic className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      type="submit"
-                      title="Send Radio Message"
-                      aria-label="Send Radio Message"
-                      className="p-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-white cursor-pointer"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
-
-                  <div className="pt-1.5 border-t border-white/10 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10.5px] uppercase tracking-wider text-white/65">
-                        Driver Coach · Skill {telemetry.aiTelemetry.driverSkillScore}/100
-                      </span>
-                      <button
-                        type="button"
-                        onClick={onToggleCopilot}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
-                          telemetry.copilotActive
-                            ? 'bg-emerald-500 text-white'
-                            : 'bg-white/12 text-white/80 hover:bg-white/20'
-                        }`}
-                      >
-                        Co-Pilot {telemetry.copilotActive ? `ON (${telemetry.aiTelemetry.copilotInterventionPct}%)` : 'OFF'}
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-white/80 leading-snug">
-                      {telemetry.aiTelemetry.coachTip}
-                    </p>
-                  </div>
-
-                  <div className="pt-1.5 border-t border-white/10 grid grid-cols-3 gap-1.5 text-[10px] font-mono-tabular text-white/75">
-                    <span>Rubber {telemetry.aiTelemetry.trackRubberPct}%</span>
-                    <span>Dry {telemetry.aiTelemetry.surfaceDrynessPct}%</span>
-                    <span>AI {telemetry.aiTelemetry.aiInferenceMs.toFixed(2)}ms</span>
-                  </div>
-                </div>
-              )}
+              <RaceSecondaryPanels
+                activePanel={activePanel}
+                circuit={circuit}
+                telemetry={telemetry}
+                livery={livery}
+                settings={settings}
+                radioQuery={radioQuery}
+                radioReply={radioReply}
+                onChangeRadioQuery={setRadioQuery}
+                onSubmitPitQuery={submitPitQuery}
+                onToggleCopilot={onToggleCopilot}
+                onClosePanel={() => setActivePanel(null)}
+              />
             </div>
           </div>
 
-          {/* Center Start Lights, Lap Transition Banners & Critical Alerts */}
-          <div className="flex flex-col items-center gap-2 pointer-events-none">
-            {!telemetry.raceStarted && telemetry.startLightsCount >= 1 && (
-              <div className="flex flex-col items-center gap-2 mt-1">
-                <div className="rounded-full bg-[#0f172a]/85 border border-white/15 px-3.5 py-1 text-[11px] sm:text-[12px] font-medium text-white text-center">
-                  Starting P{telemetry.playerPosition} of {telemetry.totalCars} — wait for the lights
-                </div>
-                <div className="bg-[#181a1f]/95 rounded-[16px] sm:rounded-[18px] px-4 sm:px-5 py-2.5 sm:py-3 flex items-center gap-2.5 sm:gap-3.5 shadow-xl border border-white/10">
-                  {Array.from({ length: 5 }).map((_, i) => {
-                    const lit = i < telemetry.startLightsCount;
-                    return (
-                      <div
-                        key={i}
-                        className={`w-7 h-7 sm:w-9 sm:h-9 rounded-full transition-colors ${
-                          lit
-                            ? 'bg-red-500 shadow-[0_0_18px_rgba(239,68,68,0.9)]'
-                            : 'bg-[#2a2d34]'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Clear Top Popup for Race Start & Next Lap Announcements */}
-            {showLapBanner && (
-              <div
-                className={`mt-1 px-5 py-2 rounded-2xl border shadow-2xl text-center transition-opacity ${
-                  telemetry.lapEventKind === 'start'
-                    ? 'bg-emerald-600/92 border-emerald-300/60 text-white'
-                    : telemetry.lapEventKind === 'final'
-                      ? 'bg-amber-500/95 border-amber-200 text-[#111827]'
-                      : 'bg-[#0f172a]/90 border-white/20 text-white'
-                }`}
-              >
-                <div className="text-[14px] sm:text-[16px] font-bold tracking-[0.08em] uppercase font-mono-tabular">
-                  {telemetry.lapEventTitle}
-                </div>
-                {telemetry.lapEventSub && (
-                  <div
-                    className={`text-[11px] font-medium font-mono-tabular ${
-                      telemetry.lapEventKind === 'final' ? 'text-[#111827]/80' : 'text-white/80'
-                    }`}
-                  >
-                    {telemetry.lapEventSub}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {telemetry.autopilot && (
-              <div className="bg-emerald-950/80 border border-emerald-400/50 text-emerald-200 rounded-full px-3.5 py-0.5 text-[11px] font-medium font-mono-tabular">
-                AI Neural Driver Active · Studying Track ({telemetry.aiLearnedKm.toFixed(2)} km logged)
-              </div>
-            )}
-
-            {telemetry.pitting && (
-              <div className="bg-amber-400 text-[#111827] rounded-full px-4 py-1 text-[11.5px] sm:text-[12.5px] font-semibold shadow-lg text-center">
-                IN PIT BOX · {telemetry.tireCompound.toUpperCase()} ({telemetry.pitTimerSec.toFixed(1)}s)
-              </div>
-            )}
-
-            {telemetry.lapInvalid && telemetry.raceMode !== 'grandprix' && (
-              <div className="bg-red-600/90 text-white rounded-full px-4 py-1 text-[11px] sm:text-[11.5px] font-medium">
-                Track limits exceeded — lap invalidated
-              </div>
-            )}
+          {/* Mobile compact Primary HUD row */}
+          <div className="flex justify-center md:hidden">
+            <RacePrimaryHud
+              telemetry={telemetry}
+              livery={livery}
+              settings={settings}
+              highContrast={highContrast}
+            />
           </div>
+
+          {/* Center Start Lights, Transition Banners, One-Tap Resume AI, & Prioritized Alert */}
+          <RaceAlerts
+            telemetry={telemetry}
+            showLapBanner={showLapBanner}
+            onResumeManualDrive={onToggleAutopilot}
+          />
         </div>
 
-        <div />
+        {/* Bottom desktop Keybind Legend when enabled */}
+        {layout.showKeybinds && !showWheelControl && !showButtonsControl && !showTiltPedals ? (
+          <div className="hidden md:flex justify-center pointer-events-none">
+            <div className="rounded-full bg-[#0f172a]/76 border border-white/15 px-4 py-1.5 text-[11px] text-white/85 font-mono-tabular flex items-center gap-3">
+              <span>{formatKeyCode(kb.throttle)}/{formatKeyCode(kb.brake)} Pedals</span>
+              <span>· {formatKeyCode(kb.steerLeft)}/{formatKeyCode(kb.steerRight)} Steer</span>
+              {telemetry.ersAllowed && <span>· {formatKeyCode(kb.ers)} {telemetry.ersLabel}</span>}
+              {telemetry.drsAllowed && <span>· {formatKeyCode(kb.drs)} DRS</span>}
+              <span>· {formatKeyCode(kb.camera)} Cam · P AI · H Hide HUD</span>
+            </div>
+          </div>
+        ) : (
+          <div />
+        )}
       </div>
 
-      {/* Virtual Interactive F1 Steering Wheel Control Scheme */}
+      {/* Virtual Interactive F1 Steering Wheel */}
       {showWheelControl && (
         <OnScreenSteeringWheel
           maxAngleDeg={settings.wheelMaxAngleDeg}
@@ -951,8 +554,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
           rpmRatio={telemetry.rpmRatio}
           ersEnergy={telemetry.ersEnergy}
           ersActive={telemetry.ersActive}
+          ersAllowed={telemetry.ersAllowed}
+          ersLabel={telemetry.ersLabel}
           drsAvailable={telemetry.drsAvailable}
           drsOpen={telemetry.drsOpen}
+          drsAllowed={telemetry.drsAllowed}
           liveryColor={livery.primary}
           onAnalogChange={onAnalogInput}
         />
@@ -968,55 +574,75 @@ export const RacingHud: React.FC<RacingHudProps> = ({
             <div className="flex items-center gap-2 pointer-events-auto">
               <button
                 type="button"
+                aria-label="Steer Left"
                 onPointerDown={() => onTouchInput({ steerLeft: true })}
                 onPointerUp={() => onTouchInput({ steerLeft: false })}
                 onPointerLeave={() => onTouchInput({ steerLeft: false })}
                 onPointerCancel={() => onTouchInput({ steerLeft: false })}
-                className="bg-[#0f172a]/80 border border-white/20 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl text-xl font-bold text-white active:scale-95 touch-none cursor-pointer"
+                onLostPointerCapture={() => onTouchInput({ steerLeft: false })}
+                className="bg-[#0f172a]/85 border border-white/20 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl text-xl font-bold text-white active:scale-95 touch-none cursor-pointer"
               >
                 ←
               </button>
               <button
                 type="button"
+                aria-label="Steer Right"
                 onPointerDown={() => onTouchInput({ steerRight: true })}
                 onPointerUp={() => onTouchInput({ steerRight: false })}
                 onPointerLeave={() => onTouchInput({ steerRight: false })}
                 onPointerCancel={() => onTouchInput({ steerRight: false })}
-                className="bg-[#0f172a]/80 border border-white/20 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl text-xl font-bold text-white active:scale-95 touch-none cursor-pointer"
+                onLostPointerCapture={() => onTouchInput({ steerRight: false })}
+                className="bg-[#0f172a]/85 border border-white/20 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl text-xl font-bold text-white active:scale-95 touch-none cursor-pointer"
               >
                 →
               </button>
             </div>
           ) : (
-            <div className="bg-black/65 text-white/90 rounded-full px-3.5 py-2 text-[11px] font-medium border border-white/15">
+            <div className="bg-black/75 text-white/95 rounded-full px-3.5 py-2 min-h-[44px] inline-flex items-center text-[11px] font-medium border border-white/15">
               Tilt device to steer · {Math.round(telemetry.steerVisualDeg)}°
             </div>
           )}
 
           <div className="flex flex-col items-end gap-1.5 pointer-events-auto">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onPointerDown={() => onTouchInput({ ersBoost: true })}
-                onPointerUp={() => onTouchInput({ ersBoost: false })}
-                onPointerLeave={() => onTouchInput({ ersBoost: false })}
-                onPointerCancel={() => onTouchInput({ ersBoost: false })}
-                className="bg-amber-400 text-[#111827] px-3 min-h-[38px] rounded-xl text-[11px] sm:text-[12px] font-semibold active:scale-95 touch-none cursor-pointer"
-              >
-                ERS
-              </button>
-              <button
-                type="button"
-                onPointerDown={() => onTouchInput({ drsToggle: true })}
-                onPointerUp={() => onTouchInput({ drsToggle: false })}
-                onPointerCancel={() => onTouchInput({ drsToggle: false })}
-                className={`px-3 min-h-[38px] rounded-xl text-[11px] sm:text-[12px] font-semibold active:scale-95 touch-none cursor-pointer ${
-                  telemetry.drsOpen ? 'bg-emerald-500 text-white' : 'bg-[#0f172a]/80 text-white border border-white/20'
-                }`}
-              >
-                DRS
-              </button>
-            </div>
+            {(telemetry.ersAllowed || telemetry.drsAllowed) && (
+              <div className="flex items-center gap-1.5">
+                {telemetry.ersAllowed && (
+                  <button
+                    type="button"
+                    aria-pressed={telemetry.ersActive}
+                    onPointerDown={() => onTouchInput({ ersBoost: true })}
+                    onPointerUp={() => onTouchInput({ ersBoost: false })}
+                    onPointerLeave={() => onTouchInput({ ersBoost: false })}
+                    onPointerCancel={() => onTouchInput({ ersBoost: false })}
+                    onLostPointerCapture={() => onTouchInput({ ersBoost: false })}
+                    className={`px-3.5 min-h-[44px] rounded-xl text-[11.5px] font-semibold active:scale-95 touch-none cursor-pointer ${
+                      telemetry.ersActive
+                        ? 'bg-amber-300 text-[#111827] border border-white'
+                        : 'bg-amber-400 text-[#111827]'
+                    }`}
+                  >
+                    {telemetry.ersLabel}
+                  </button>
+                )}
+                {telemetry.drsAllowed && (
+                  <button
+                    type="button"
+                    aria-pressed={telemetry.drsOpen}
+                    onPointerDown={() => onTouchInput({ drsToggle: true })}
+                    onPointerUp={() => onTouchInput({ drsToggle: false })}
+                    onPointerCancel={() => onTouchInput({ drsToggle: false })}
+                    onLostPointerCapture={() => onTouchInput({ drsToggle: false })}
+                    className={`px-3.5 min-h-[44px] rounded-xl text-[11.5px] font-semibold active:scale-95 touch-none cursor-pointer ${
+                      telemetry.drsOpen
+                        ? 'bg-emerald-500 text-white'
+                        : 'bg-[#0f172a]/85 text-white border border-white/20'
+                    }`}
+                  >
+                    DRS
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="flex items-end gap-2">
               <button
@@ -1025,7 +651,8 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                 onPointerUp={() => onTouchInput({ brake: false })}
                 onPointerLeave={() => onTouchInput({ brake: false })}
                 onPointerCancel={() => onTouchInput({ brake: false })}
-                className="bg-[#0f172a]/80 border border-white/20 w-[64px] sm:w-[76px] h-[64px] sm:h-[72px] rounded-2xl text-[12px] sm:text-[13px] font-semibold text-white active:scale-95 touch-none cursor-pointer"
+                onLostPointerCapture={() => onTouchInput({ brake: false })}
+                className="bg-[#0f172a]/85 border border-white/20 w-[64px] sm:w-[76px] h-[64px] sm:h-[72px] rounded-2xl text-[12px] sm:text-[13px] font-semibold text-white active:scale-95 touch-none cursor-pointer"
               >
                 Brake
               </button>
@@ -1035,6 +662,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                 onPointerUp={() => onTouchInput({ throttle: false })}
                 onPointerLeave={() => onTouchInput({ throttle: false })}
                 onPointerCancel={() => onTouchInput({ throttle: false })}
+                onLostPointerCapture={() => onTouchInput({ throttle: false })}
                 className="bg-[#1a1d20] text-white w-[72px] sm:w-[86px] h-[68px] sm:h-[76px] rounded-2xl text-[12px] sm:text-[13px] font-semibold active:scale-95 touch-none cursor-pointer border border-white/25"
               >
                 Gas

@@ -2,8 +2,18 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getCarEraSpec } from '../data/cars';
 import { CIRCUITS, LIVERIES } from '../data/circuits';
+import { getEraRuleset } from '../domain/rulesets';
+import { computeTheoreticalBestMs } from '../domain/timing';
+import { VehicleAuthoritativeState } from '../domain/vehicleState';
+import { CameraRig } from '../rendering/CameraRig';
+import { emitRaceEffects } from '../rendering/Effects';
 import { DEFAULT_RACE_CONFIG, DEFAULT_SETTINGS } from '../services/settingsStorage';
-import { loadTrackData } from '../services/trackLoader';
+import { clearTrackCache, loadTrackData } from '../services/trackLoader';
+import { CollisionEvent, resolveVehicleCollisions } from '../simulation/CollisionWorld';
+import { RaceControl } from '../simulation/RaceControl';
+import { ReplayRecorder } from '../simulation/ReplayRecorder';
+import { SimulationClock } from '../simulation/SimulationClock';
+import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
   CameraMode,
   CarEraId,
@@ -43,11 +53,7 @@ import { buildTrackScene, TrackSceneHandle } from './trackMeshBuilder';
 const CAMERA_MODES: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
 const TIME_PRESETS: TimePreset[] = ['Auto', 'Dawn', 'Day', 'Dusk', 'Night'];
 
-const _camDesiredPos = new THREE.Vector3();
 const _camDesiredLook = new THREE.Vector3();
-const _camCurrentPos = new THREE.Vector3();
-const _camCurrentLook = new THREE.Vector3();
-const _carRight = new THREE.Vector3();
 const _carUp = new THREE.Vector3();
 
 export interface RaceEngineCallbacks {
@@ -66,6 +72,7 @@ export interface RaceEngineCallbacks {
     ghostEnabled?: boolean;
   }) => void;
   onContextLost: (lost: boolean) => void;
+  onTrackLoadState?: (loading: boolean, error: string | null) => void;
 }
 
 export class RaceEngine {
@@ -99,8 +106,14 @@ export class RaceEngine {
 
   private trackHandle: TrackSceneHandle | null = null;
   private currentTrack: TrackData | null = null;
+  private spatialIndex: TrackSpatialIndex | null = null;
   private loadingCircuitId: string | null = null;
   private playerCarLoadSeq = 0;
+
+  private clock = new SimulationClock();
+  private raceControl = new RaceControl(DEFAULT_RACE_CONFIG);
+  private replayRecorder = new ReplayRecorder('it-1922', 2026);
+  private cameraRig = new CameraRig();
 
   private phase: GamePhase = 'home';
   private paused = false;
@@ -109,18 +122,11 @@ export class RaceEngine {
   private cameraMode: CameraMode = 'Chase';
   private timePreset: TimePreset = 'Auto';
   private hudHidden = false;
-  private cameraInitialized = false;
-  private cameraShake = 0;
-
+  private selectedLivery: LiveryOption = LIVERIES[0];
   private settings: GameSettings = structuredClone(DEFAULT_SETTINGS);
   private raceConfig: RaceConfig = structuredClone(DEFAULT_RACE_CONFIG);
-  private selectedLivery: LiveryOption = LIVERIES[0];
   private qualifiedGridSlot = 0; // P1 by default, updated if Qualifying completes
 
-  // Grand Prix 5-Light Start Sequence & Lap/End Banners
-  private startLightsCount = -1; // 0..5 during countdown, -1 = GO
-  private countdownTimer = 0;
-  private raceStarted = true;
   private resultsTriggered = false;
   private lapEventSeq = 0;
   private lapEventKind: 'start' | 'lap' | 'final' | 'finish' | null = null;
@@ -129,6 +135,8 @@ export class RaceEngine {
   private lastHandledLapTrigger = 0;
   private prevPlayerPos = 1;
   private overtakesCount = 0;
+  private collisionEventsScratch: CollisionEvent[] = [];
+  private trackLoadError: string | null = null;
 
   // Input channels (keyboard + touch/wheel + gamepad + gyro)
   private heldKeys = new Set<string>();
@@ -168,7 +176,6 @@ export class RaceEngine {
   private gamepadPollCounter = 0;
   private lastBriefUpdateMs = -2000;
   private cachedEngineerBrief = '';
-  private lastCameraFov = 62;
   private lastTime = performance.now();
   private hudEmitAccum = 0;
 
@@ -298,7 +305,6 @@ export class RaceEngine {
 
     const aspect = this.viewportWidth / this.viewportHeight;
     this.camera = new THREE.PerspectiveCamera(62, aspect, 0.15, 7500);
-    this.lastCameraFov = 62;
     this.mirrorCamera = new THREE.PerspectiveCamera(58, 3.2, 0.2, 1200);
 
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
@@ -448,9 +454,25 @@ export class RaceEngine {
     }
   }
 
-  public async selectCircuit(circuit: CircuitMeta): Promise<void> {
+  public async selectCircuit(circuit: CircuitMeta, forceReload = false): Promise<void> {
     this.loadingCircuitId = circuit.id;
-    const track = await loadTrackData(circuit);
+    this.trackLoadError = null;
+    this.callbacks.onTrackLoadState?.(true, null);
+    if (forceReload) {
+      clearTrackCache(circuit.id);
+    }
+
+    let track: TrackData;
+    try {
+      track = await loadTrackData(circuit);
+    } catch (err) {
+      if (this.disposed || this.loadingCircuitId !== circuit.id) return;
+      const msg = err instanceof Error ? err.message : 'Unable to load circuit geometry.';
+      this.trackLoadError = msg;
+      this.callbacks.onTrackLoadState?.(false, msg);
+      this.emitTelemetry(true);
+      return;
+    }
     if (this.disposed || this.loadingCircuitId !== circuit.id) return;
 
     if (this.trackHandle) {
@@ -460,6 +482,7 @@ export class RaceEngine {
     }
 
     this.currentTrack = track;
+    this.spatialIndex = new TrackSpatialIndex(track);
     this.trackHandle = buildTrackScene(track, this.textures, this.trackAssetPool);
     this.trackHandle.setNightModeFactor(this.skyRig.nightFactor);
     this.trackHandle.setWetMode(this.raceConfig.weather === 'Wet');
@@ -468,13 +491,39 @@ export class RaceEngine {
 
     this.qualifiedGridSlot = 0;
     this.setupSession(this.phase === 'menu', this.phase === 'home');
+    this.callbacks.onTrackLoadState?.(false, null);
     this.callbacks.onTrackLoaded(track);
     this.emitTelemetry(true);
     if (this.phase === 'menu') this.wakeMenuBackdrop();
   }
 
+  public setHudHidden(hidden: boolean): void {
+    this.hudHidden = hidden;
+    this.callbacks.onSettingsSync({ hudHidden: hidden });
+    this.emitTelemetry(true);
+  }
+
+  public getReplayRecorder(): ReplayRecorder {
+    return this.replayRecorder;
+  }
+
+  public getCurrentCircuitId(): string | null {
+    return this.currentTrack?.circuit.id ?? null;
+  }
+
+  public async retryCurrentCircuit(): Promise<void> {
+    const id = this.loadingCircuitId ?? this.currentTrack?.circuit.id ?? 'it-1922';
+    const target = CIRCUITS.find((c) => c.id === id) ?? CIRCUITS[0];
+    await this.selectCircuit(target, true);
+  }
+
   private setupSession(inMenuAttract: boolean, inHomeShowroom = false): void {
-    if (!this.currentTrack) return;
+    if (!this.currentTrack || !this.spatialIndex) return;
+
+    const sessionSeed = this.raceConfig.seed ?? 2026;
+    this.clock.reset(0);
+    this.raceControl.reset(inMenuAttract || inHomeShowroom ? 'timetrial' : this.raceConfig.mode, sessionSeed);
+    this.replayRecorder.reset(this.currentTrack.circuit.id, sessionSeed);
 
     this.physics.carEra = this.raceConfig.carEra;
     this.physics.carVariantId = this.raceConfig.carVariantId;
@@ -483,7 +532,8 @@ export class RaceEngine {
       inMenuAttract,
       this.raceConfig.mode,
       this.raceConfig.totalLaps,
-      this.raceConfig.tireCompound
+      this.raceConfig.tireCompound,
+      this.spatialIndex
     );
     this.trackEvolution.reset(this.raceConfig.weather);
     this.raceEngineer.reset(this.raceConfig.tireCompound);
@@ -499,7 +549,8 @@ export class RaceEngine {
         this.currentTrack,
         this.raceConfig.difficulty,
         this.raceConfig.totalLaps,
-        slot
+        slot,
+        this.spatialIndex
       );
       if (!inMenuAttract) {
         this.physics.resetToGrid(slot * 7.5);
@@ -513,18 +564,12 @@ export class RaceEngine {
     this.overtakesCount = 0;
 
     if (!inMenuAttract && !inHomeShowroom && this.raceConfig.mode === 'grandprix') {
-      // 5-Red-Light Countdown
-      this.startLightsCount = 1;
-      this.countdownTimer = 0;
-      this.raceStarted = false;
+      this.trackHandle?.setStartLights(1);
+      this.audio.playStartLightBeep(false);
       this.lapEventKind = null;
       this.lapEventTitle = null;
       this.lapEventSub = null;
-      this.trackHandle?.setStartLights(1);
-      this.audio.playStartLightBeep(false);
     } else {
-      this.startLightsCount = -1;
-      this.raceStarted = true;
       this.trackHandle?.setStartLights(0);
       if (!inMenuAttract && !inHomeShowroom) {
         this.triggerLapEvent(
@@ -539,7 +584,7 @@ export class RaceEngine {
       }
     }
 
-    this.cameraInitialized = false;
+    this.cameraRig.reset();
   }
 
   private triggerLapEvent(
@@ -633,7 +678,7 @@ export class RaceEngine {
 
   public setCameraMode(mode: CameraMode): void {
     this.cameraMode = mode;
-    this.cameraInitialized = false;
+    this.cameraRig.reset();
     this.callbacks.onSettingsSync({ cameraMode: mode });
   }
 
@@ -728,8 +773,10 @@ export class RaceEngine {
 
   private handleDeviceOrientation = (e: DeviceOrientationEvent) => {
     if (this.settings.controlScheme !== 'tilt') return;
-    const gamma = e.gamma ?? 0; // -90..90 deg tilt
-    this.gyroSteer = THREE.MathUtils.clamp(-gamma / 34, -1, 1);
+    const rawGamma = e.gamma ?? 0; // -90..90 deg tilt
+    const zeroOffset = this.settings.tiltZeroOffsetDeg ?? 0;
+    const maxAngle = Math.max(12, Math.min(60, this.settings.tiltMaxAngleDeg ?? 34));
+    this.gyroSteer = THREE.MathUtils.clamp(-(rawGamma - zeroOffset) / maxAngle, -1, 1);
   };
 
   private handleVisibilityChange = () => {
@@ -941,166 +988,20 @@ export class RaceEngine {
   }
 
   private updateCamera(dt: number): void {
-    const p = this.physics.position;
-    const f = this.physics.forward;
-    const q = this.physics.quaternion;
-    const tune = this.settings.cameraTuning;
-
-    _carUp.set(0, 1, 0).applyQuaternion(q);
-    _carRight.set(-1, 0, 0).applyQuaternion(q);
-
-    const aspect = Math.max(0.42, this.camera.aspect || 1);
-    const isPortrait = aspect < 1.0;
-    const portraitBoost =
-      aspect < 1.15 ? Math.min(28, (1.15 / Math.max(0.45, aspect) - 1) * 18) : 0;
-    const portraitDistMul = isPortrait
-      ? THREE.MathUtils.clamp(1.0 + (1.0 - aspect) * 0.65, 1.0, 1.38)
-      : 1.0;
-
-    if (this.phase === 'home') {
-      if (this.homeOrbitPauseTimer > 0) {
-        this.homeOrbitPauseTimer = Math.max(0, this.homeOrbitPauseTimer - dt);
-      } else {
-        this.homeOrbitAngle += dt * 0.22;
-      }
-      const dist = isPortrait ? 6.1 * portraitDistMul : 5.65;
-      const rightBias = isPortrait ? 0 : 0.92;
-      const camX = p.x + Math.sin(this.homeOrbitAngle) * dist - _carRight.x * rightBias;
-      const camZ = p.z + Math.cos(this.homeOrbitAngle) * dist - _carRight.z * rightBias;
-      _camDesiredPos.set(camX, p.y + (isPortrait ? 1.56 : 1.42), camZ);
-      _camDesiredLook
-        .copy(p)
-        .addScaledVector(_carUp, isPortrait ? 0.42 : 0.45)
-        .addScaledVector(_carRight, isPortrait ? 0 : -0.68);
-      _camCurrentPos.copy(_camDesiredPos);
-      _camCurrentLook.copy(_camDesiredLook);
-      const homeFov = 44 + portraitBoost * 0.72;
-      if (Math.abs(homeFov - this.lastCameraFov) > 0.02) {
-        this.camera.fov = homeFov;
-        this.lastCameraFov = homeFov;
-        this.camera.updateProjectionMatrix();
-      }
-      this.camera.position.copy(_camCurrentPos);
-      this.camera.lookAt(_camCurrentLook);
-      return;
-    }
-
-    const speedKmh = Math.abs(this.physics.speedMs) * 3.6;
-    const speedRatio = THREE.MathUtils.clamp(speedKmh / 335, 0, 1);
-
-    let targetFov = 62 + tune.fovOffset + portraitBoost;
-    let posDamp = 11;
-    let lookDamp = 15;
-
-    if (this.cameraMode === 'Chase') {
-      targetFov = THREE.MathUtils.lerp(60, 78, speedRatio) + tune.fovOffset + portraitBoost;
-      const lateralLag = -this.physics.steerAngle * 2.2;
-      _camDesiredPos
-        .copy(p)
-        .addScaledVector(f, (-6.9 - speedRatio * 0.75) * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, 2.35 * tune.heightScale * (isPortrait ? 1.08 : 1))
-        .addScaledVector(_carRight, lateralLag);
-      _camDesiredLook
-        .copy(p)
-        .addScaledVector(f, 11 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.75);
-      posDamp = 10;
-      lookDamp = 14;
-    } else if (this.cameraMode === 'T-cam') {
-      targetFov = THREE.MathUtils.lerp(66, 76, speedRatio) + tune.fovOffset + portraitBoost * 0.78;
-      _camDesiredPos.copy(p).addScaledVector(f, -0.22).addScaledVector(_carUp, 1.3);
-      _camDesiredLook
-        .copy(p)
-        .addScaledVector(f, 24 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.86);
-      posDamp = 60;
-      lookDamp = 45;
-    } else if (this.cameraMode === 'Cockpit') {
-      targetFov = THREE.MathUtils.lerp(68, 76, speedRatio) + tune.fovOffset + portraitBoost * 0.78;
-      _camDesiredPos.copy(p).addScaledVector(f, 0.04).addScaledVector(_carUp, 0.82);
-      _camDesiredLook
-        .copy(p)
-        .addScaledVector(f, 22 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.7);
-      posDamp = 60;
-      lookDamp = 50;
-    } else if (this.cameraMode === 'Hood') {
-      targetFov = THREE.MathUtils.lerp(70, 82, speedRatio) + tune.fovOffset + portraitBoost * 0.75;
-      _camDesiredPos.copy(p).addScaledVector(f, 1.45).addScaledVector(_carUp, 0.56);
-      _camDesiredLook.copy(p).addScaledVector(f, 26).addScaledVector(_carUp, 0.42);
-      posDamp = 60;
-      lookDamp = 55;
-    } else if (this.cameraMode === 'TV Pod') {
-      targetFov = 54 + tune.fovOffset + portraitBoost;
-      _camDesiredPos
-        .copy(p)
-        .addScaledVector(f, -10.5 * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, 4.2 * tune.heightScale)
-        .addScaledVector(_carRight, isPortrait ? 2.4 : 3.8);
-      _camDesiredLook.copy(p).addScaledVector(f, 6).addScaledVector(_carUp, 0.5);
-      posDamp = 7;
-      lookDamp = 12;
-    } else if (this.cameraMode === 'Top') {
-      targetFov = 54 + tune.fovOffset + portraitBoost * 0.65;
-      _camDesiredPos
-        .copy(p)
-        .addScaledVector(f, -19 * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, 36 * tune.heightScale);
-      _camDesiredLook.copy(p).addScaledVector(f, 14);
-      posDamp = 8;
-      lookDamp = 10;
-    } else {
-      targetFov = 50 + portraitBoost * 0.5;
-      if (this.currentTrack) {
-        const b = this.currentTrack.bounds;
-        const alt = Math.max(420, b.radius * 2.35) * portraitDistMul;
-        _camDesiredPos.set(b.centerX, alt, b.centerZ + alt * 0.18);
-        _camDesiredLook.set(b.centerX, 0, b.centerZ);
-      } else {
-        _camDesiredPos.set(p.x, 500, p.z + 80);
-        _camDesiredLook.copy(p);
-      }
-      posDamp = 6;
-      lookDamp = 8;
-    }
-
-    if (
-      !this.cameraInitialized ||
-      this.cameraMode === 'T-cam' ||
-      this.cameraMode === 'Cockpit' ||
-      this.cameraMode === 'Hood'
-    ) {
-      _camCurrentPos.copy(_camDesiredPos);
-      _camCurrentLook.copy(_camDesiredLook);
-      this.cameraInitialized = true;
-    } else {
-      const aPos = 1 - Math.exp(-posDamp * dt);
-      const aLook = 1 - Math.exp(-lookDamp * dt);
-      _camCurrentPos.lerp(_camDesiredPos, aPos);
-      _camCurrentLook.lerp(_camDesiredLook, aLook);
-    }
-
-    const nextFov = THREE.MathUtils.clamp(
-      THREE.MathUtils.damp(this.camera.fov, targetFov, 8, dt),
-      40,
-      110
-    );
-    if (Math.abs(nextFov - this.lastCameraFov) > 0.02) {
-      this.camera.fov = nextFov;
-      this.lastCameraFov = nextFov;
-      this.camera.updateProjectionMatrix();
-    }
-
-    // Decaying camera shake on impacts / heavy curbs
-    if (this.cameraShake > 0.001) {
-      const sx = (Math.random() - 0.5) * this.cameraShake;
-      const sy = (Math.random() - 0.5) * this.cameraShake;
-      this.camera.position.set(_camCurrentPos.x + sx, _camCurrentPos.y + sy, _camCurrentPos.z);
-      this.cameraShake = THREE.MathUtils.damp(this.cameraShake, 0, 12, dt);
-    } else {
-      this.camera.position.copy(_camCurrentPos);
-    }
-    this.camera.lookAt(_camCurrentLook);
+    this.cameraRig.update({
+      camera: this.camera,
+      dt,
+      phase: this.phase,
+      cameraMode: this.cameraMode,
+      homeOrbitAngle: this.homeOrbitAngle,
+      pos: this.physics.position,
+      forward: this.physics.forward,
+      quat: this.physics.quaternion,
+      speedMs: this.physics.speedMs,
+      steerAngle: this.physics.steerAngle,
+      tuning: this.settings.cameraTuning,
+      track: this.currentTrack,
+    });
   }
 
   private getCurrentStandings(): DriverStanding[] {
@@ -1112,7 +1013,8 @@ export class RaceEngine {
       this.physics.totalDistanceMeters,
       this.physics.raceFinished,
       this.physics.raceFinishTimeMs,
-      this.physics.pitting
+      this.physics.pitting,
+      this.raceControl.state.penaltySeconds
     );
   }
 
@@ -1217,6 +1119,30 @@ export class RaceEngine {
     this.idleEmitPending = false;
   }
 
+  private buildCriticalAlert(): HudTelemetry['criticalAlert'] {
+    const rc = this.raceControl.state;
+    const v = this.physics.vehicle;
+    if (rc.penaltySeconds > 0) {
+      return { code: 'PENALTY', label: `+${rc.penaltySeconds}s Time Penalty`, severity: 'danger' };
+    }
+    if (rc.flagState === 'SC' || rc.flagState === 'VSC' || rc.flagState === 'YELLOW') {
+      return { code: 'FLAG', label: `${rc.flagState} Flag — Slow Zone`, severity: 'warning' };
+    }
+    if (v?.pitLimiterActive) {
+      return { code: 'LIMITER', label: `Pit Limiter ${rc.pitSpeedLimitKmh} km/h`, severity: 'warning' };
+    }
+    if (v?.damage.punctureActive) {
+      return { code: 'DAMAGE', label: 'Tire Puncture — Box This Lap', severity: 'danger' };
+    }
+    if (this.physics.tireWear <= 32) {
+      return { code: 'WEAR', label: 'Tire Cliff (<32%)', severity: 'warning' };
+    }
+    if (rc.blueFlagWarning) {
+      return { code: 'BLUE', label: 'Blue Flag — Leader Closing', severity: 'info' };
+    }
+    return null;
+  }
+
   private emitCachedTelemetry(): void {
     this.cachedSectors[0].timeMs = this.physics.sectors[0].timeMs;
     this.cachedSectors[0].delta = this.physics.sectors[0].delta;
@@ -1224,6 +1150,15 @@ export class RaceEngine {
     this.cachedSectors[1].delta = this.physics.sectors[1].delta;
     this.cachedSectors[2].timeMs = this.physics.sectors[2].timeMs;
     this.cachedSectors[2].delta = this.physics.sectors[2].delta;
+
+    const rules = getEraRuleset(this.raceConfig.carEra);
+    const rc = this.raceControl.state;
+    const v = this.physics.vehicle;
+    const bestLapMs = this.physics.lapRecord.bestLapMs;
+    const lapDeltaMs =
+      bestLapMs !== null && !this.physics.isOutLap && this.physics.currentLapMs > 100
+        ? Math.round(this.physics.currentLapMs - bestLapMs * this.physics.progressT)
+        : null;
 
     this.callbacks.onTelemetry({
       speedKmh: Math.round(Math.abs(this.physics.speedMs) * 3.6),
@@ -1235,7 +1170,8 @@ export class RaceEngine {
       isOutLap: this.physics.isOutLap,
       currentLapMs: this.physics.currentLapMs,
       lastLapMs: this.physics.lastLapMs,
-      bestLapMs: this.physics.lapRecord.bestLapMs,
+      bestLapMs,
+      lapDeltaMs,
       lapInvalid: this.physics.lapInvalid,
       sectors: [
         { ...this.cachedSectors[0] },
@@ -1254,18 +1190,25 @@ export class RaceEngine {
       hudHidden: this.hudHidden,
       raceMode: this.raceConfig.mode,
       carEra: this.raceConfig.carEra,
-      startLightsCount: this.startLightsCount,
-      raceStarted: this.raceStarted,
+      startLightsCount: rc.raceStarted ? -1 : rc.startLightsCount,
+      raceStarted: rc.raceStarted,
+      reactionTimeMs: rc.reactionTimeMs,
+      jumpStart: rc.jumpStart,
       playerPosition: this.cachedPlayerPosition,
       totalCars: this.raceConfig.mode === 'grandprix' ? 11 : 1,
       standings: this.cachedStandings,
       ersEnergy: this.physics.ersEnergy,
       ersActive: this.physics.ersActive,
+      ersAllowed: rules.hasHybridErs || rules.hasKersOnly,
+      ersLabel: rules.ersHudLabel,
       drsAvailable: this.physics.drsAvailable,
       drsOpen: this.physics.drsOpen,
+      drsAllowed: rules.hasDrsZones,
       tireCompound: this.physics.tireCompound,
       tireWear: this.physics.tireWear,
       pitting: this.physics.pitting,
+      pitLimiterActive: this.physics.pitLimiterActive,
+      pitSpeedKmh: rc.pitSpeedLimitKmh,
       pitTimerSec: this.physics.pitTimerSec,
       pitStopCount: this.physics.pitStopCount,
       overtakesCount: this.overtakesCount,
@@ -1273,11 +1216,22 @@ export class RaceEngine {
       steerVisualDeg: THREE.MathUtils.radToDeg(this.physics.steerAngle),
       gamepadConnected: this.gamepadConnected,
       copilotActive: this.settings.copilotAssist && !this.physics.autopilot,
+      flagState: rc.flagState,
+      blueFlagWarning: rc.blueFlagWarning,
+      trackLimitWarnings: rc.trackLimitWarnings,
+      penaltySeconds: rc.penaltySeconds,
+      damagePct: v?.damage.totalDamagePct ?? 0,
+      punctureRisk: Boolean(v?.damage.punctureActive),
+      performanceMode: this.clock.isPerformanceMode(),
+      trackStatus: this.trackLoadError ? 'unavailable' : (this.currentTrack?.sourceStatus ?? 'ready'),
+      trackStatusDetail: this.trackLoadError ?? this.currentTrack?.statusDetail,
+      criticalAlert: this.buildCriticalAlert(),
       lapEventSeq: this.lapEventSeq,
       lapEventKind: this.lapEventKind,
       lapEventTitle: this.lapEventTitle,
       lapEventSub: this.lapEventSub,
       aiLearnedKm: this.trackLearning.getAiLearnedKm(),
+      aiDebugOverlays: this.settings.showAiDebugOverlay ? this.aiField.getDebugOverlays() : undefined,
       aiTelemetry: this.cachedAiTelemetry,
     });
   }
@@ -1346,47 +1300,22 @@ export class RaceEngine {
 
     const rawDt = Math.max(0.001, (now - this.lastTime) / 1000);
     this.lastTime = now;
-    const dt = Math.min(rawDt, 0.05);
+    const dt = Math.min(rawDt, 0.25);
 
     const isPausedRace = this.phase === 'racing' && this.paused;
 
     if (this.currentTrack && !isPausedRace) {
-      // Grand Prix 5-Light F1 Start Procedure
-      if (this.phase === 'racing' && !this.raceStarted && this.startLightsCount >= 1) {
-        this.countdownTimer += dt;
-        if (this.countdownTimer >= 0.85) {
-          this.countdownTimer -= 0.85;
-          if (this.startLightsCount < 5) {
-            this.startLightsCount++;
-            this.trackHandle?.setStartLights(this.startLightsCount);
-            this.audio.playStartLightBeep(false);
-          } else {
-            // Lights out and away we go!
-            this.startLightsCount = -1;
-            this.raceStarted = true;
-            this.trackHandle?.setStartLights(0);
-            this.audio.playStartLightBeep(true);
-            this.triggerLapEvent(
-              'start',
-              'LIGHTS OUT · RACE START',
-              `${this.currentTrack.circuit.name} · ${this.raceConfig.totalLaps} Laps`
-            );
-          }
-          this.emitTelemetry(true);
+      // Sample player inputs ONCE per render frame, held across all fixed 1/120s steps
+      const sampledInput = this.gatherInputState();
+      const track = this.currentTrack;
+
+      if (this.phase === 'home') {
+        if (this.homeOrbitPauseTimer > 0) {
+          this.homeOrbitPauseTimer = Math.max(0, this.homeOrbitPauseTimer - dt);
+        } else {
+          this.homeOrbitAngle += dt * 0.22;
         }
-      }
-
-      const input = this.gatherInputState();
-      const canMove = this.phase === 'menu' || (this.phase === 'racing' && this.raceStarted);
-
-      if (this.phase !== 'home') {
-        const playerS = this.physics.progressT * this.currentTrack.totalLength;
-        this.aiField.computePlayerTrafficWake(
-          playerS,
-          this.physics.lastLatOffsetM,
-          this.physics.speedMs,
-          this.trafficWake
-        );
+      } else {
         this.stepOptionsScratch.deadzone = this.settings.steeringDeadzone;
         this.stepOptionsScratch.linearity = this.settings.steeringLinearity;
         this.stepOptionsScratch.autoThrottle = this.settings.autoThrottle;
@@ -1396,137 +1325,190 @@ export class RaceEngine {
         this.stepOptionsScratch.weather = this.raceConfig.weather;
         this.stepOptionsScratch.carSetup = this.settings.carSetup;
         this.stepOptionsScratch.aiTuning = this.settings.aiTuning;
-        this.physics.step(
-          dt,
-          input,
-          this.stepOptionsScratch,
-          canMove,
-          this.trafficWake,
-          this.trackEvolution,
-          this.driverCoach
-        );
+
+        const simStats = this.clock.advance(dt, (fixedDt, stepIndex, simTimeMs) => {
+          const canMove = this.phase === 'menu' || (this.phase === 'racing' && this.raceControl.state.raceStarted);
+          const aiVehicles = this.aiField.getVehicles();
+          const allCars: VehicleAuthoritativeState[] = [this.physics.vehicle, ...aiVehicles].filter(Boolean);
+
+          this.collisionEventsScratch.length = 0;
+          if (this.raceConfig.mode === 'grandprix' && this.aiField.group.visible && canMove) {
+            resolveVehicleCollisions(allCars, this.collisionEventsScratch);
+          }
+
+          const rcStep = this.raceControl.step({
+            dt: fixedDt,
+            simTimeMs,
+            player: this.physics.vehicle,
+            allCars,
+            playerThrottle: sampledInput.throttle,
+            track,
+            collisions: this.collisionEventsScratch,
+            mode: this.phase === 'menu' ? 'timetrial' : this.raceConfig.mode,
+          });
+
+          if (rcStep.startLightTick !== null) {
+            this.trackHandle?.setStartLights(rcStep.startLightTick);
+            this.audio.playStartLightBeep(rcStep.startLightTick === 0);
+            if (rcStep.startLightTick === 0) {
+              this.triggerLapEvent(
+                'start',
+                'LIGHTS OUT · RACE START',
+                `${track.circuit.name} · ${this.raceConfig.totalLaps} Laps`
+              );
+            }
+            this.emitTelemetry(true);
+          }
+
+          if (rcStep.pitBoxComplete) {
+            this.audio.playPitWheelGun();
+          }
+
+          const playerS = this.physics.vehicle.s;
+          this.aiField.computePlayerTrafficWake(
+            playerS,
+            this.physics.vehicle.lateralOffsetM,
+            this.physics.vehicle.forwardSpeedMs,
+            this.trafficWake
+          );
+
+          const drsCheck = this.raceControl.isCarDrsEligible(
+            this.physics.vehicle,
+            allCars,
+            track,
+            this.phase === 'menu' ? 'timetrial' : this.raceConfig.mode
+          );
+
+          this.physics.stepFixed(
+            fixedDt,
+            simTimeMs,
+            sampledInput,
+            this.stepOptionsScratch,
+            canMove,
+            this.raceControl.state.flagState,
+            drsCheck.inZone,
+            drsCheck.eligible,
+            this.raceControl,
+            this.trafficWake,
+            this.trackEvolution,
+            this.driverCoach
+          );
+
+          if (this.aiField.group.visible) {
+            this.aiField.stepFixed({
+              dt: fixedDt,
+              simTimeMs,
+              stepIndex,
+              canMove,
+              weather: this.raceConfig.weather,
+              playerVehicle: this.physics.vehicle,
+              raceControl: this.raceControl,
+              mode: this.phase === 'menu' ? 'timetrial' : this.raceConfig.mode,
+              flagState: this.raceControl.state.flagState,
+              trackEvolution: this.trackEvolution,
+              aiTuning: this.settings.aiTuning,
+            });
+          }
+
+          // Effects/Shake on barrier & multi-car collision events
+          if (this.collisionEventsScratch.length > 0) {
+            for (let c = 0; c < this.collisionEventsScratch.length; c++) {
+              const ev = this.collisionEventsScratch[c];
+              if (ev.carId === 'player' || ev.otherId === 'player') {
+                this.cameraRig.addShake(Math.min(0.42, ev.impactSpeedMs * 0.015));
+                this.audio.playImpact(Math.min(1, ev.impactSpeedMs / 26));
+                this.replayRecorder.addIncident(
+                  simTimeMs,
+                  `Contact with ${ev.otherId ?? 'car'} (${Math.round(ev.impactSpeedMs * 3.6)} km/h)`,
+                  'incident'
+                );
+              }
+            }
+          }
+
+          if (this.phase === 'racing') {
+            this.replayRecorder.capture(
+              simTimeMs,
+              this.raceControl.state.flagState,
+              allCars.map((c) => ({
+                id: c.id,
+                x: c.x,
+                y: c.y,
+                z: c.z,
+                heading: c.heading,
+                speedKmh: Math.round(Math.abs(c.forwardSpeedMs) * 3.6),
+                gear: c.gear,
+              }))
+            );
+
+            if (canMove) {
+              const curSample = track.samples[this.physics.nearestIdx];
+              this.learnStepScratch.aiDriving = this.physics.autopilot;
+              this.learnStepScratch.stepMeters = Math.max(0, this.physics.vehicle.forwardSpeedMs) * fixedDt;
+              this.learnStepScratch.speedKmh = Math.abs(this.physics.vehicle.forwardSpeedMs) * 3.6;
+              this.learnStepScratch.tireTempC = this.physics.vehicle.tireTempC;
+              this.learnStepScratch.slipAmount = this.physics.slipAmount;
+              this.learnStepScratch.brakingHard = sampledInput.brake > 0.7 || this.physics.brakingVisual;
+              this.learnStepScratch.onCurb = this.physics.vehicle.onCurb;
+              this.learnStepScratch.inCorner = curSample ? Math.abs(curSample.curvature) > 0.004 : false;
+              this.learnStepScratch.dirtyAirLossPct = this.physics.vehicle.dirtyAirLossPct;
+              this.learnStepScratch.slipstreamGainKmh = this.physics.vehicle.slipstreamGainKmh;
+              this.learnStepScratch.trackRubberPct = this.physics.trackRubberPct;
+              this.learnStepScratch.dt = fixedDt;
+              this.trackLearning.recordStep(this.learnStepScratch);
+            }
+          }
+        });
+
+        // Interpolate visual transforms smoothly at display cadence
+        this.physics.syncVisualPose(simStats.alpha);
+        const rainBlink = this.raceConfig.weather === 'Wet' && Math.floor(now / 220) % 2 === 0;
+        this.aiField.syncVisuals(simStats.alpha, this.skyRig.nightFactor, rainBlink);
+
         this.raceEngineer.updateWearForecast(
           this.physics.totalDistanceMeters,
-          this.currentTrack.totalLength,
+          track.totalLength,
           this.physics.tireWear
         );
 
-        if (this.phase === 'racing' && canMove) {
-          const curSample = this.currentTrack.samples[this.physics.nearestIdx];
-          this.learnStepScratch.aiDriving = this.physics.autopilot;
-          this.learnStepScratch.stepMeters = Math.max(0, this.physics.speedMs) * dt;
-          this.learnStepScratch.speedKmh = Math.abs(this.physics.speedMs) * 3.6;
-          this.learnStepScratch.tireTempC = this.physics.tireTempC;
-          this.learnStepScratch.slipAmount = this.physics.slipAmount;
-          this.learnStepScratch.brakingHard = input.brake > 0.7 || this.physics.brakingVisual;
-          this.learnStepScratch.onCurb = this.physics.onCurb;
-          this.learnStepScratch.inCorner = curSample ? Math.abs(curSample.curvature) > 0.004 : false;
-          this.learnStepScratch.dirtyAirLossPct = this.physics.dirtyAirLossPct;
-          this.learnStepScratch.slipstreamGainKmh = this.physics.slipstreamGainKmh;
-          this.learnStepScratch.trackRubberPct = this.physics.trackRubberPct;
-          this.learnStepScratch.dt = dt;
-          this.trackLearning.recordStep(this.learnStepScratch);
-
-          if (this.physics.completedLapTrigger > this.lastHandledLapTrigger) {
-            this.lastHandledLapTrigger = this.physics.completedLapTrigger;
-            this.trackLearning.recordCompletedLap(this.physics.completedLapWasAi);
-            if (!this.physics.raceFinished) {
-              const nextLap = Math.max(1, this.physics.lapNumber);
-              const isFinal = this.raceConfig.mode === 'grandprix' && nextLap === this.raceConfig.totalLaps;
-              const lastStr = this.physics.lastLapMs
-                ? `Last ${(this.physics.lastLapMs / 1000).toFixed(3)}s`
-                : 'Timed laps active';
-              this.triggerLapEvent(
-                isFinal ? 'final' : 'lap',
-                isFinal
-                  ? `FINAL LAP · LAP ${nextLap} / ${this.raceConfig.totalLaps}`
-                  : this.raceConfig.mode === 'grandprix'
-                    ? `LAP ${nextLap} / ${this.raceConfig.totalLaps}`
-                    : `LAP ${nextLap}`,
-                lastStr
-              );
-            }
+        if (this.phase === 'racing' && this.physics.completedLapTrigger > this.lastHandledLapTrigger) {
+          this.lastHandledLapTrigger = this.physics.completedLapTrigger;
+          this.trackLearning.recordCompletedLap(this.physics.completedLapWasAi);
+          if (!this.physics.raceFinished) {
+            const nextLap = Math.max(1, this.physics.lapNumber);
+            const isFinal = this.raceConfig.mode === 'grandprix' && nextLap === this.raceConfig.totalLaps;
+            const lastStr = this.physics.lastLapMs
+              ? `Last ${(this.physics.lastLapMs / 1000).toFixed(3)}s`
+              : 'Timed laps active';
+            this.triggerLapEvent(
+              isFinal ? 'final' : 'lap',
+              isFinal
+                ? `FINAL LAP · LAP ${nextLap} / ${this.raceConfig.totalLaps}`
+                : this.raceConfig.mode === 'grandprix'
+                  ? `LAP ${nextLap} / ${this.raceConfig.totalLaps}`
+                  : `LAP ${nextLap}`,
+              lastStr
+            );
           }
         }
       }
 
       if (this.physics.barrierImpactStrength > 0.1) {
-        this.cameraShake = Math.max(this.cameraShake, this.physics.barrierImpactStrength * 0.45);
+        this.cameraRig.addShake(this.physics.barrierImpactStrength * 0.45);
         this.audio.playImpact(this.physics.barrierImpactStrength);
-        // Orange spark burst
-        for (let i = 0; i < 6; i++) {
-          this.particles.spawnBurst(
-            this.physics.position.x,
-            this.physics.position.y + 0.35,
-            this.physics.position.z,
-            (Math.random() - 0.5) * 9,
-            1.5 + Math.random() * 4,
-            (Math.random() - 0.5) * 9,
-            1.0,
-            0.65,
-            0.15,
-            0.35
-          );
-        }
       }
 
-      // High-speed titanium skid-block floor sparks over heavy curbs
-      if (this.physics.onCurb && Math.abs(this.physics.speedMs) * 3.6 > 205 && Math.random() < 0.45) {
-        for (let i = 0; i < 3; i++) {
-          this.particles.spawnBurst(
-            this.physics.position.x - this.physics.forward.x * 1.4 + (Math.random() - 0.5) * 0.5,
-            this.physics.position.y + 0.08,
-            this.physics.position.z - this.physics.forward.z * 1.4 + (Math.random() - 0.5) * 0.5,
-            -this.physics.forward.x * 6 + (Math.random() - 0.5) * 2.5,
-            0.7 + Math.random() * 1.9,
-            -this.physics.forward.z * 6 + (Math.random() - 0.5) * 2.5,
-            1.0,
-            0.78,
-            0.25,
-            0.22
-          );
-        }
-      }
+      emitRaceEffects({
+        particles: this.particles,
+        pos: this.physics.position,
+        forward: this.physics.forward,
+        speedMs: this.physics.speedMs,
+        slipAmount: this.physics.slipAmount,
+        onCurb: this.physics.onCurb,
+        impactStrength: this.physics.barrierImpactStrength,
+        weather: this.raceConfig.weather,
+      });
 
-      // Tire smoke / wet spray particles
-      if (
-        (this.physics.slipAmount > 0.35 || (this.raceConfig.weather === 'Wet' && this.physics.speedMs > 28)) &&
-        Math.random() < 0.6
-      ) {
-        const isSpray = this.raceConfig.weather === 'Wet';
-        this.particles.spawnBurst(
-          this.physics.position.x - this.physics.forward.x * 1.5 + (Math.random() - 0.5) * 1.4,
-          this.physics.position.y + 0.2,
-          this.physics.position.z - this.physics.forward.z * 1.5 + (Math.random() - 0.5) * 1.4,
-          (Math.random() - 0.5) * 2.2,
-          isSpray ? 1.8 : 0.9,
-          (Math.random() - 0.5) * 2.2,
-          isSpray ? 0.85 : 0.9,
-          isSpray ? 0.9 : 0.9,
-          isSpray ? 0.96 : 0.9,
-          isSpray ? 0.35 : 0.6
-        );
-      }
-
-      // Step AI Field only when not inside 3D Showroom
-      if (this.phase !== 'home') {
-        const playerS = this.physics.progressT * this.currentTrack.totalLength;
-        this.aiField.step(
-          dt,
-          canMove,
-          this.raceConfig.weather,
-          this.skyRig.nightFactor,
-          this.physics.position,
-          playerS,
-          this.physics.lastLatOffsetM,
-          this.physics.speedMs,
-          this.handleAiPlayerBump,
-          this.trackEvolution,
-          this.settings.aiTuning
-        );
-      }
-
-      // Update Player Car Rig
       const rainBlink =
         this.raceConfig.weather === 'Wet' && Math.floor(now / 220) % 2 === 0;
       this.playerCar.group.position.copy(this.physics.position);
@@ -1552,7 +1534,6 @@ export class RaceEngine {
         );
       }
 
-      // Update Ghost Car Rig
       this.ghostCar.group.visible =
         this.physics.ghostVisible &&
         this.phase === 'racing' &&
@@ -1570,9 +1551,10 @@ export class RaceEngine {
         );
       }
 
-      this.particles.update(dt, this.physics.position, this.raceConfig.weather);
+      this.particles.update(Math.min(dt, 0.05), this.physics.position, this.raceConfig.weather);
       this.skyRig.updateAnchor(this.physics.position, this.physics.forward);
-      this.updateCamera(dt);
+      this.trackHandle?.updateTime?.(now * 0.001);
+      this.updateCamera(Math.min(dt, 0.05));
 
       const speedKmh = Math.abs(this.physics.speedMs) * 3.6;
       this.audio.update(
@@ -1585,14 +1567,13 @@ export class RaceEngine {
         this.phase === 'racing' && !this.paused
       );
 
-      // Zero-allocation overtake tracking
       if (this.phase === 'racing' && this.raceConfig.mode === 'grandprix') {
         const curPos = this.aiField.getPlayerPosition(
           this.physics.totalDistanceMeters,
           this.physics.raceFinished,
           this.physics.raceFinishTimeMs
         );
-        if (curPos < this.prevPlayerPos && this.raceStarted) {
+        if (curPos < this.prevPlayerPos && this.raceControl.state.raceStarted) {
           this.overtakesCount += this.prevPlayerPos - curPos;
         }
         this.prevPlayerPos = curPos;
@@ -1601,10 +1582,13 @@ export class RaceEngine {
       if (this.phase === 'racing' && this.physics.raceFinished && !this.resultsTriggered) {
         this.resultsTriggered = true;
         const coachSnap = this.driverCoach.getSnapshot(this.physics.copilotInterventionPct);
+        const theoreticalBestMs = computeTheoreticalBestMs(this.physics.lapRecord.bestSectorsMs);
+        const rcState = this.raceControl.state;
+        const vState = this.physics.vehicle;
 
         if (this.raceConfig.mode === 'qualifying') {
           const lapS = (this.physics.lastLapMs ?? 90000) / 1000;
-          const refS = this.currentTrack.circuit.lengthKm / 0.062;
+          const refS = track.circuit.lengthKm / 0.062;
           const ratio = lapS / refS;
           this.qualifiedGridSlot = THREE.MathUtils.clamp(Math.round((ratio - 0.92) * 35), 0, 10);
           this.trackLearning.recordCompletedRace({
@@ -1623,12 +1607,13 @@ export class RaceEngine {
               position: this.qualifiedGridSlot + 1,
               lap: 1,
               progressT: 1,
-              totalDistance: this.currentTrack.totalLength,
+              totalDistance: track.totalLength,
               gapSeconds: 0,
               isPlayer: true,
               finished: true,
               finishTimeMs: this.physics.lastLapMs,
               pitting: false,
+              penaltySeconds: rcState.penaltySeconds,
             },
           ];
           this.callbacks.onRaceFinished({
@@ -1642,6 +1627,12 @@ export class RaceEngine {
             driverSkillScore: coachSnap.skillScore,
             engineerDebrief: `Qualified P${this.qualifiedGridSlot + 1}. ${coachSnap.coachTip}`,
             bestSectorsMs: [...this.physics.lapRecord.bestSectorsMs],
+            theoreticalBestMs,
+            penaltySeconds: rcState.penaltySeconds,
+            trackLimitWarnings: rcState.trackLimitWarnings,
+            reactionTimeMs: rcState.reactionTimeMs,
+            jumpStart: rcState.jumpStart,
+            damagePct: vState.damage.totalDamagePct,
           });
         } else {
           const finalStandings = this.getCurrentStandings();
@@ -1657,7 +1648,7 @@ export class RaceEngine {
           this.callbacks.onRaceFinished({
             standings: finalStandings,
             lapTimeMs: this.physics.lastLapMs,
-            totalRaceMs: this.physics.totalRaceMs,
+            totalRaceMs: this.physics.totalRaceMs + rcState.penaltySeconds * 1000,
             topSpeedKmh: this.physics.topSpeedKmh,
             pitStops: this.physics.pitStopCount,
             overtakes: this.overtakesCount,
@@ -1665,12 +1656,18 @@ export class RaceEngine {
             driverSkillScore: coachSnap.skillScore,
             engineerDebrief: `Checkered flag P${finalPos} (${this.overtakesCount} overtakes, peak ${this.physics.topSpeedKmh} km/h). ${coachSnap.coachTip}`,
             bestSectorsMs: [...this.physics.lapRecord.bestSectorsMs],
+            theoreticalBestMs,
+            penaltySeconds: rcState.penaltySeconds,
+            trackLimitWarnings: rcState.trackLimitWarnings,
+            reactionTimeMs: rcState.reactionTimeMs,
+            jumpStart: rcState.jumpStart,
+            damagePct: vState.damage.totalDamagePct,
           });
         }
       }
 
       const emitInterval = this.device.isMobileOrTablet ? 0.1 : 0.066;
-      this.hudEmitAccum += dt;
+      this.hudEmitAccum += Math.min(dt, 0.05);
       if (this.phase !== 'home' && this.hudEmitAccum >= emitInterval) {
         this.hudEmitAccum = 0;
         this.emitTelemetry(false);
@@ -1748,11 +1745,7 @@ export class RaceEngine {
     }
   };
 
-  private handleAiPlayerBump = (dx: number, dz: number, strength: number): void => {
-    this.physics.nudgePosition(dx, dz);
-    this.cameraShake = Math.max(this.cameraShake, strength * 0.25);
-    this.audio.playImpact(strength * 0.6);
-  };
+  // Multi-car collision impulses are resolved deterministically inside fixed steps via CollisionWorld.
 
   public dispose(): void {
     this.disposed = true;

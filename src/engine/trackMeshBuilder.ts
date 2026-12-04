@@ -19,10 +19,11 @@ export interface TrackSceneHandle {
   ) => void;
   setWetMode: (wet: boolean) => void;
   setStartLights: (litCount: number) => void;
+  updateTime?: (timeSec: number) => void;
   dispose: () => void;
 }
 
-export const TRACK_HALF_WIDTH = 7.0;
+export const TRACK_HALF_WIDTH = 7.2;
 export const RUNOFF_HALF_WIDTH = 12.6;
 
 // Pre-computed trigonometric LUT
@@ -315,28 +316,156 @@ export function buildTrackScene(
   const terrain = buildTerrainSystem(track, profile, textures, bridgeMask);
   group.add(terrain.mesh);
 
-  // 1a-water. Shimmering Coastal Lake / Harbor / Caldera Plane on Waterfront Venues
+  const waterTimeUniform = { value: 0 };
+  const waterSunDirUniform = { value: new THREE.Vector3(0.45, 0.72, 0.5) };
+  const waterSunColorUniform = { value: new THREE.Color(0xfff1d6) };
+  const waterHorizonUniform = { value: new THREE.Color(0xa6cbe3) };
+  const waterNightUniform = { value: 0 };
+
+  // 1a-water. Animated Coastal Ocean / Harbor / Caldera Plane with Fresnel & Wave Normals
   if (profile.hasWater) {
-    const waterSize = track.bounds.radius * 3.4;
-    const waterGeo = trackGeo(new THREE.PlaneGeometry(waterSize, waterSize));
+    const waterSize = track.bounds.radius * 3.8;
+    const waterGeo = trackGeo(new THREE.PlaneGeometry(waterSize, waterSize, 1, 1));
     waterGeo.rotateX(-Math.PI / 2);
+    const isCaldera = profile.customTheme === 'caldera';
+    const isGlacier = profile.customTheme === 'glacier';
     const waterMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: profile.waterColor,
         emissive: profile.waterEmissive,
-        emissiveIntensity: profile.waterEmissiveIntensity,
-        roughness: profile.customTheme === 'caldera' ? 0.35 : 0.14,
-        metalness: profile.customTheme === 'caldera' ? 0.18 : 0.42,
-        envMapIntensity: 1.4,
+        emissiveIntensity: isCaldera ? 0.85 : profile.waterEmissiveIntensity,
+        roughness: isCaldera ? 0.42 : isGlacier ? 0.16 : 0.08,
+        metalness: isCaldera ? 0.12 : 0.35,
+        envMapIntensity: isCaldera ? 0.65 : 1.55,
       })
     );
+    waterMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = waterTimeUniform;
+      shader.uniforms.uSunDir = waterSunDirUniform;
+      shader.uniforms.uSunColor = waterSunColorUniform;
+      shader.uniforms.uHorizonColor = waterHorizonUniform;
+      shader.uniforms.uNightFactor = waterNightUniform;
+      shader.uniforms.uCaldera = { value: isCaldera ? 1.0 : 0.0 };
+      shader.uniforms.uTrackCenter = { value: new THREE.Vector2(track.bounds.centerX, track.bounds.centerZ) };
+      shader.uniforms.uTrackRadius = { value: Math.max(90, track.bounds.radius) };
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vWaterWPos;`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+vWaterWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform float uTime;
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform vec3 uHorizonColor;
+uniform float uNightFactor;
+uniform float uCaldera;
+uniform vec2 uTrackCenter;
+uniform float uTrackRadius;
+varying vec3 vWaterWPos;
+
+float wHash(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 19.19);
+  return fract(p.x * p.y);
+}
+
+float wNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(wHash(i), wHash(i + vec2(1.0, 0.0)), u.x),
+    mix(wHash(i + vec2(0.0, 1.0)), wHash(i + vec2(1.0, 1.0)), u.x),
+    u.y
+  );
+}
+
+float waterWaveHeight(vec2 xz, float t) {
+  float w1 = sin(xz.x * 0.14 + xz.y * 0.09 + t * 1.15) * 0.12;
+  float w2 = sin(xz.x * -0.11 + xz.y * 0.19 - t * 1.45) * 0.08;
+  float w3 = wNoise(xz * 0.28 + vec2(t * 0.42, -t * 0.31)) * 0.22;
+  float w4 = wNoise(xz * 0.88 - vec2(t * 0.65, t * 0.52)) * 0.07;
+  return w1 + w2 + w3 + w4;
+}`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+float distFromCircuit = length(vWaterWPos.xz - uTrackCenter) / uTrackRadius;
+if (uCaldera > 0.5) {
+  float crust = smoothstep(0.32, 0.68, wNoise(vWaterWPos.xz * 0.09 + vec2(uTime * 0.04, 0.0)));
+  vec3 basalt = vec3(0.055, 0.048, 0.052);
+  vec3 magma = vec3(0.55, 0.12, 0.02);
+  diffuseColor.rgb = mix(magma, basalt, crust);
+} else {
+  float shallowBand = 1.0 - smoothstep(0.65, 1.65, distFromCircuit);
+  vec3 deepTint = diffuseColor.rgb * vec3(0.55, 0.68, 0.84);
+  vec3 shallowTint = diffuseColor.rgb * vec3(0.85, 1.12, 1.06);
+  diffuseColor.rgb = mix(deepTint, shallowTint, shallowBand * 0.72);
+}`
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+if (uCaldera < 0.5) {
+  float epsW = 0.35;
+  float hC = waterWaveHeight(vWaterWPos.xz, uTime);
+  float hX = waterWaveHeight(vWaterWPos.xz + vec2(epsW, 0.0), uTime);
+  float hZ = waterWaveHeight(vWaterWPos.xz + vec2(0.0, epsW), uTime);
+  float waveAmp = 0.24;
+  vec3 wWaterN = normalize(vec3((hC - hX) * waveAmp / epsW, 1.0, (hC - hZ) * waveAmp / epsW));
+  normal = normalize((viewMatrix * vec4(wWaterN, 0.0)).xyz);
+}`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+if (uCaldera < 0.5) {
+  float windGust = wNoise(vWaterWPos.xz * 0.022 + vec2(uTime * 0.06, -uTime * 0.04));
+  roughnessFactor = clamp(roughnessFactor + (windGust - 0.5) * 0.11, 0.04, 0.28);
+}`
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+vec3 viewDirW = normalize(cameraPosition - vWaterWPos);
+if (uCaldera > 0.5) {
+  float crack = 1.0 - smoothstep(0.18, 0.44, wNoise(vWaterWPos.xz * 0.11 + vec2(uTime * 0.045, -uTime * 0.03)));
+  totalEmissiveRadiance = vec3(1.15, 0.26, 0.04) * crack * (0.75 + 0.25 * sin(uTime * 1.4));
+} else {
+  float epsF = 0.35;
+  float hFC = waterWaveHeight(vWaterWPos.xz, uTime);
+  float hFX = waterWaveHeight(vWaterWPos.xz + vec2(epsF, 0.0), uTime);
+  float hFZ = waterWaveHeight(vWaterWPos.xz + vec2(0.0, epsF), uTime);
+  vec3 wSurfN = normalize(vec3((hFC - hFX) * 0.24 / epsF, 1.0, (hFC - hFZ) * 0.24 / epsF));
+  float fresnel = pow(1.0 - max(dot(viewDirW, wSurfN), 0.0), 4.2);
+  vec3 reflSky = mix(uHorizonColor * 0.72, uHorizonColor * 1.05, fresnel);
+  vec3 sunDirN = normalize(uSunDir);
+  vec3 halfV = normalize(sunDirN + viewDirW);
+  float sunSpec = pow(max(dot(wSurfN, halfV), 0.0), 190.0) * (1.0 - uNightFactor * 0.75);
+  totalEmissiveRadiance += reflSky * fresnel * (0.48 - uNightFactor * 0.24) + uSunColor * sunSpec * 1.35;
+}`
+        );
+    };
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.position.set(
-      profile.customTheme === 'caldera' || profile.customTheme === 'glacier'
+      isCaldera || isGlacier
         ? track.bounds.centerX
         : track.bounds.centerX + track.bounds.radius * 1.48,
       track.minElevationM - 1.25,
-      profile.customTheme === 'caldera' || profile.customTheme === 'glacier'
+      isCaldera || isGlacier
         ? track.bounds.centerZ
         : track.bounds.centerZ - track.bounds.radius * 0.45
     );
@@ -344,20 +473,20 @@ export function buildTrackScene(
     group.add(waterMesh);
   }
 
-  // 1b. Continuous Dark Asphalt Shoulder + Dirt/Turf Kerb Verge Apron Skirt
+  // 1b. Continuous Dark Asphalt Shoulder + Dirt/Turf Kerb Verge Apron Skirt (stitched cleanly into 16.8m terrain terrace)
   const vergeRepeat = track.totalLength / 10;
   const leftVergeGeo = trackGeo(
-    buildRibbonGeometry(samples, -RUNOFF_HALF_WIDTH - 1.6, -TRACK_HALF_WIDTH + 0.15, -0.024, vergeRepeat)
+    buildRibbonGeometry(samples, -RUNOFF_HALF_WIDTH - 4.2, -TRACK_HALF_WIDTH + 0.15, -0.024, vergeRepeat, undefined, true, -0.44)
   );
   const rightVergeGeo = trackGeo(
-    buildRibbonGeometry(samples, TRACK_HALF_WIDTH - 0.15, RUNOFF_HALF_WIDTH + 1.6, -0.024, vergeRepeat)
+    buildRibbonGeometry(samples, TRACK_HALF_WIDTH - 0.15, RUNOFF_HALF_WIDTH + 4.2, -0.024, vergeRepeat, undefined, true, -0.44)
   );
   const vergeMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.vergeMap,
       color: profile.vergeTint,
-      roughness: 0.9,
-      metalness: 0.02,
+      roughness: 0.92,
+      metalness: 0.01,
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
@@ -369,21 +498,21 @@ export function buildTrackScene(
   rightVerge.receiveShadow = true;
   group.add(leftVerge, rightVerge);
 
-  // 2. Asphalt Track Ribbon (14m wide with micro-grain normal map + dynamic wet puddle shader)
+  // 2. Asphalt Track Ribbon (14.4m wide with micro-grain normal map + dynamic wet puddle shader)
   const vRepeatAsphalt = track.totalLength / 14;
   const asphaltGeo = trackGeo(
-    buildRibbonGeometry(samples, -TRACK_HALF_WIDTH, TRACK_HALF_WIDTH, 0.02, vRepeatAsphalt)
+    buildRibbonGeometry(samples, -TRACK_HALF_WIDTH, TRACK_HALF_WIDTH, 0.02, vRepeatAsphalt, undefined, false)
   );
   const wetUniform = { value: 0 };
   const asphaltMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.asphaltMap,
       normalMap: device.isMobilePhone ? undefined : textures.asphaltNormalMap,
-      normalScale: new THREE.Vector2(0.5, 0.5),
+      normalScale: new THREE.Vector2(0.74, 0.74),
       roughnessMap: device.isMobilePhone ? undefined : textures.asphaltRoughnessMap,
-      roughness: 0.78,
-      metalness: 0.06,
-      envMapIntensity: 1.0,
+      roughness: 0.76,
+      metalness: 0.07,
+      envMapIntensity: 1.05,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -1349,14 +1478,22 @@ if (uWetness > 0.01) {
     },
     setAtmosphere: (horizonColor, sunDir, sunColor, nightFactor) => {
       terrain.updateAtmosphere(horizonColor, sunDir, sunColor, nightFactor);
+      waterHorizonUniform.value.copy(horizonColor);
+      waterSunDirUniform.value.copy(sunDir).normalize();
+      waterSunColorUniform.value.copy(sunColor);
+      waterNightUniform.value = nightFactor;
     },
     setWetMode: (wet: boolean) => {
       wetUniform.value = wet ? 1.0 : 0.0;
-      asphaltMat.roughness = wet ? 0.22 : 0.78;
-      asphaltMat.metalness = wet ? 0.34 : 0.06;
-      asphaltMat.envMapIntensity = wet ? 1.65 : 1.0;
+      terrain.setWetMode(wet);
+      asphaltMat.roughness = wet ? 0.22 : 0.76;
+      asphaltMat.metalness = wet ? 0.34 : 0.07;
+      asphaltMat.envMapIntensity = wet ? 1.65 : 1.05;
       asphaltMat.color.setHex(wet ? 0x8f98a3 : 0xffffff);
       asphaltMat.needsUpdate = true;
+    },
+    updateTime: (timeSec: number) => {
+      waterTimeUniform.value = timeSec;
     },
     setStartLights: (litCount: number) => {
       for (let i = 0; i < startLightMaterials.length; i++) {

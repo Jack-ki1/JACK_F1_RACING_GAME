@@ -20,63 +20,63 @@ interface LightingConfig {
 
 const PRESETS: Record<Exclude<TimePreset, 'Auto'>, LightingConfig> = {
   Dawn: {
-    zenith: new THREE.Color('#2c4e82'),
-    horizon: new THREE.Color('#f7a97e'),
+    zenith: new THREE.Color('#214275'),
+    horizon: new THREE.Color('#efa47a'),
     cloudTint: new THREE.Color('#ffd0ae'),
     sunColor: new THREE.Color('#ffaa66'),
-    sunIntensity: 2.05,
+    sunIntensity: 2.35,
     sunElevationDeg: 11,
     sunAzimuthDeg: 75,
-    hemiSky: new THREE.Color('#9ab8df'),
-    hemiGround: new THREE.Color('#5a4e42'),
-    hemiIntensity: 0.82,
-    fogDensity: 0.00048,
-    exposure: 1.09,
+    hemiSky: new THREE.Color('#8cb1de'),
+    hemiGround: new THREE.Color('#4d4136'),
+    hemiIntensity: 0.64,
+    fogDensity: 0.00044,
+    exposure: 1.05,
     nightFactor: 0.25,
   },
   Day: {
-    zenith: new THREE.Color('#2d6fc4'),
-    horizon: new THREE.Color('#c8e1f5'),
-    cloudTint: new THREE.Color('#ffffff'),
-    sunColor: new THREE.Color('#fff4dc'),
-    sunIntensity: 2.55,
-    sunElevationDeg: 43,
-    sunAzimuthDeg: 46,
-    hemiSky: new THREE.Color('#9fd0f5'),
-    hemiGround: new THREE.Color('#4f6642'),
-    hemiIntensity: 0.92,
-    fogDensity: 0.00034,
-    exposure: 1.12,
+    zenith: new THREE.Color('#1d57ac'),
+    horizon: new THREE.Color('#bad7ee'),
+    cloudTint: new THREE.Color('#f8fbff'),
+    sunColor: new THREE.Color('#fff2d6'),
+    sunIntensity: 3.1,
+    sunElevationDeg: 40,
+    sunAzimuthDeg: 48,
+    hemiSky: new THREE.Color('#8bc4f2'),
+    hemiGround: new THREE.Color('#3b4e32'),
+    hemiIntensity: 0.64,
+    fogDensity: 0.00031,
+    exposure: 1.05,
     nightFactor: 0.0,
   },
   Dusk: {
-    zenith: new THREE.Color('#21244d'),
-    horizon: new THREE.Color('#f27d5c'),
+    zenith: new THREE.Color('#1b1f47'),
+    horizon: new THREE.Color('#e87555'),
     cloudTint: new THREE.Color('#ff9b75'),
     sunColor: new THREE.Color('#ff7b47'),
-    sunIntensity: 1.85,
-    sunElevationDeg: 7.5,
+    sunIntensity: 2.15,
+    sunElevationDeg: 8,
     sunAzimuthDeg: 254,
-    hemiSky: new THREE.Color('#6a74ad'),
-    hemiGround: new THREE.Color('#3b2f35'),
-    hemiIntensity: 0.68,
-    fogDensity: 0.00052,
-    exposure: 1.07,
+    hemiSky: new THREE.Color('#6470ab'),
+    hemiGround: new THREE.Color('#32272c'),
+    hemiIntensity: 0.56,
+    fogDensity: 0.00048,
+    exposure: 1.04,
     nightFactor: 0.72,
   },
   Night: {
-    zenith: new THREE.Color('#060a16'),
-    horizon: new THREE.Color('#13223b'),
-    cloudTint: new THREE.Color('#253757'),
+    zenith: new THREE.Color('#050914'),
+    horizon: new THREE.Color('#111f36'),
+    cloudTint: new THREE.Color('#223352'),
     sunColor: new THREE.Color('#8eb5ec'),
-    sunIntensity: 0.74,
+    sunIntensity: 0.85,
     sunElevationDeg: 35,
     sunAzimuthDeg: 210,
-    hemiSky: new THREE.Color('#324b78'),
-    hemiGround: new THREE.Color('#171f1d'),
-    hemiIntensity: 0.6,
-    fogDensity: 0.00062,
-    exposure: 1.18,
+    hemiSky: new THREE.Color('#2d4570'),
+    hemiGround: new THREE.Color('#141b19'),
+    hemiIntensity: 0.54,
+    fogDensity: 0.00058,
+    exposure: 1.14,
     nightFactor: 1.0,
   },
 };
@@ -227,28 +227,28 @@ export function createSkyAndLighting(
   const fog = new THREE.FogExp2(0xc8e1f5, 0.00034);
   scene.fog = fog;
 
-  const hemiLight = new THREE.HemisphereLight(0x9fd0f5, 0x4f6642, 0.92);
+  const hemiLight = new THREE.HemisphereLight(0x8bc4f2, 0x3b4e32, 0.64);
   scene.add(hemiLight);
 
-  const sunLight = new THREE.DirectionalLight(0xfff4dc, 2.55);
+  const sunLight = new THREE.DirectionalLight(0xfff2d6, 3.1);
   sunLight.castShadow = shouldEnableShadows('Auto', isSoftwareGl, profile);
-  const initShadowSize = profile.isMobileOrTablet ? 512 : 1024;
+  const initShadowSize = profile.isMobileOrTablet ? 1024 : 2048;
   sunLight.shadow.mapSize.width = initShadowSize;
   sunLight.shadow.mapSize.height = initShadowSize;
-  const d = profile.isMobileOrTablet ? 34 : 46;
+  const d = profile.isMobileOrTablet ? 36 : 56;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
   sunLight.shadow.camera.bottom = -d;
   sunLight.shadow.camera.near = 5;
   sunLight.shadow.camera.far = 360;
-  sunLight.shadow.bias = -0.00035;
-  sunLight.shadow.normalBias = 0.02;
+  sunLight.shadow.bias = -0.00028;
+  sunLight.shadow.normalBias = 0.018;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
   // Opposite-azimuth cool sky bounce fill (no shadows, adds crisp 3D shading on cars & towers)
-  const bounceFillLight = new THREE.DirectionalLight(0x8bb8e8, 0.36);
+  const bounceFillLight = new THREE.DirectionalLight(0x8bb8e8, 0.38);
   bounceFillLight.castShadow = false;
   bounceFillLight.position.set(-70, 50, -70);
   scene.add(bounceFillLight);

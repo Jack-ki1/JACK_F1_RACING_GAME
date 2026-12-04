@@ -618,15 +618,15 @@ export function buildTrackAiAnalysisReport(
     },
     {
       id: 'neural-policy-calibration',
-      category: 'Neural Policy',
+      category: 'Driver Policy',
       priority:
         Math.abs(currentAiTuning.neuralPaceScale - recommendedAiTuning.neuralPaceScale) > 0.06
           ? 'High'
           : 'Optimization',
-      title: `Neural Driver Network Policy Calibration`,
+      title: `Heuristic Driver Policy Calibration`,
       finding: hasLiveAiDrive
-        ? `Neural network drove ${aiDrivenKm.toFixed(2)} km (${learned.aiLapsCompleted} AI laps) at ${learned.avgSpeedKmh} km/h avg across ${learned.racesCompleted} races.`
-        : `Completed ${learned.racesCompleted} race(s) — engage Robot AI on track for at least 1 lap to capture automated neural telemetry.`,
+        ? `AI policy drove ${aiDrivenKm.toFixed(2)} km (${learned.aiLapsCompleted} AI laps) at ${learned.avgSpeedKmh} km/h avg across ${learned.racesCompleted} races.`
+        : `Completed ${learned.racesCompleted} race(s) — engage Robot AI on track for at least 1 lap to capture automated driver telemetry.`,
       recommendation: `Target Pace Scale ${recommendedAiTuning.neuralPaceScale.toFixed(2)}x with ${(recommendedAiTuning.apexAdherence * 100).toFixed(0)}% apex lock for fastest clean laps.`,
       targetDelta: hasPostRaceData ? `${raceTag} tuned` : 'Drive 1 race to refine',
       actionPatch: {
@@ -641,7 +641,7 @@ export function buildTrackAiAnalysisReport(
       id: 'driver-coach-copilot',
       category: 'Driver Coach',
       priority: effectiveSkill < 78 ? 'High' : 'Optimization',
-      title: `Human vs Neural Co-Pilot Synergy (Skill ${effectiveSkill}/100)`,
+      title: `Human vs Adaptive Co-Pilot Synergy (Skill ${effectiveSkill}/100)`,
       finding:
         learned.racesCompleted > 0
           ? `Latest post-race Skill Score: ${effectiveSkill}/100${lastLapLabel ? ` (Best Lap ${lastLapLabel})` : ''}, monitoring braking & apex consistency.`

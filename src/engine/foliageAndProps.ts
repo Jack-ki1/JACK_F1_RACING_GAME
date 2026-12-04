@@ -1243,9 +1243,9 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): THREE.Gr
       pCanopies.setMatrixAt(idx, dummy.matrix);
 
       fCol.setRGB(
-        0.13 + detRng(idx + 5) * 0.08,
-        0.28 + detRng(idx + 19) * 0.14,
-        0.14 + detRng(idx + 9) * 0.07
+        0.11 + detRng(idx + 5) * 0.06,
+        0.21 + detRng(idx + 19) * 0.09,
+        0.11 + detRng(idx + 9) * 0.05
       );
       pCanopies.setColorAt(idx, fCol);
     });
@@ -1282,11 +1282,11 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): THREE.Gr
       bTrunks.setMatrixAt(idx, dummy.matrix);
       bCanopies.setMatrixAt(idx, dummy.matrix);
 
-      const warmShift = detRng(idx + 41) > 0.76 ? 0.11 : 0;
+      const warmShift = detRng(idx + 41) > 0.74 ? 0.09 : 0;
       fCol.setRGB(
-        0.18 + warmShift + detRng(idx + 7) * 0.09,
-        0.36 + detRng(idx + 23) * 0.15,
-        0.12 + detRng(idx + 13) * 0.06
+        0.16 + warmShift + detRng(idx + 7) * 0.08,
+        0.26 + detRng(idx + 23) * 0.11,
+        0.11 + detRng(idx + 13) * 0.05
       );
       bCanopies.setColorAt(idx, fCol);
     });
@@ -1352,9 +1352,9 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): THREE.Gr
       dummy.updateMatrix();
       shrubs.setMatrixAt(idx, dummy.matrix);
       fCol.setRGB(
-        0.16 + detRng(idx + 13) * 0.08,
-        0.34 + detRng(idx + 29) * 0.14,
-        0.12 + detRng(idx + 37) * 0.06
+        0.14 + detRng(idx + 13) * 0.07,
+        0.25 + detRng(idx + 29) * 0.1,
+        0.11 + detRng(idx + 37) * 0.05
       );
       shrubs.setColorAt(idx, fCol);
     });
@@ -1383,9 +1383,9 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): THREE.Gr
       dummy.updateMatrix();
       tufts.setMatrixAt(idx, dummy.matrix);
       fCol.setRGB(
-        0.75 + detRng(idx + 7) * 0.35,
-        0.85 + detRng(idx + 19) * 0.25,
-        0.7 + detRng(idx + 31) * 0.25
+        0.64 + detRng(idx + 7) * 0.22,
+        0.70 + detRng(idx + 19) * 0.18,
+        0.58 + detRng(idx + 31) * 0.18
       );
       tufts.setColorAt(idx, fCol);
     });

@@ -14,6 +14,7 @@ export type AssistLevel = 'Off' | 'Low' | 'High';
 export type SpeedUnit = 'kmh' | 'mph';
 export type GraphicsQuality = 'Auto' | 'Performance' | 'High';
 export type CarEraId = '2026' | '2022' | '2017' | '2009' | '2004';
+export type TrackSourceStatus = 'ready' | 'cached' | 'procedural' | 'unavailable';
 
 export interface CarVariantSpec {
   id: string;
@@ -116,6 +117,41 @@ export interface TrackSample {
   grade: number;
 }
 
+export interface TrackZone {
+  startS: number;
+  endS: number;
+  detectionS?: number;
+  label?: string;
+}
+
+export interface TrackValidationIssue {
+  code:
+    | 'OPEN_LOOP'
+    | 'SELF_INTERSECTION'
+    | 'TIGHT_RADIUS'
+    | 'EXCESSIVE_GRADE'
+    | 'BRIDGE_CLEARANCE'
+    | 'INSUFFICIENT_RUNOFF'
+    | 'SPAWN_BLOCKED'
+    | 'SHORT_TRACK';
+  severity: 'error' | 'warning';
+  message: string;
+  s?: number;
+}
+
+export interface TrackValidationReport {
+  valid: boolean;
+  schemaVersion: number;
+  seed: number;
+  assetHash: string;
+  sampleCount: number;
+  totalLengthM: number;
+  minRadiusM: number;
+  maxGradePct: number;
+  minBridgeClearanceM: number | null;
+  issues: TrackValidationIssue[];
+}
+
 export interface TrackData {
   circuit: CircuitMeta;
   curve: THREE.CatmullRomCurve3;
@@ -134,6 +170,11 @@ export interface TrackData {
     radius: number;
   };
   elevationSource: 'open-meteo' | 'cached' | 'procedural';
+  sourceStatus?: TrackSourceStatus;
+  statusDetail?: string;
+  drsZones?: TrackZone[];
+  pitLaneRange?: { entryS: number; boxS: number; exitS: number; speedLimitKmh: number };
+  validation?: TrackValidationReport;
 }
 
 export interface GhostFrame {
@@ -214,7 +255,7 @@ export interface AiTuningCapabilities {
   apexAdherence: number; // 0.5..1.5
   tireConservation: number; // 0.5..1.5
   ersStrategy: number; // 0.5..1.5
-  neuralPaceScale: number; // 0.75..1.25
+  neuralPaceScale: number; // 0.75..1.25 (legacy key preserved for settings migration compatibility)
 }
 
 export interface AiRecommendationPatch {
@@ -237,7 +278,7 @@ export interface AiRecommendationItem {
     | 'Tires & Strategy'
     | 'Racecraft & Wake'
     | 'Surface Evolution'
-    | 'Neural Policy'
+    | 'Driver Policy'
     | 'Driver Coach';
   priority: 'Critical' | 'High' | 'Optimization';
   title: string;
@@ -312,6 +353,12 @@ export interface RaceResultsSummary {
   driverSkillScore: number;
   engineerDebrief: string;
   bestSectorsMs: [number | null, number | null, number | null];
+  theoreticalBestMs?: number | null;
+  penaltySeconds?: number;
+  trackLimitWarnings?: number;
+  reactionTimeMs?: number | null;
+  jumpStart?: boolean;
+  damagePct?: number;
 }
 
 export interface GameSettings {
@@ -320,6 +367,8 @@ export interface GameSettings {
   steeringDeadzone: number;
   steeringLinearity: number;
   wheelMaxAngleDeg: number;
+  tiltMaxAngleDeg?: number;
+  tiltZeroOffsetDeg?: number;
   autoThrottle: boolean;
   stabilityAssist: AssistLevel;
   brakingAssist: boolean;
@@ -332,6 +381,9 @@ export interface GameSettings {
   sfxVolume: number;
   graphicsQuality: GraphicsQuality;
   tvMode: boolean;
+  reducedMotion?: boolean;
+  highContrastHud?: boolean;
+  showAiDebugOverlay?: boolean;
   carSetup: CarTuningSetup;
   aiTuning: AiTuningCapabilities;
   autoApplyAiRecommendations: boolean;
@@ -350,6 +402,7 @@ export interface DriverStanding {
   finished: boolean;
   finishTimeMs: number | null;
   pitting: boolean;
+  penaltySeconds?: number;
 }
 
 export interface RaceConfig {
@@ -360,6 +413,24 @@ export interface RaceConfig {
   tireCompound: TireCompound;
   carEra: CarEraId;
   carVariantId?: string;
+  seed?: number;
+}
+
+export type RaceFlagState = 'GREEN' | 'YELLOW' | 'VSC' | 'SC' | 'RED' | 'BLUE' | 'CHEQUERED';
+
+export interface AiDebugCarOverlay {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  targetX: number;
+  targetZ: number;
+  brakePointX: number;
+  brakePointZ: number;
+  riskState: 'clear' | 'attack' | 'defend' | 'caution' | 'recover';
+  intentReason: string;
+  speedKmh: number;
 }
 
 export interface HudTelemetry {
@@ -373,6 +444,7 @@ export interface HudTelemetry {
   currentLapMs: number;
   lastLapMs: number | null;
   bestLapMs: number | null;
+  lapDeltaMs: number | null;
   lapInvalid: boolean;
   sectors: [SectorState, SectorState, SectorState];
   progressT: number;
@@ -389,16 +461,23 @@ export interface HudTelemetry {
   carEra: CarEraId;
   startLightsCount: number;
   raceStarted: boolean;
+  reactionTimeMs: number | null;
+  jumpStart: boolean;
   playerPosition: number;
   totalCars: number;
   standings: DriverStanding[];
   ersEnergy: number;
   ersActive: boolean;
+  ersAllowed: boolean;
+  ersLabel: string;
   drsAvailable: boolean;
   drsOpen: boolean;
+  drsAllowed: boolean;
   tireCompound: TireCompound;
   tireWear: number;
   pitting: boolean;
+  pitLimiterActive: boolean;
+  pitSpeedKmh: number;
   pitTimerSec: number;
   pitStopCount: number;
   overtakesCount: number;
@@ -406,11 +485,26 @@ export interface HudTelemetry {
   steerVisualDeg: number;
   gamepadConnected: boolean;
   copilotActive: boolean;
+  flagState: RaceFlagState;
+  blueFlagWarning: boolean;
+  trackLimitWarnings: number;
+  penaltySeconds: number;
+  damagePct: number;
+  punctureRisk: boolean;
+  performanceMode: boolean;
+  trackStatus: TrackSourceStatus;
+  trackStatusDetail?: string;
+  criticalAlert: {
+    code: 'FLAG' | 'PENALTY' | 'LIMITER' | 'DAMAGE' | 'WEAR' | 'BLUE' | 'OFFTRACK';
+    label: string;
+    severity: 'info' | 'warning' | 'danger';
+  } | null;
   lapEventSeq: number;
   lapEventKind: 'start' | 'lap' | 'final' | 'finish' | null;
   lapEventTitle: string | null;
   lapEventSub: string | null;
   aiLearnedKm: number;
+  aiDebugOverlays?: AiDebugCarOverlay[];
   aiTelemetry: {
     tireTempC: number;
     tirePeakWindowPct: number;

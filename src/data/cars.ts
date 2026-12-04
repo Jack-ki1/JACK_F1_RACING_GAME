@@ -301,7 +301,7 @@ export const CAR_ERAS: CarEraSpec[] = [
       dragCoeff: 0.00049,
       maxSpeedKmh: 346,
       steerGain: 1.14,
-      ersCapacity: 50,
+      ersCapacity: 0,
     },
     variants: [
       {

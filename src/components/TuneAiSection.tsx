@@ -83,7 +83,7 @@ const AI_SLIDERS: AiSliderDef[] = [
   },
   {
     key: 'neuralPaceScale',
-    label: 'Neural Pace Ceiling',
+    label: 'Target Pace Ceiling',
     hint: 'Global speed & corner-load authority',
     min: 0.75,
     max: 1.25,
@@ -307,10 +307,10 @@ export const TuneAiSection: React.FC<TuneAiSectionProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="text-[10.5px] font-semibold tracking-[0.13em] uppercase text-[#5b6269]">
-              Neural Calibration & Analysis
+              Driver Calibration &amp; Track Analysis
             </div>
             <h2 className="mt-0.5 text-[24px] font-light tracking-[-0.02em] leading-tight truncate">
-              Tune AI · {report.circuitName}
+              AI Strategy · {report.circuitName}
             </h2>
           </div>
           <button

@@ -124,6 +124,71 @@ function splatPixelLut(
   data[idx + 2] = (data[idx + 2] * inv256 + b * a256) >> 8;
 }
 
+// Fast deterministic toroidal value noise & Voronoi cellular helpers (zero allocations in hot loops)
+function toroidalHash(ix: number, iy: number, period: number, seed: number): number {
+  const px = ((ix % period) + period) % period;
+  const py = ((iy % period) + period) % period;
+  let h = (Math.imul(px, 374761393) + Math.imul(py, 668265263) + Math.imul(seed, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+function toroidalFbm(u: number, v: number, basePeriod: number, octaves: number, seed: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  let period = basePeriod;
+  for (let o = 0; o < octaves; o++) {
+    const x = u * period;
+    const y = v * period;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const a = toroidalHash(ix, iy, period, seed + o * 31);
+    const b = toroidalHash(ix + 1, iy, period, seed + o * 31);
+    const c = toroidalHash(ix, iy + 1, period, seed + o * 31);
+    const d = toroidalHash(ix + 1, iy + 1, period, seed + o * 31);
+    const val = a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    sum += val * amp;
+    norm += amp;
+    amp *= 0.5;
+    period *= 2;
+  }
+  return sum / norm;
+}
+
+function toroidalVoronoiEdge(u: number, v: number, cells: number, seed: number): { edge: number; cellId: number } {
+  const gx = u * cells;
+  const gy = v * cells;
+  const ix = Math.floor(gx);
+  const iy = Math.floor(gy);
+  let d1 = 8;
+  let d2 = 8;
+  let bestId = 0;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = ix + dx;
+      const cy = iy + dy;
+      const jx = toroidalHash(cx, cy, cells, seed);
+      const jy = toroidalHash(cx, cy, cells, seed + 97);
+      const px = cx + 0.15 + jx * 0.7 - gx;
+      const py = cy + 0.15 + jy * 0.7 - gy;
+      const dist = Math.hypot(px, py);
+      if (dist < d1) {
+        d2 = d1;
+        d1 = dist;
+        bestId = jx;
+      } else if (dist < d2) {
+        d2 = dist;
+      }
+    }
+  }
+  return { edge: Math.min(1, (d2 - d1) * 1.45), cellId: bestId };
+}
+
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTexturePack {
   const profile = getDeviceProfile();
   const compact = profile.isMobileOrTablet;
@@ -150,28 +215,32 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     return NOISE_FLOAT_LUT[lutCursor];
   };
 
-  // 1. Asphalt Albedo Map (multi-tone granite aggregate + rubber racing line + white track limits)
+  // 1. Asphalt Albedo Map (crisp multi-mineral tarmac aggregate + dark rubbered racing groove + FIA lines)
   const aSize = compact ? 256 : 512;
   const aScale = aSize / 512;
   const asphaltCanvas = document.createElement('canvas');
   asphaltCanvas.width = aSize;
   asphaltCanvas.height = aSize;
   const actx = asphaltCanvas.getContext('2d')!;
-  actx.fillStyle = '#2d3035';
-  actx.fillRect(0, 0, aSize, aSize);
-
-  const lineGrad = actx.createLinearGradient(0, 0, aSize, 0);
-  lineGrad.addColorStop(0, 'rgba(18, 20, 24, 0.25)');
-  lineGrad.addColorStop(0.18, 'rgba(26, 29, 34, 0.03)');
-  lineGrad.addColorStop(0.5, 'rgba(12, 13, 16, 0.36)');
-  lineGrad.addColorStop(0.82, 'rgba(26, 29, 34, 0.03)');
-  lineGrad.addColorStop(1, 'rgba(18, 20, 24, 0.25)');
-  actx.fillStyle = lineGrad;
-  actx.fillRect(0, 0, aSize, aSize);
-
-  const aImg = actx.getImageData(0, 0, aSize, aSize);
+  const aImg = actx.createImageData(aSize, aSize);
   const aData = aImg.data;
-  const stoneCount = compact ? 9500 : 34000;
+  for (let y = 0; y < aSize; y++) {
+    const v = y / aSize;
+    for (let x = 0; x < aSize; x++) {
+      const u = x / aSize;
+      const macro = toroidalFbm(u, v, 6, 3, 19);
+      const grain = toroidalHash((x * 13 + y * 7) | 0, (y * 19 - x * 5) | 0, 512, 41);
+      const groove = Math.exp(-Math.pow((u - 0.5) / 0.24, 2));
+      const shoulderDark = Math.exp(-Math.pow((u - 0.08) / 0.08, 2)) + Math.exp(-Math.pow((u - 0.92) / 0.08, 2));
+      const base = 46 + macro * 18 + (grain - 0.5) * 26 - groove * 13 - shoulderDark * 6;
+      const idx = (y * aSize + x) * 4;
+      aData[idx] = Math.max(16, Math.min(92, base + 1)) | 0;
+      aData[idx + 1] = Math.max(17, Math.min(94, base + 2)) | 0;
+      aData[idx + 2] = Math.max(20, Math.min(100, base + 6)) | 0;
+      aData[idx + 3] = 255;
+    }
+  }
+  const stoneCount = compact ? 7500 : 28000;
   for (let i = 0; i < stoneCount; i++) {
     const c1 = (i * 73) & LUT_MASK;
     const c2 = (i * 197 + 31) & LUT_MASK;
@@ -182,32 +251,29 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const r = ASPHALT_STONE_LUT[toneIdx];
     const g = ASPHALT_STONE_LUT[toneIdx + 1];
     const b = ASPHALT_STONE_LUT[toneIdx + 2];
-    splatPixelLut(aData, aSize, aSize, x, y, r, g, b, 72);
-    if (!compact && (i & 3) === 0) {
-      splatPixelLut(aData, aSize, aSize, x + 1, y, r, g, b, 61);
-    }
+    splatPixelLut(aData, aSize, aSize, x, y, r, g, b, 68);
   }
-  const marbleCount = compact ? 220 : 700;
+  const marbleCount = compact ? 220 : 800;
   for (let i = 0; i < marbleCount; i++) {
     const f1 = NOISE_FLOAT_LUT[(i * 97) & LUT_MASK];
     const f2 = NOISE_FLOAT_LUT[(i * 251 + 13) & LUT_MASK];
-    const edge = ((i & 1) === 0 ? 22 + f1 * 52 : 438 + f1 * 52) * aScale;
+    const edge = ((i & 1) === 0 ? 20 + f1 * 58 : 434 + f1 * 58) * aScale;
     const my = f2 * aSize;
-    for (let dy = 0; dy < 3; dy++) {
-      splatPixelLut(aData, aSize, aSize, edge, my + dy, 10, 11, 13, 77);
+    for (let dy = 0; dy < 4; dy++) {
+      splatPixelLut(aData, aSize, aSize, edge, my + dy, 10, 11, 14, 82);
     }
   }
   actx.putImageData(aImg, 0, 0);
 
   // Crisp FIA-style white track-limit lines
-  actx.fillStyle = '#f8fafc';
-  const linePad = Math.max(4, Math.round(8 * aScale));
-  const lineW = Math.max(5, Math.round(11 * aScale));
+  actx.fillStyle = '#f1f5f9';
+  const linePad = Math.max(4, Math.round(7 * aScale));
+  const lineW = Math.max(5, Math.round(10 * aScale));
   actx.fillRect(linePad, 0, lineW, aSize);
   actx.fillRect(aSize - linePad - lineW, 0, lineW, aSize);
   const asphaltMap = register(new THREE.CanvasTexture(asphaltCanvas), true, 1, 1);
 
-  // 1b. Asphalt Normal Map via pre-computed 2D Sobel Normal LUT (zero per-pixel square roots)
+  // 1b. Asphalt Normal Map via multi-scale aggregate relief + Sobel Normal LUT
   const nSize = compact ? 128 : 256;
   const normCanvas = document.createElement('canvas');
   normCanvas.width = nSize;
@@ -215,20 +281,28 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const nctx = normCanvas.getContext('2d')!;
   const nImg = nctx.createImageData(nSize, nSize);
   const nMask = nSize - 1;
+  const nHeight = new Float32Array(nSize * nSize);
   for (let y = 0; y < nSize; y++) {
-    const yU = ((y - 1) & nMask) * 31;
-    const yD = ((y + 1) & nMask) * 31;
-    const yRow = y * 31;
-    const dstRow = y * nSize;
+    const v = y / nSize;
     for (let x = 0; x < nSize; x++) {
-      const hL = NOISE_BYTE_LUT[(yRow + ((x - 1) & nMask) * 7) & LUT_MASK];
-      const hR = NOISE_BYTE_LUT[(yRow + ((x + 1) & nMask) * 7) & LUT_MASK];
-      const hU = NOISE_BYTE_LUT[(yU + x * 7) & LUT_MASK];
-      const hD = NOISE_BYTE_LUT[(yD + x * 7) & LUT_MASK];
-      const ix = ((hL - hR) >> 3) + SOBEL_HALF;
-      const iy = ((hU - hD) >> 3) + SOBEL_HALF;
+      const u = x / nSize;
+      const macro = toroidalFbm(u, v, 8, 2, 77);
+      const micro = NOISE_FLOAT_LUT[((y * 37 + x * 13) ^ (x * 7)) & LUT_MASK];
+      nHeight[y * nSize + x] = macro * 0.45 + micro * 0.55;
+    }
+  }
+  for (let y = 0; y < nSize; y++) {
+    const yU = (y - 1) & nMask;
+    const yD = (y + 1) & nMask;
+    for (let x = 0; x < nSize; x++) {
+      const hL = nHeight[y * nSize + ((x - 1) & nMask)];
+      const hR = nHeight[y * nSize + ((x + 1) & nMask)];
+      const hU = nHeight[yU * nSize + x];
+      const hD = nHeight[yD * nSize + x];
+      const ix = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hL - hR) * 42) + SOBEL_HALF));
+      const iy = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hU - hD) * 42) + SOBEL_HALF));
       const lutOff = (iy * SOBEL_BINS + ix) * 3;
-      const idx = (dstRow + x) * 4;
+      const idx = (y * nSize + x) * 4;
       nImg.data[idx] = SOBEL_NORMAL_LUT[lutOff];
       nImg.data[idx + 1] = SOBEL_NORMAL_LUT[lutOff + 1];
       nImg.data[idx + 2] = SOBEL_NORMAL_LUT[lutOff + 2];
@@ -238,29 +312,28 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   nctx.putImageData(nImg, 0, 0);
   const asphaltNormalMap = register(new THREE.CanvasTexture(normCanvas), false, 1, 1);
 
-  // 1c. Asphalt Roughness Map (LUT-driven linear)
+  // 1c. Asphalt Roughness Map (polished rubbered groove vs matte stone shoulder)
   const rSize = compact ? 128 : 256;
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = rSize;
   roughCanvas.height = rSize;
   const rctx = roughCanvas.getContext('2d')!;
-  rctx.fillStyle = '#c4c4c4';
-  rctx.fillRect(0, 0, rSize, rSize);
-  const rGrad = rctx.createLinearGradient(0, 0, rSize, 0);
-  rGrad.addColorStop(0, 'rgba(220,220,220,0.2)');
-  rGrad.addColorStop(0.5, 'rgba(135,135,135,0.45)');
-  rGrad.addColorStop(1, 'rgba(220,220,220,0.2)');
-  rctx.fillStyle = rGrad;
-  rctx.fillRect(0, 0, rSize, rSize);
-  const rImg = rctx.getImageData(0, 0, rSize, rSize);
+  const rImg = rctx.createImageData(rSize, rSize);
   const rData = rImg.data;
-  const rCount = compact ? 1800 : 6500;
-  for (let i = 0; i < rCount; i++) {
-    const v = 148 + ((NOISE_BYTE_LUT[(i * 59) & LUT_MASK] * 82) >> 8);
-    const rx = (NOISE_FLOAT_LUT[(i * 113) & LUT_MASK] * rSize) | 0;
-    const ry = (NOISE_FLOAT_LUT[(i * 229) & LUT_MASK] * rSize) | 0;
-    splatPixelLut(rData, rSize, rSize, rx, ry, v, v, v, 218);
-    splatPixelLut(rData, rSize, rSize, rx + 1, ry, v, v, v, 179);
+  for (let y = 0; y < rSize; y++) {
+    const v = y / rSize;
+    for (let x = 0; x < rSize; x++) {
+      const u = x / rSize;
+      const groove = Math.exp(-Math.pow((u - 0.5) / 0.23, 2));
+      const n = toroidalFbm(u, v, 8, 2, 131);
+      const gr = NOISE_FLOAT_LUT[(y * 41 + x * 17) & LUT_MASK];
+      const rv = Math.max(96, Math.min(240, 212 - groove * 76 + (n - 0.5) * 32 + (gr - 0.5) * 28)) | 0;
+      const idx = (y * rSize + x) * 4;
+      rData[idx] = rv;
+      rData[idx + 1] = rv;
+      rData[idx + 2] = rv;
+      rData[idx + 3] = 255;
+    }
   }
   rctx.putImageData(rImg, 0, 0);
   const asphaltRoughnessMap = register(new THREE.CanvasTexture(roughCanvas), false, 1, 1);
@@ -433,284 +506,184 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roctx.putImageData(roImg, 0, 0);
   const paintedRunoffMap = register(new THREE.CanvasTexture(runoffCanvas), true, 1, 1);
 
-  // 4. Natural Organic Circuit Grass & Turf Texture (multi-tone patchy meadow)
+  // 4. Seamless Multi-Octave Organic Meadow & Soil Turf Texture (zero flat circle stamps)
   const gSize = compact ? 256 : 512;
-  const gScale = gSize / 512;
   const grassCanvas = document.createElement('canvas');
   grassCanvas.width = gSize;
   grassCanvas.height = gSize;
   const gctx = grassCanvas.getContext('2d')!;
-  gctx.fillStyle = '#9aa984';
-  gctx.fillRect(0, 0, gSize, gSize);
-  const patchCount = compact ? 120 : 280;
-  for (let i = 0; i < patchCount; i++) {
-    const px = lutNext() * gSize;
-    const py = lutNext() * gSize;
-    const rad = (10 + lutNext() * 38) * gScale;
-    const mode = i % 3;
-    gctx.fillStyle =
-      mode === 0
-        ? 'rgba(214, 224, 186, 0.16)'
-        : mode === 1
-          ? 'rgba(78, 96, 62, 0.16)'
-          : 'rgba(132, 118, 86, 0.12)';
-    gctx.beginPath();
-    gctx.arc(px, py, rad, 0, Math.PI * 2);
-    gctx.fill();
-  }
-  const gImg = gctx.getImageData(0, 0, gSize, gSize);
+  const gImg = gctx.createImageData(gSize, gSize);
   const gData = gImg.data;
-  const grassSpecks = compact ? 5500 : 19000;
-  for (let i = 0; i < grassSpecks; i++) {
-    const gx = NOISE_FLOAT_LUT[(i * 61) & LUT_MASK] * gSize;
-    const gy = NOISE_FLOAT_LUT[(i * 181 + 11) & LUT_MASK] * gSize;
-    if ((i & 3) === 0) {
-      splatPixelLut(gData, gSize, gSize, gx, gy, 62, 78, 52, 60);
-    } else if ((i & 3) === 1) {
-      splatPixelLut(gData, gSize, gSize, gx, gy, 148, 134, 96, 42);
-    } else {
-      splatPixelLut(gData, gSize, gSize, gx, gy, 224, 232, 208, 44);
+  for (let y = 0; y < gSize; y++) {
+    const v = y / gSize;
+    for (let x = 0; x < gSize; x++) {
+      const u = x / gSize;
+      const patch = toroidalFbm(u, v, 5, 3, 17);
+      const blade = toroidalFbm(u * 2.0, v * 0.5, 16, 2, 53);
+      const soil = toroidalFbm(u + 0.37, v + 0.19, 10, 2, 91);
+      const micro = NOISE_FLOAT_LUT[((y * 43 + x * 19) ^ (x * 11)) & LUT_MASK];
+      const dryBlend = Math.max(0, Math.min(1, (soil - 0.52) * 2.2));
+      const lushBlend = Math.max(0, Math.min(1, (patch - 0.35) * 1.4));
+      let r = 178 + blade * 42 + (micro - 0.5) * 24 - lushBlend * 32;
+      let g = 196 + blade * 40 + (micro - 0.5) * 22 - lushBlend * 12;
+      let b = 152 + blade * 28 + (micro - 0.5) * 18 - lushBlend * 28;
+      // Blend subtle natural warm dry grass / earth spots
+      r = r * (1 - dryBlend * 0.35) + 196 * (dryBlend * 0.35);
+      g = g * (1 - dryBlend * 0.35) + 178 * (dryBlend * 0.35);
+      b = b * (1 - dryBlend * 0.35) + 132 * (dryBlend * 0.35);
+      const idx = (y * gSize + x) * 4;
+      gData[idx] = Math.max(40, Math.min(248, r)) | 0;
+      gData[idx + 1] = Math.max(45, Math.min(250, g)) | 0;
+      gData[idx + 2] = Math.max(32, Math.min(232, b)) | 0;
+      gData[idx + 3] = 255;
     }
   }
   gctx.putImageData(gImg, 0, 0);
   const grassMap = register(new THREE.CanvasTexture(grassCanvas), true, 140, 140);
 
-  // 4a-desert. Wind-rippled desert sand & limestone grain texture (SAND_TONE_LUT)
+  // 4a-desert. Wind-Rippled Desert Sand & Mineral Quartz Texture (toroidal phase ripples)
   const sandCanvas = document.createElement('canvas');
   sandCanvas.width = gSize;
   sandCanvas.height = gSize;
   const sctx = sandCanvas.getContext('2d')!;
-  sctx.fillStyle = '#d4c19c';
-  sctx.fillRect(0, 0, gSize, gSize);
-  for (let y = 0; y < gSize; y += Math.max(8, Math.round(16 * gScale))) {
-    sctx.fillStyle = 'rgba(165, 138, 96, 0.14)';
-    sctx.fillRect(0, y, gSize, Math.max(3, Math.round(6 * gScale)));
-  }
-  const sImg = sctx.getImageData(0, 0, gSize, gSize);
+  const sImg = sctx.createImageData(gSize, gSize);
   const sData = sImg.data;
-  const sandSpecks = compact ? 4500 : 15000;
-  for (let i = 0; i < sandSpecks; i++) {
-    const toneIdx = (NOISE_BYTE_LUT[(i * 331) & LUT_MASK] >> 2) * 3;
-    splatPixelLut(
-      sData,
-      gSize,
-      gSize,
-      NOISE_FLOAT_LUT[(i * 83) & LUT_MASK] * gSize,
-      NOISE_FLOAT_LUT[(i * 211) & LUT_MASK] * gSize,
-      SAND_TONE_LUT[toneIdx],
-      SAND_TONE_LUT[toneIdx + 1],
-      SAND_TONE_LUT[toneIdx + 2],
-      64
-    );
+  for (let y = 0; y < gSize; y++) {
+    const v = y / gSize;
+    for (let x = 0; x < gSize; x++) {
+      const u = x / gSize;
+      const warp = toroidalFbm(u, v, 4, 3, 211);
+      const ripple = Math.sin((v * 14 + u * 2 + warp * 2.8) * Math.PI * 2) * 0.5 + 0.5;
+      const mineral = toroidalFbm(u, v, 14, 2, 307);
+      const grain = NOISE_FLOAT_LUT[((y * 29 + x * 47) ^ (y * 13)) & LUT_MASK];
+      const base = 186 + ripple * 24 + (mineral - 0.5) * 26 + (grain - 0.5) * 18;
+      const idx = (y * gSize + x) * 4;
+      sData[idx] = Math.max(95, Math.min(248, base + 22)) | 0;
+      sData[idx + 1] = Math.max(85, Math.min(238, base + 4)) | 0;
+      sData[idx + 2] = Math.max(60, Math.min(212, base - 24)) | 0;
+      sData[idx + 3] = 255;
+    }
   }
   sctx.putImageData(sImg, 0, 0);
   const sandMap = register(new THREE.CanvasTexture(sandCanvas), true, 140, 140);
 
-  // 4b. Coarse Gravel Trap Texture with Deep Raked Ridges & Tire Grooves
+  // 4b. Coarse Crushed-Stone Gravel Trap Texture with Voronoi Pebbles & Raked Furrows
   const grSize = compact ? 128 : 256;
-  const grScale = grSize / 256;
   const gravCanvas = document.createElement('canvas');
   gravCanvas.width = grSize;
   gravCanvas.height = grSize;
   const grctx = gravCanvas.getContext('2d')!;
-  grctx.fillStyle = '#b4a58f';
-  grctx.fillRect(0, 0, grSize, grSize);
-  // Raked gravel trap furrow ridges (highlight + shadow ribs)
-  const rakeStep = Math.max(6, Math.round(12 * grScale));
-  for (let y = 0; y < grSize; y += rakeStep) {
-    grctx.fillStyle = 'rgba(64, 54, 42, 0.22)';
-    grctx.fillRect(0, y, grSize, Math.max(2, Math.round(4 * grScale)));
-    grctx.fillStyle = 'rgba(235, 224, 205, 0.16)';
-    grctx.fillRect(0, y + Math.max(2, Math.round(4 * grScale)), grSize, Math.max(1, Math.round(2 * grScale)));
-  }
-  // Raked tire drag grooves curving into the gravel bed
-  grctx.strokeStyle = 'rgba(46, 39, 31, 0.42)';
-  grctx.lineWidth = Math.max(2, Math.round(5 * grScale));
-  for (const offset of [0, 14 * grScale, 82 * grScale, 96 * grScale]) {
-    grctx.beginPath();
-    grctx.moveTo(0, (34 + offset) * grScale * (256 / grSize));
-    grctx.bezierCurveTo(
-      grSize * 0.35,
-      (52 + offset) * grScale * (256 / grSize),
-      grSize * 0.65,
-      (78 + offset) * grScale * (256 / grSize),
-      grSize,
-      (94 + offset) * grScale * (256 / grSize)
-    );
-    grctx.stroke();
-  }
-  const grImg = grctx.getImageData(0, 0, grSize, grSize);
+  const grImg = grctx.createImageData(grSize, grSize);
   const grData = grImg.data;
-  const grCount = compact ? 3200 : 12000;
-  for (let i = 0; i < grCount; i++) {
-    const toneIdx = (NOISE_BYTE_LUT[(i * 277) & LUT_MASK] >> 2) * 3;
-    const gx = NOISE_FLOAT_LUT[(i * 53) & LUT_MASK] * grSize;
-    const gy = NOISE_FLOAT_LUT[(i * 149) & LUT_MASK] * grSize;
-    splatPixelLut(
-      grData,
-      grSize,
-      grSize,
-      gx,
-      gy,
-      GRAVEL_TONE_LUT[toneIdx],
-      GRAVEL_TONE_LUT[toneIdx + 1],
-      GRAVEL_TONE_LUT[toneIdx + 2],
-      225
-    );
-    if (!compact && (i & 3) === 0) {
-      splatPixelLut(
-        grData,
-        grSize,
-        grSize,
-        gx + 1,
-        gy + 1,
-        GRAVEL_TONE_LUT[toneIdx] * 0.85,
-        GRAVEL_TONE_LUT[toneIdx + 1] * 0.85,
-        GRAVEL_TONE_LUT[toneIdx + 2] * 0.85,
-        180
-      );
+  for (let y = 0; y < grSize; y++) {
+    const v = y / grSize;
+    for (let x = 0; x < grSize; x++) {
+      const u = x / grSize;
+      const vor = toroidalVoronoiEdge(u, v, compact ? 18 : 28, 401);
+      const rake = Math.sin((v * 18 + Math.sin(u * Math.PI * 2) * 0.25) * Math.PI * 2) * 0.5 + 0.5;
+      const pebbleShade = 128 + vor.cellId * 56 + (vor.edge > 0.22 ? 12 : -28) + (rake - 0.5) * 24;
+      const idx = (y * grSize + x) * 4;
+      grData[idx] = Math.max(48, Math.min(235, pebbleShade + 12)) | 0;
+      grData[idx + 1] = Math.max(44, Math.min(226, pebbleShade + 4)) | 0;
+      grData[idx + 2] = Math.max(38, Math.min(210, pebbleShade - 10)) | 0;
+      grData[idx + 3] = 255;
     }
   }
   grctx.putImageData(grImg, 0, 0);
   const gravelMap = register(new THREE.CanvasTexture(gravCanvas), true, 1, 1);
 
-  // 4c. Dark Asphalt Runoff + Weathered Dirt/Rubber Kerb Edge + Natural Verge Transition
+  // 4c. Natural Asphalt Runoff Shoulder + Feathered Crushed Aggregate + Organic Turf Verge
   const vergeCanvas = document.createElement('canvas');
   vergeCanvas.width = grSize;
   vergeCanvas.height = grSize;
   const vctx = vergeCanvas.getContext('2d')!;
-  const vScale = grSize / 256;
-  // Outer turf edge (patchy olive-green & earth)
-  vctx.fillStyle = '#4e633b';
-  vctx.fillRect(0, 0, grSize, grSize);
-  // Dirt/rubber wear border strip
-  const dirtStart = Math.round(92 * vScale);
-  const dirtW = Math.round(48 * vScale);
-  const dirtGrad = vctx.createLinearGradient(dirtStart, 0, dirtStart + dirtW, 0);
-  dirtGrad.addColorStop(0, '#3a342c');
-  dirtGrad.addColorStop(0.5, '#594e3f');
-  dirtGrad.addColorStop(1, 'rgba(78, 99, 59, 0.0)');
-  vctx.fillStyle = dirtGrad;
-  vctx.fillRect(dirtStart, 0, dirtW, grSize);
-  // Dark weathered asphalt runoff shoulder
-  const asphaltStripW = Math.round(94 * vScale);
-  vctx.fillStyle = '#252930';
-  vctx.fillRect(0, 0, asphaltStripW, grSize);
-  // Rubber wear & scuffing near track edge
-  vctx.fillStyle = 'rgba(12, 14, 17, 0.35)';
-  vctx.fillRect(0, 0, Math.round(24 * vScale), grSize);
-  // Subtle drainage/expansion seams on tarmac shoulder
-  vctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-  vctx.fillRect(asphaltStripW - Math.round(6 * vScale), 0, Math.max(2, Math.round(4 * vScale)), grSize);
-  for (let y = 0; y < grSize; y += Math.round(32 * vScale)) {
-    vctx.fillStyle = 'rgba(18, 20, 24, 0.25)';
-    vctx.fillRect(0, y, asphaltStripW, Math.max(1, Math.round(2 * vScale)));
-  }
-  const vImg = vctx.getImageData(0, 0, grSize, grSize);
+  const vImg = vctx.createImageData(grSize, grSize);
   const vData = vImg.data;
-  const vCount = compact ? 1500 : 5000;
-  for (let i = 0; i < vCount; i++) {
-    const shade = (i & 1) === 0 ? 30 : 210;
-    splatPixelLut(
-      vData,
-      grSize,
-      grSize,
-      NOISE_FLOAT_LUT[(i * 67) & LUT_MASK] * grSize,
-      NOISE_FLOAT_LUT[(i * 179) & LUT_MASK] * grSize,
-      shade,
-      shade,
-      shade,
-      20
-    );
+  for (let y = 0; y < grSize; y++) {
+    const v = y / grSize;
+    for (let x = 0; x < grSize; x++) {
+      const u = x / grSize;
+      const n1 = toroidalFbm(u, v, 8, 3, 509);
+      const n2 = toroidalFbm(u, v, 16, 2, 613);
+      const edgeNoise = (n1 - 0.5) * 0.14;
+      // 0..0.34 weathered asphalt shoulder, 0.34..0.55 dirt/crushed stone curb, 0.55..1.0 organic turf
+      const toDirt = Math.max(0, Math.min(1, (u + edgeNoise - 0.26) / 0.14));
+      const toTurf = Math.max(0, Math.min(1, (u + edgeNoise - 0.48) / 0.24));
+      const asphaltTone = 38 + n2 * 18;
+      const dirtR = 88 + n2 * 32;
+      const dirtG = 78 + n2 * 28;
+      const dirtB = 64 + n2 * 22;
+      const turfR = 76 + n1 * 34;
+      const turfG = 98 + n1 * 38;
+      const turfB = 58 + n1 * 24;
+      let r = asphaltTone * (1 - toDirt) + dirtR * toDirt;
+      let g = (asphaltTone + 2) * (1 - toDirt) + dirtG * toDirt;
+      let b = (asphaltTone + 6) * (1 - toDirt) + dirtB * toDirt;
+      r = r * (1 - toTurf) + turfR * toTurf;
+      g = g * (1 - toTurf) + turfG * toTurf;
+      b = b * (1 - toTurf) + turfB * toTurf;
+      const idx = (y * grSize + x) * 4;
+      vData[idx] = Math.max(20, Math.min(220, r)) | 0;
+      vData[idx + 1] = Math.max(22, Math.min(220, g)) | 0;
+      vData[idx + 2] = Math.max(20, Math.min(200, b)) | 0;
+      vData[idx + 3] = 255;
+    }
   }
   vctx.putImageData(vImg, 0, 0);
   const vergeMap = register(new THREE.CanvasTexture(vergeCanvas), true, 1, 1);
 
-  // 4c-rock. Geological Stratified Cliff Face Texture (for steep terrain slopes & cuttings)
+  // 4c-rock. Toroidal Geological Stratified Cliff Face with Voronoi Angular Rock Fractures
   const rkSize = compact ? 128 : 256;
-  const rkScale = rkSize / 256;
   const rockCanvas = document.createElement('canvas');
   rockCanvas.width = rkSize;
   rockCanvas.height = rkSize;
   const rkctx = rockCanvas.getContext('2d')!;
-  rkctx.fillStyle = '#6c6862';
-  rkctx.fillRect(0, 0, rkSize, rkSize);
-  // Sedimentary horizontal/tilted strata bands
-  for (let y = 0; y < rkSize; y += Math.max(4, Math.round(9 * rkScale))) {
-    const tone = 82 + ((NOISE_BYTE_LUT[(y * 43) & LUT_MASK] * 48) >> 8);
-    rkctx.fillStyle = `rgba(${tone + 6}, ${tone}, ${tone - 8}, 0.45)`;
-    rkctx.fillRect(0, y, rkSize, Math.max(3, Math.round((4 + (y % 5)) * rkScale)));
-  }
-  // Vertical geological fractures & crevice shadows
-  rkctx.strokeStyle = 'rgba(26, 24, 22, 0.46)';
-  rkctx.lineWidth = Math.max(1, Math.round(2 * rkScale));
-  for (let f = 0; f < 16; f++) {
-    let fx = NOISE_FLOAT_LUT[(f * 97) & LUT_MASK] * rkSize;
-    rkctx.beginPath();
-    rkctx.moveTo(fx, 0);
-    for (let seg = 1; seg <= 6; seg++) {
-      fx += (NOISE_FLOAT_LUT[(f * 31 + seg * 19) & LUT_MASK] - 0.5) * 18 * rkScale;
-      rkctx.lineTo(fx, (seg / 6) * rkSize);
-    }
-    rkctx.stroke();
-  }
-  const rkImg = rkctx.getImageData(0, 0, rkSize, rkSize);
+  const rkImg = rkctx.createImageData(rkSize, rkSize);
   const rkData = rkImg.data;
-  const rkSpecks = compact ? 2200 : 7500;
-  for (let i = 0; i < rkSpecks; i++) {
-    const shade = 52 + ((NOISE_BYTE_LUT[(i * 193) & LUT_MASK] * 110) >> 8);
-    splatPixelLut(
-      rkData,
-      rkSize,
-      rkSize,
-      NOISE_FLOAT_LUT[(i * 79) & LUT_MASK] * rkSize,
-      NOISE_FLOAT_LUT[(i * 223) & LUT_MASK] * rkSize,
-      shade + 4,
-      shade,
-      shade - 6,
-      115
-    );
+  for (let y = 0; y < rkSize; y++) {
+    const v = y / rkSize;
+    for (let x = 0; x < rkSize; x++) {
+      const u = x / rkSize;
+      const warp = toroidalFbm(u, v, 5, 3, 701);
+      const strata = Math.sin((v * 9 + warp * 1.45) * Math.PI * 2) * 0.5 + 0.5;
+      const strataFine = Math.sin((v * 23 + u * 2 + warp * 2.1) * Math.PI * 2) * 0.5 + 0.5;
+      const vor = toroidalVoronoiEdge(u, v, compact ? 8 : 12, 809);
+      const fissure = Math.max(0, 1 - vor.edge * 4.2); // crisp angular crack AO
+      const grain = toroidalFbm(u, v, 20, 2, 907);
+      const tone =
+        (98 + strata * 34 + strataFine * 18 + (vor.cellId - 0.5) * 28 + (grain - 0.5) * 28) *
+        (1 - fissure * 0.58);
+      const idx = (y * rkSize + x) * 4;
+      rkData[idx] = Math.max(22, Math.min(232, tone + 5)) | 0;
+      rkData[idx + 1] = Math.max(22, Math.min(228, tone + 1)) | 0;
+      rkData[idx + 2] = Math.max(20, Math.min(224, tone - 5)) | 0;
+      rkData[idx + 3] = 255;
+    }
   }
   rkctx.putImageData(rkImg, 0, 0);
   const rockCliffMap = register(new THREE.CanvasTexture(rockCanvas), true, 1, 1);
 
-  // 4c-dirt. Patchy Dirt, Trampled Earth & Rubber Wear Texture (kerb & runoff transition)
+  // 4c-dirt. Organic Trampled Earth, Gravel Scree & Rubber Dust Texture
   const dtCanvas = document.createElement('canvas');
   dtCanvas.width = rkSize;
   dtCanvas.height = rkSize;
   const dtctx = dtCanvas.getContext('2d')!;
-  dtctx.fillStyle = '#5f5343';
-  dtctx.fillRect(0, 0, rkSize, rkSize);
-  for (let i = 0; i < (compact ? 45 : 110); i++) {
-    const px = lutNext() * rkSize;
-    const py = lutNext() * rkSize;
-    const rad = (8 + lutNext() * 24) * rkScale;
-    dtctx.fillStyle =
-      i % 3 === 0
-        ? 'rgba(42, 38, 34, 0.25)'
-        : i % 3 === 1
-          ? 'rgba(116, 102, 78, 0.22)'
-          : 'rgba(72, 86, 54, 0.2)';
-    dtctx.beginPath();
-    dtctx.arc(px, py, rad, 0, Math.PI * 2);
-    dtctx.fill();
-  }
-  const dtImg = dtctx.getImageData(0, 0, rkSize, rkSize);
+  const dtImg = dtctx.createImageData(rkSize, rkSize);
   const dtData = dtImg.data;
-  const dtSpecks = compact ? 1800 : 6200;
-  for (let i = 0; i < dtSpecks; i++) {
-    const toneIdx = (NOISE_BYTE_LUT[(i * 167) & LUT_MASK] >> 2) * 3;
-    splatPixelLut(
-      dtData,
-      rkSize,
-      rkSize,
-      NOISE_FLOAT_LUT[(i * 41) & LUT_MASK] * rkSize,
-      NOISE_FLOAT_LUT[(i * 137) & LUT_MASK] * rkSize,
-      GRAVEL_TONE_LUT[toneIdx] * 0.72,
-      GRAVEL_TONE_LUT[toneIdx + 1] * 0.68,
-      GRAVEL_TONE_LUT[toneIdx + 2] * 0.62,
-      96
-    );
+  for (let y = 0; y < rkSize; y++) {
+    const v = y / rkSize;
+    for (let x = 0; x < rkSize; x++) {
+      const u = x / rkSize;
+      const n1 = toroidalFbm(u, v, 6, 3, 1013);
+      const n2 = toroidalFbm(u, v, 16, 2, 1109);
+      const vor = toroidalVoronoiEdge(u, v, compact ? 14 : 20, 1217);
+      const shade = 78 + n1 * 38 + (n2 - 0.5) * 26 + (vor.cellId - 0.5) * 16;
+      const idx = (y * rkSize + x) * 4;
+      dtData[idx] = Math.max(30, Math.min(200, shade + 12)) | 0;
+      dtData[idx + 1] = Math.max(28, Math.min(190, shade + 2)) | 0;
+      dtData[idx + 2] = Math.max(24, Math.min(165, shade - 12)) | 0;
+      dtData[idx + 3] = 255;
+    }
   }
   dtctx.putImageData(dtImg, 0, 0);
   const dirtWearMap = register(new THREE.CanvasTexture(dtCanvas), true, 1, 1);
