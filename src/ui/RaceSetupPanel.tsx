@@ -77,7 +77,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                     carVariantId: car.variants[0].id,
                   })
                 }
-                className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer tabular-nums ${
+                className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer tabular-nums ${
                   raceConfig.carEra === car.id
                     ? 'bg-white/95 text-[#1a1d20] font-semibold shadow-xs'
                     : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -96,7 +96,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
           <button
             type="button"
             onClick={onOpenShowroom}
-            className="inline-flex items-center gap-0.5 text-[#1a1d20] font-medium hover:underline shrink-0 cursor-pointer"
+            className="min-h-[36px] inline-flex items-center gap-0.5 text-[#1a1d20] font-medium hover:underline shrink-0 cursor-pointer"
           >
             <span>3D Showroom</span>
             <ChevronRight className="w-3 h-3" />
@@ -118,7 +118,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               type="button"
               aria-pressed={raceConfig.mode === m.id}
               onClick={() => onChangeRaceConfig({ ...raceConfig, mode: m.id })}
-              className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer whitespace-nowrap ${
                 raceConfig.mode === m.id
                   ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                   : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -141,7 +141,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                   type="button"
                   aria-pressed={raceConfig.totalLaps === laps}
                   onClick={() => onChangeRaceConfig({ ...raceConfig, totalLaps: laps })}
-                  className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer tabular-nums ${
+                  className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer tabular-nums ${
                     raceConfig.totalLaps === laps
                       ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                       : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -162,7 +162,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                   type="button"
                   aria-pressed={raceConfig.difficulty === diff}
                   onClick={() => onChangeRaceConfig({ ...raceConfig, difficulty: diff })}
-                  className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer whitespace-nowrap ${
                     raceConfig.difficulty === diff
                       ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                       : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -185,7 +185,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               type="button"
               aria-pressed={raceConfig.weather === w}
               onClick={() => onChangeRaceConfig({ ...raceConfig, weather: w })}
-              className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer ${
+              className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer ${
                 raceConfig.weather === w
                   ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                   : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -206,7 +206,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               type="button"
               aria-pressed={raceConfig.tireCompound === comp}
               onClick={() => onChangeRaceConfig({ ...raceConfig, tireCompound: comp })}
-              className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                 raceConfig.tireCompound === comp
                   ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                   : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -234,7 +234,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               type="button"
               aria-pressed={steeringSensitivity === val}
               onClick={() => onChangeSteering(val)}
-              className={`py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer tabular-nums ${
+              className={`min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] transition-all cursor-pointer tabular-nums ${
                 steeringSensitivity === val
                   ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                   : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -255,7 +255,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               type="button"
               aria-pressed={timePreset === preset}
               onClick={() => onChangeTime(preset)}
-              className={`py-1.5 text-[11px] rounded-[9px] transition-all cursor-pointer whitespace-nowrap ${
+              className={`min-h-[40px] py-1.5 text-[11px] rounded-[9px] transition-all cursor-pointer whitespace-nowrap ${
                 timePreset === preset
                   ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                   : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -269,14 +269,14 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
 
       <div className="flex items-center gap-3">
         <span className="w-[62px] shrink-0 text-[12px] text-[#555b62]">Camera</span>
-        <div className="flex-1 flex items-center gap-1 p-1 rounded-[12px] bg-black/[0.07] overflow-x-auto no-scrollbar">
+        <div className="flex-1 flex items-center gap-1 p-1 rounded-[12px] bg-black/[0.07] overflow-x-auto no-scrollbar touch-pan-x">
           {CAMERA_OPTIONS.map((mode) => (
             <button
               key={mode}
               type="button"
               aria-pressed={cameraMode === mode}
               onClick={() => onChangeCamera(mode)}
-              className={`px-2 py-1 text-[11px] rounded-[8px] transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] px-2.5 py-1.5 text-[11px] rounded-[8px] transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 cameraMode === mode
                   ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs'
                   : 'text-[#4c5258] hover:text-[#1a1d20]'
@@ -288,9 +288,9 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center gap-3 pt-1">
+      <div className="flex items-center gap-2 pt-0.5">
         <span className="w-[62px] shrink-0 text-[12px] text-[#555b62]">Livery</span>
-        <div className="flex-1 flex items-center justify-between gap-1.5">
+        <div className="flex-1 flex flex-wrap items-center justify-between gap-0.5">
           {LIVERIES.map((liv) => {
             const active = selectedLivery.id === liv.id;
             return (
@@ -301,13 +301,17 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                 aria-label={liv.name}
                 aria-pressed={active}
                 onClick={() => onChangeLivery(liv)}
-                className={`w-6 h-6 rounded-full transition-transform cursor-pointer border border-black/15 ${
-                  active
-                    ? 'ring-2 ring-[#1a1d20] ring-offset-2 ring-offset-[#e5e8ea] scale-105'
-                    : 'hover:scale-110'
-                }`}
-                style={{ backgroundColor: liv.primary }}
-              />
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer"
+              >
+                <span
+                  className={`w-6 h-6 rounded-full transition-transform border border-black/15 ${
+                    active
+                      ? 'ring-2 ring-[#1a1d20] ring-offset-2 ring-offset-[#e5e8ea] scale-110'
+                      : 'hover:scale-110'
+                  }`}
+                  style={{ backgroundColor: liv.primary }}
+                />
+              </button>
             );
           })}
         </div>

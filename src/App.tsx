@@ -313,6 +313,16 @@ export default function App() {
     engineRef.current?.setCameraMode(c);
   }, []);
 
+  const handleCycleCamera = useCallback(() => {
+    const order: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
+    const next = order[(order.indexOf(cameraMode) + 1) % order.length];
+    handleChangeCamera(next);
+  }, [cameraMode, handleChangeCamera]);
+
+  const handleResetCar = useCallback(() => {
+    engineRef.current?.resetCar();
+  }, []);
+
   const handleCycleTime = useCallback(() => {
     const order: TimePreset[] = ['Auto', 'Dawn', 'Day', 'Dusk', 'Night'];
     const next = order[(order.indexOf(timePreset) + 1) % order.length];
@@ -517,6 +527,8 @@ export default function App() {
           timePreset={timePreset}
           settings={settings}
           onTogglePause={handleTogglePause}
+          onCycleCamera={handleCycleCamera}
+          onResetCar={handleResetCar}
           onCycleTime={handleCycleTime}
           onToggleMute={handleToggleMute}
           onToggleAutopilot={handleToggleAutopilot}
@@ -535,6 +547,7 @@ export default function App() {
         <Suspense fallback={null}>
           <LazyRaceResultsModal
             circuit={selectedCircuit}
+            loadedTrack={loadedTrack}
             mode={raceConfig.mode}
             summary={finishData}
             bestLapMs={telemetry.bestLapMs}

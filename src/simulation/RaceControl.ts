@@ -1,8 +1,10 @@
 import { createInitialRaceControl, RaceControlState } from '../domain/raceState';
 import { VehicleAuthoritativeState } from '../domain/vehicleState';
 import { isSInDrsZone, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
+import { getDesignSampleAtS } from '../track/TrackDesign';
 import { GameMode, RaceConfig, TrackData } from '../types/racing';
 import { CollisionEvent } from './CollisionWorld';
+import { resolvePitCorridorEnvelope } from './WheelContact';
 
 export interface RaceControlStepResult {
   startLightTick: number | null; // 1..5 on new light, 0 on lights out
@@ -111,9 +113,16 @@ export class RaceControl {
       this.state.reactionTimeMs = Math.max(0, Math.round(simTimeMs - this.state.lightsOutSimMs));
     }
 
-    // 2. Track limits warning & +5s penalty system
+    // 2. Track limits warning & +5s penalty system driven by single-truth TrackDesign legal edges
     if (this.state.raceStarted && !player.inPitLane && !player.pitting) {
-      const outsideLimits = Math.abs(player.lateralOffsetM) > TRACK_HALF_WIDTH_M + 1.1;
+      const dsgn = track.design ? getDesignSampleAtS(track, player.s) : null;
+      const pitEnv = resolvePitCorridorEnvelope(track.design, player.s, track.totalLength, player.lateralOffsetM);
+      const legalBound = dsgn
+        ? player.lateralOffsetM < 0
+          ? dsgn.legalLeftM
+          : dsgn.legalRightM
+        : TRACK_HALF_WIDTH_M + 1.1;
+      const outsideLimits = !pitEnv.isInsidePitCorridor && Math.abs(player.lateralOffsetM) > legalBound;
       if (outsideLimits && !this.offTrackViolationActive && player.forwardSpeedMs > 12) {
         this.offTrackViolationActive = true;
         this.state.trackLimitWarnings += 1;
@@ -126,7 +135,7 @@ export class RaceControl {
       }
     }
 
-    // 3. Pit lane entry, limiter, and box service timers for all cars
+    // 3. Pit lane entry, limiter, and box service timers for all cars (TrackDesign.pitPath physical corridor + pit button)
     const pitRange = track.pitLaneRange ?? {
       entryS: track.totalLength * 0.935,
       boxS: track.totalLength * 0.985,
@@ -136,6 +145,26 @@ export class RaceControl {
 
     for (let i = 0; i < allCars.length; i++) {
       const car = allCars[i];
+      const pitEnv = resolvePitCorridorEnvelope(track.design, car.s, track.totalLength, car.lateralOffsetM);
+      const trackSideEdge = track.design
+        ? car.lateralOffsetM < 0
+          ? getDesignSampleAtS(track, car.s).halfWidthLeftM
+          : getDesignSampleAtS(track, car.s).halfWidthRightM
+        : TRACK_HALF_WIDTH_M;
+
+      // Auto-engage pit lane when physically driving off main straight into TrackDesign pit corridor
+      if (
+        this.state.raceStarted &&
+        !car.inPitLane &&
+        !car.pitting &&
+        pitEnv.isInsidePitCorridor &&
+        Math.abs(car.lateralOffsetM) > trackSideEdge + 1.2 &&
+        car.forwardSpeedMs > 3
+      ) {
+        car.inPitLane = true;
+        if (car.isPlayer) out.pitEntered = true;
+      }
+
       if (car.pitting) {
         car.pitTimerSec = Math.max(0, car.pitTimerSec - dt);
         if (car.pitTimerSec <= 0) {
@@ -150,6 +179,18 @@ export class RaceControl {
           car.pitStopCount += 1;
           if (car.isPlayer) out.pitBoxComplete = true;
         }
+      } else if (
+        car.inPitLane &&
+        pitEnv.isAtPitBox &&
+        Math.abs(car.forwardSpeedMs) < 16 &&
+        car.pitTimerSec <= 0 &&
+        car.lapNumber >= 1
+      ) {
+        // Trigger physical box stop if player drove into pit lane and slowed at pit box
+        if (car.isPlayer && Math.abs(car.forwardSpeedMs) < 8) {
+          car.pitting = true;
+          car.pitTimerSec = 2.4;
+        }
       }
 
       if (car.inPitLane) {
@@ -159,8 +200,10 @@ export class RaceControl {
           out.newPenaltySec = 5;
           this.pitViolationCooldownSec = 4;
         }
-        // Check pit exit
-        const pastExit = car.s > pitRange.exitS && car.s < pitRange.entryS * 0.5;
+        // Check pit exit (either crossing pit exit S line or cleanly returning onto main straight after exit)
+        const pastExit =
+          (car.s > pitRange.exitS && car.s < pitRange.entryS * 0.5) ||
+          (!pitEnv.inPitWindow && Math.abs(car.lateralOffsetM) <= trackSideEdge + 0.8);
         if (pastExit && !car.pitting) {
           car.inPitLane = false;
           if (car.isPlayer) out.pitExited = true;

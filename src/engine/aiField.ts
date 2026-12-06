@@ -12,6 +12,7 @@ import {
   getInterpolatedPose,
   stepVehicleDynamics,
 } from '../simulation/VehicleModel';
+import { getCarEraSpec } from '../data/cars';
 import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
   AiDebugCarOverlay,
@@ -62,6 +63,10 @@ interface AiAgentRuntime {
   quaternion: THREE.Quaternion;
   forward: THREE.Vector3;
 }
+
+const _wheelLoadsScratch: [number, number, number, number] = [1850, 1850, 2150, 2150];
+const _wheelTempsScratch: [number, number, number, number] = [260, 260, 250, 250];
+const _wheelBumpsScratch: [number, number, number, number] = [0, 0, 0, 0];
 
 const _up = new THREE.Vector3(0, 1, 0);
 const _lookMat = new THREE.Matrix4();
@@ -357,7 +362,8 @@ export class AiFieldManager {
         }
       }
 
-      a.wheelSpin += (v.forwardSpeedMs / 0.35) * dt;
+      const wheelRad = Math.max(0.28, getCarEraSpec(this.currentEra).wheelRadiusRear);
+      a.wheelSpin += (v.forwardSpeedMs / wheelRad) * dt;
       a.steerVisual = THREE.MathUtils.clamp(cmd.steer * 0.3, -0.32, 0.32);
     }
   }
@@ -398,6 +404,19 @@ export class AiFieldManager {
 
     a.rig.group.position.copy(a.position);
     a.rig.group.quaternion.copy(a.quaternion);
+    _wheelLoadsScratch[0] = v.wheels[0].normalLoadN;
+    _wheelLoadsScratch[1] = v.wheels[1].normalLoadN;
+    _wheelLoadsScratch[2] = v.wheels[2].normalLoadN;
+    _wheelLoadsScratch[3] = v.wheels[3].normalLoadN;
+    _wheelTempsScratch[0] = v.wheels[0].brakeTempC;
+    _wheelTempsScratch[1] = v.wheels[1].brakeTempC;
+    _wheelTempsScratch[2] = v.wheels[2].brakeTempC;
+    _wheelTempsScratch[3] = v.wheels[3].brakeTempC;
+    _wheelBumpsScratch[0] = v.wheels[0].bumpOffsetM ?? 0;
+    _wheelBumpsScratch[1] = v.wheels[1].bumpOffsetM ?? 0;
+    _wheelBumpsScratch[2] = v.wheels[2].bumpOffsetM ?? 0;
+    _wheelBumpsScratch[3] = v.wheels[3].bumpOffsetM ?? 0;
+    const rideDeltaM = ((v.rideHeightMm ?? 28) - 28) * 0.001;
     a.rig.updateVisuals(
       a.wheelSpin,
       a.steerVisual,
@@ -406,7 +425,11 @@ export class AiFieldManager {
       v.pitch,
       v.roll,
       v.drsOpen,
-      rainBlink
+      rainBlink,
+      _wheelTempsScratch,
+      _wheelLoadsScratch,
+      _wheelBumpsScratch,
+      rideDeltaM
     );
     void _up;
     void _vRight;

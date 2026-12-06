@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { getEraRuleset } from '../domain/rulesets';
 import { buildTrackAiAnalysisReport } from '../engine/ai/trackLearningAnalyzer';
+import { evaluateAero } from '../simulation/AeroModel';
 import {
   exportProfileBundle,
   importProfileBundle,
@@ -294,6 +295,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     ];
   }, [setup, eraRules.hasHybridErs]);
 
+  const aeroTelemetry = useMemo(
+    () =>
+      evaluateAero({
+        eraId: raceConfig.carEra,
+        setup,
+        forwardSpeedMs: 82, // 295 km/h high-speed reference load
+        lateralSpeedMs: 0,
+        curvAbs: 0.002,
+        grade: 0,
+        drsOpen: false,
+        leadGapM: Infinity,
+        leadLateralDeltaM: 0,
+        frontWingDamageLoss: 0,
+        floorDamageLoss: 0,
+        prevFloorStallFactor: 0,
+      }),
+    [raceConfig.carEra, setup]
+  );
+
   return (
     <ModalShell
       titleId="settings-modal-title"
@@ -301,12 +321,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onClose={onContinue}
     >
       {/* Header */}
-      <div className="px-4 sm:px-6 py-4 border-b border-black/[0.08] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-black/[0.08] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div>
-          <div className="text-[10.5px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
+          <div className="text-[10px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
             {inRace ? 'RACE PAUSED' : 'GARAGE & CONTROLS'} · {circuit.name} · JR-{raceConfig.carEra.slice(-2)}
           </div>
-          <h2 id="settings-modal-title" className="text-[22px] sm:text-[26px] font-light tracking-[-0.02em] leading-tight">
+          <h2 id="settings-modal-title" className="text-[19px] sm:text-[26px] font-light tracking-[-0.02em] leading-tight">
             Car Setup &amp; Game Settings
           </h2>
         </div>
@@ -401,6 +421,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
               ))}
+            </div>
+
+            <div className="px-4 py-2.5 rounded-[14px] bg-black/[0.04] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#3d4349]">
+              <span>
+                Aero Balance (295 km/h):{' '}
+                <strong className="font-mono-tabular text-[#1a1d20]">
+                  {aeroTelemetry.aeroBalancePct.toFixed(1)}% Front
+                </strong>
+              </span>
+              <span>
+                Dynamic Floor Clearance:{' '}
+                <strong className="font-mono-tabular text-[#1a1d20]">
+                  {aeroTelemetry.effectiveRideHeightMm.toFixed(1)} mm
+                </strong>
+              </span>
+              <span>
+                Underfloor Flow:{' '}
+                <strong
+                  className={
+                    aeroTelemetry.groundEffectStalled
+                      ? 'text-red-600'
+                      : aeroTelemetry.floorStallFactor > 0.05
+                        ? 'text-amber-700'
+                        : 'text-emerald-700'
+                  }
+                >
+                  {aeroTelemetry.groundEffectStalled
+                    ? 'Stall Risk (Raise Ride Height)'
+                    : aeroTelemetry.floorStallFactor > 0.05
+                      ? 'Borderline Seal'
+                      : 'Sealed Venturi Suction'}
+                </strong>
+              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -519,7 +572,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       key={gr}
                       type="button"
                       onClick={() => updateCarSetup({ gearRatio: gr })}
-                      className={`py-2 rounded-lg text-[12px] cursor-pointer ${
+                      className={`min-h-[42px] py-2 rounded-lg text-[12px] cursor-pointer ${
                         setup.gearRatio === gr
                           ? 'bg-white font-semibold shadow-xs'
                           : 'text-[#4c5258]'
@@ -546,7 +599,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           key={mode}
                           type="button"
                           onClick={() => updateCarSetup({ ersMode: mode })}
-                          className={`py-2 rounded-lg text-[11.5px] cursor-pointer ${
+                          className={`min-h-[42px] py-2 rounded-lg text-[11.5px] cursor-pointer ${
                             setup.ersMode === mode
                               ? 'bg-white font-semibold shadow-xs'
                               : 'text-[#4c5258]'
@@ -620,7 +673,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         key={v}
                         type="button"
                         onClick={() => onChangeSteering(v)}
-                        className={`py-1.5 rounded-lg text-[12px] cursor-pointer ${
+                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] cursor-pointer ${
                           steeringSensitivity === v
                             ? 'bg-white font-semibold shadow-xs'
                             : 'text-[#4c5258]'
@@ -689,10 +742,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+              <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
                 <h4 className="text-[13px] font-semibold">Driving Assists</h4>
 
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
                   <div>
                     <div className="text-[13px] font-medium">Auto-Accelerate</div>
                     <div className="text-[11px] text-[#555b62]">
@@ -705,11 +758,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, autoThrottle: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                 </label>
 
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
                   <div>
                     <div className="text-[13px] font-medium">Corner Braking Assist</div>
                     <div className="text-[11px] text-[#555b62]">
@@ -722,11 +775,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, brakingAssist: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                 </label>
 
-                <label className="flex items-center justify-between gap-3 cursor-pointer">
+                <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
                   <div>
                     <div className="text-[13px] font-medium">Adaptive Co-Pilot Assist</div>
                     <div className="text-[11px] text-[#555b62]">
@@ -739,7 +792,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, copilotAssist: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                 </label>
 
@@ -751,7 +804,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         key={lvl}
                         type="button"
                         onClick={() => onUpdateSettings({ ...settings, stabilityAssist: lvl })}
-                        className={`py-1.5 rounded-lg text-[12px] cursor-pointer ${
+                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] cursor-pointer ${
                           settings.stabilityAssist === lvl
                             ? 'bg-white font-semibold shadow-xs'
                             : 'text-[#4c5258]'
@@ -900,18 +953,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+              <label className="min-h-[44px] flex items-center justify-between gap-3 pt-1 cursor-pointer">
                 <div>
                   <div className="text-[13px] font-medium">Live Virtual Rear-View Mirror</div>
                   <div className="text-[11px] text-[#555b62]">
-                    Top-center live rear camera picture-in-picture (hardware GPU)
+                    Top-center live rear camera picture-in-picture (desktop hardware GPU)
                   </div>
                 </div>
                 <input
                   type="checkbox"
                   checked={settings.cameraTuning.rearMirror}
                   onChange={(e) => setCamTune('rearMirror', e.target.checked)}
-                  className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                  className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                 />
               </label>
             </div>
@@ -968,54 +1021,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ).map((panel) => (
                   <label
                     key={panel.key}
-                    className="flex items-center gap-2.5 px-3 min-h-[42px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]"
+                    className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]"
                   >
                     <input
                       type="checkbox"
                       checked={Boolean(settings.hudLayout[panel.key])}
                       onChange={(e) => setHudFlag(panel.key, e.target.checked)}
-                      className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                      className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                     />
                     <span>{panel.label}</span>
                   </label>
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-black/10">
-                <label className="flex items-center gap-2.5 px-3 min-h-[42px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-black/10">
+                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
                   <input
                     type="checkbox"
                     checked={Boolean(settings.highContrastHud)}
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, highContrastHud: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                   <span>High Contrast HUD</span>
                 </label>
 
-                <label className="flex items-center gap-2.5 px-3 min-h-[42px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
+                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
                   <input
                     type="checkbox"
                     checked={Boolean(settings.reducedMotion)}
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, reducedMotion: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                   <span>Reduced Motion UI</span>
                 </label>
 
-                <label className="flex items-center gap-2.5 px-3 min-h-[42px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
+                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
                   <input
                     type="checkbox"
                     checked={Boolean(settings.showAiDebugOverlay)}
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, showAiDebugOverlay: e.target.checked })
                     }
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                   <span>AI Planner Debug</span>
+                </label>
+
+                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.showTrackDebugOverlay)}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, showTrackDebugOverlay: e.target.checked })
+                    }
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
+                  />
+                  <span>Track Design Debug</span>
                 </label>
               </div>
             </div>
@@ -1106,7 +1171,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         key={u}
                         type="button"
                         onClick={() => onUpdateSettings({ ...settings, speedUnit: u })}
-                        className={`py-1.5 rounded-lg text-[12px] uppercase cursor-pointer ${
+                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] uppercase cursor-pointer ${
                           settings.speedUnit === u
                             ? 'bg-white font-semibold shadow-xs'
                             : 'text-[#4c5258]'
@@ -1126,7 +1191,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         key={q}
                         type="button"
                         onClick={() => onUpdateSettings({ ...settings, graphicsQuality: q })}
-                        className={`py-1.5 rounded-lg text-[12px] cursor-pointer ${
+                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] cursor-pointer ${
                           settings.graphicsQuality === q
                             ? 'bg-white font-semibold shadow-xs'
                             : 'text-[#4c5258]'
@@ -1138,7 +1203,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                 </div>
 
-                <label className="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+                <label className="min-h-[44px] flex items-center justify-between gap-3 pt-1 cursor-pointer">
                   <div>
                     <div className="text-[13px] font-medium">Smart TV / Couch Mode</div>
                     <div className="text-[11px] text-[#555b62]">
@@ -1160,7 +1225,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         },
                       });
                     }}
-                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                 </label>
               </div>

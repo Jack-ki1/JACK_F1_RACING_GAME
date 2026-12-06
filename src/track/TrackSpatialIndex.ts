@@ -171,11 +171,27 @@ export class TrackSpatialIndex {
     const sRaw = p0.s + dsStep * segT;
     const s = ((sRaw % totalLen) + totalLen) % totalLen;
 
-    // Account for track banking (lateralOffset * right.y) and raised curb profile so wheels never sink
+    // Account for track banking (lateralOffset * right.y) and authored asymmetric curb profiles so wheels never sink
+    const dsgn = this.track.design?.samples[bestIdx];
+    const halfLeft = dsgn ? dsgn.halfWidthLeftM : 7.2;
+    const halfRight = dsgn ? dsgn.halfWidthRightM : 7.2;
+    const edgeDist = lateralOffsetM < 0 ? halfLeft : halfRight;
+    const curbWidth = dsgn
+      ? lateralOffsetM < 0
+        ? dsgn.curbLeftWidthM
+        : dsgn.curbRightWidthM
+      : 1.15;
+    const curbHeight = dsgn
+      ? lateralOffsetM < 0
+        ? dsgn.curbLeftHeightM
+        : dsgn.curbRightHeightM
+      : 0.048;
+
     const absLat = Math.abs(lateralOffsetM);
+    const overEdge = absLat - (edgeDist - 0.12);
     const curbLift =
-      absLat > 7.1 && absLat < 8.3
-        ? 0.018 + Math.min(1, (absLat - 7.1) / 1.15) * 0.03
+      overEdge > 0 && overEdge < curbWidth
+        ? curbHeight * (0.35 + 0.65 * Math.sin(Math.min(1, overEdge / Math.max(0.2, curbWidth)) * Math.PI * 0.5))
         : 0;
     const surfaceY = cy + lateralOffsetM * ry + curbLift;
 

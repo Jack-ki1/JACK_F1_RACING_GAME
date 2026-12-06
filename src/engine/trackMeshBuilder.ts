@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { TrackData } from '../types/racing';
+import { resolveRaceSignals } from '../domain/raceSignals';
+import { ensureTrackDesign, TrackDesignData } from '../track/TrackDesign';
+import { RaceFlagState, TrackData, WeatherMode } from '../types/racing';
 import { getDeviceProfile } from './deviceProfile';
 import { populateFoliageAndProps } from './foliageAndProps';
 import { ProceduralTexturePack } from './proceduralTextures';
@@ -19,7 +21,9 @@ export interface TrackSceneHandle {
   ) => void;
   setWetMode: (wet: boolean) => void;
   setStartLights: (litCount: number) => void;
-  updateTime?: (timeSec: number) => void;
+  setTrackDebugVisible: (visible: boolean) => void;
+  setRaceSignals?: (flagState: RaceFlagState, weather: WeatherMode, drsActive: boolean, timeSec?: number) => void;
+  updateTime?: (timeSec: number, cameraPos?: THREE.Vector3) => void;
   dispose: () => void;
 }
 
@@ -67,31 +71,38 @@ const _tmpOut1 = new THREE.Vector3();
 
 function buildRibbonGeometry(
   samples: TrackData['samples'],
-  offsetLeft: number,
-  offsetRight: number,
-  yOffset: number,
+  offsetLeft: number | ((idx: number) => number),
+  offsetRight: number | ((idx: number) => number),
+  yOffset: number | ((idx: number) => number),
   uRepeatAlongLength: number,
   mask?: boolean[],
   clampInner = true,
-  yOuterDelta = 0
+  yOuterDelta: number | ((idx: number) => number) = 0,
+  design?: TrackDesignData
 ): THREE.BufferGeometry {
   const n = samples.length;
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
+  const surfAttr: number[] = [];
   const indices: number[] = [];
-  const leftDelta = Math.abs(offsetLeft) > Math.abs(offsetRight) ? yOuterDelta : 0;
-  const rightDelta = Math.abs(offsetRight) > Math.abs(offsetLeft) ? yOuterDelta : 0;
 
   for (let i = 0; i <= n; i++) {
-    const s = samples[i % n];
-    const effL = clampInner ? safeLateralOffset(offsetLeft, s.curvature, 0.8) : offsetLeft;
-    const effR = clampInner ? safeLateralOffset(offsetRight, s.curvature, 0.8) : offsetRight;
+    const idx = i % n;
+    const s = samples[idx];
+    const baseL = typeof offsetLeft === 'function' ? offsetLeft(idx) : offsetLeft;
+    const baseR = typeof offsetRight === 'function' ? offsetRight(idx) : offsetRight;
+    const effL = clampInner ? safeLateralOffset(baseL, s.curvature, 0.8) : baseL;
+    const effR = clampInner ? safeLateralOffset(baseR, s.curvature, 0.8) : baseR;
+    const yBase = typeof yOffset === 'function' ? yOffset(idx) : yOffset;
+    const yOut = typeof yOuterDelta === 'function' ? yOuterDelta(idx) : yOuterDelta;
+    const leftDelta = Math.abs(baseL) > Math.abs(baseR) ? yOut : 0;
+    const rightDelta = Math.abs(baseR) > Math.abs(baseL) ? yOut : 0;
 
     _tmpPL.copy(s.position).addScaledVector(s.right, effL);
     _tmpPR.copy(s.position).addScaledVector(s.right, effR);
-    _tmpPL.y += yOffset + leftDelta;
-    _tmpPR.y += yOffset + rightDelta;
+    _tmpPL.y += yBase + leftDelta;
+    _tmpPR.y += yBase + rightDelta;
 
     positions.push(_tmpPL.x, _tmpPL.y, _tmpPL.z);
     positions.push(_tmpPR.x, _tmpPR.y, _tmpPR.z);
@@ -102,6 +113,13 @@ function buildRibbonGeometry(
     const v = (i / n) * uRepeatAlongLength;
     uvs.push(0, v);
     uvs.push(1, v);
+
+    if (design) {
+      const ds = design.samples[idx];
+      const normGroove = Math.max(0, Math.min(1, (ds.racingLineLatM + ds.halfWidthLeftM) / Math.max(4, ds.halfWidthLeftM + ds.halfWidthRightM)));
+      surfAttr.push(ds.rubberLevel, ds.patchMask, normGroove);
+      surfAttr.push(ds.rubberLevel, ds.patchMask, normGroove);
+    }
   }
 
   for (let i = 0; i < n; i++) {
@@ -118,6 +136,86 @@ function buildRibbonGeometry(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  if (design && surfAttr.length > 0) {
+    geo.setAttribute('aTrackSurf', new THREE.Float32BufferAttribute(surfAttr, 3));
+  }
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildProfiledCurbGeometry(
+  samples: TrackData['samples'],
+  designSamples: TrackDesignData['samples'],
+  side: 'left' | 'right',
+  uRepeatAlongLength: number,
+  mask: boolean[]
+): THREE.BufferGeometry {
+  const n = samples.length;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const dir = side === 'left' ? -1 : 1;
+
+  for (let i = 0; i <= n; i++) {
+    const idx = i % n;
+    const s = samples[idx];
+    const ds = designSamples[idx];
+    const hw = side === 'left' ? ds.halfWidthLeftM : ds.halfWidthRightM;
+    const cw = Math.max(0.55, side === 'left' ? ds.curbLeftWidthM : ds.curbRightWidthM);
+    const ch = Math.max(0.032, side === 'left' ? ds.curbLeftHeightM : ds.curbRightHeightM);
+    const innerBase = dir * (hw - 0.16);
+
+    const o0 = safeLateralOffset(innerBase, s.curvature, 0.75);
+    const o1 = safeLateralOffset(innerBase + dir * (cw * 0.24), s.curvature, 0.75);
+    const o2 = safeLateralOffset(innerBase + dir * (cw * 0.78), s.curvature, 0.75);
+    const o3 = safeLateralOffset(innerBase + dir * cw, s.curvature, 0.75);
+
+    const y0 = 0.016;
+    const y1 = 0.024 + ch;
+    const y2 = 0.024 + ch * 0.94;
+    const y3 = -0.018;
+
+    const ring =
+      side === 'left'
+        ? [
+            { off: o3, dy: y3, u: 1.0 },
+            { off: o2, dy: y2, u: 0.78 },
+            { off: o1, dy: y1, u: 0.24 },
+            { off: o0, dy: y0, u: 0.0 },
+          ]
+        : [
+            { off: o0, dy: y0, u: 0.0 },
+            { off: o1, dy: y1, u: 0.24 },
+            { off: o2, dy: y2, u: 0.78 },
+            { off: o3, dy: y3, u: 1.0 },
+          ];
+
+    const v = (i / n) * uRepeatAlongLength;
+    for (let k = 0; k < 4; k++) {
+      const pt = ring[k];
+      _tmpPL.copy(s.position).addScaledVector(s.right, pt.off);
+      positions.push(_tmpPL.x, _tmpPL.y + pt.dy, _tmpPL.z);
+      uvs.push(pt.u, v);
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    if (!mask[i] || !mask[(i + 1) % n]) continue;
+    const row0 = i * 4;
+    const row1 = (i + 1) * 4;
+    for (let k = 0; k < 3; k++) {
+      const a = row0 + k;
+      const b = row0 + k + 1;
+      const c = row1 + k;
+      const d = row1 + k + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
@@ -125,7 +223,7 @@ function buildRibbonGeometry(
 
 function buildWallStripGeometry(
   samples: TrackData['samples'],
-  lateralOffset: number,
+  lateralOffset: number | ((idx: number) => number),
   height: number,
   thickness: number,
   mask: boolean[],
@@ -138,17 +236,21 @@ function buildWallStripGeometry(
   const indices: number[] = [];
 
   const halfT = thickness * 0.5;
-  const innerSign = lateralOffset > 0 ? -halfT : halfT;
-  const outerSign = lateralOffset > 0 ? halfT : -halfT;
   let vertCount = 0;
 
   for (let i = 0; i < n; i++) {
     if (!mask[i]) continue;
     const s0 = samples[i];
-    const s1 = samples[(i + 1) % n];
+    const nextIdx = (i + 1) % n;
+    const s1 = samples[nextIdx];
 
-    const off0 = safeLateralOffset(lateralOffset, s0.curvature, 3.0);
-    const off1 = safeLateralOffset(lateralOffset, s1.curvature, 3.0);
+    const rawOff0 = typeof lateralOffset === 'function' ? lateralOffset(i) : lateralOffset;
+    const rawOff1 = typeof lateralOffset === 'function' ? lateralOffset(nextIdx) : lateralOffset;
+    const off0 = safeLateralOffset(rawOff0, s0.curvature, 3.0);
+    const off1 = safeLateralOffset(rawOff1, s1.curvature, 3.0);
+
+    const innerSign = rawOff0 > 0 ? -halfT : halfT;
+    const outerSign = rawOff0 > 0 ? halfT : -halfT;
 
     _tmpC0.copy(s0.position).addScaledVector(s0.right, off0);
     _tmpC1.copy(s1.position).addScaledVector(s1.right, off1);
@@ -230,6 +332,100 @@ function isOffsetClearOfTrack(
   return true;
 }
 
+function buildTrackDebugOverlay(
+  track: TrackData,
+  design: TrackDesignData,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T
+): THREE.Group {
+  const dbgGroup = new THREE.Group();
+  dbgGroup.visible = false;
+  const samples = track.samples;
+  const n = samples.length;
+  const dsArr = design.samples;
+
+  // 1. Legal white boundary ribbons & center/racing lines
+  const makeLine = (
+    calcPt: (i: number, out: THREE.Vector3) => void,
+    colorHex: number,
+    yLift: number
+  ) => {
+    const pts: number[] = [];
+    const tmp = new THREE.Vector3();
+    for (let i = 0; i <= n; i += 2) {
+      calcPt(i % n, tmp);
+      pts.push(tmp.x, tmp.y + yLift, tmp.z);
+    }
+    const geo = trackGeo(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const mat = trackMat(new THREE.LineBasicMaterial({ color: colorHex, depthTest: true }));
+    return new THREE.Line(geo, mat);
+  };
+
+  dbgGroup.add(
+    makeLine((i, o) => o.copy(samples[i].position), 0xe2e8f0, 0.24),
+    makeLine(
+      (i, o) => o.copy(samples[i].position).addScaledVector(samples[i].right, -dsArr[i].legalLeftM),
+      0xfacc15,
+      0.26
+    ),
+    makeLine(
+      (i, o) => o.copy(samples[i].position).addScaledVector(samples[i].right, dsArr[i].legalRightM),
+      0xfacc15,
+      0.26
+    ),
+    makeLine(
+      (i, o) => o.copy(samples[i].position).addScaledVector(samples[i].right, dsArr[i].racingLineLatM),
+      0x22c55e,
+      0.28
+    )
+  );
+
+  // 2. Corner Phase colored strip (straight = slate, entry = amber, apex = rose, exit = cyan)
+  const phasePos: number[] = [];
+  const phaseCol: number[] = [];
+  const col = new THREE.Color();
+  for (let i = 0; i < n; i += 2) {
+    const sp = samples[i];
+    const spNext = samples[(i + 2) % n];
+    const ds = dsArr[i];
+    if (ds.cornerPhase === 'apex') col.setHex(0xf43f5e);
+    else if (ds.cornerPhase === 'entry') col.setHex(0xf59e0b);
+    else if (ds.cornerPhase === 'exit') col.setHex(0x06b6d4);
+    else col.setHex(0x64748b);
+
+    phasePos.push(sp.position.x, sp.position.y + 0.34, sp.position.z);
+    phasePos.push(spNext.position.x, spNext.position.y + 0.34, spNext.position.z);
+    phaseCol.push(col.r, col.g, col.b, col.r, col.g, col.b);
+  }
+  const phaseGeo = trackGeo(new THREE.BufferGeometry());
+  phaseGeo.setAttribute('position', new THREE.Float32BufferAttribute(phasePos, 3));
+  phaseGeo.setAttribute('color', new THREE.Float32BufferAttribute(phaseCol, 3));
+  const phaseMat = trackMat(new THREE.LineBasicMaterial({ vertexColors: true }));
+  dbgGroup.add(new THREE.LineSegments(phaseGeo, phaseMat));
+
+  // 3. Pit path debug line
+  if (design.pitPath.length >= 2) {
+    const pitPts: THREE.Vector3[] = [];
+    for (const node of design.pitPath) {
+      const idx = Math.floor((((node.sRatio % 1) + 1) % 1) * n) % n;
+      const sp = samples[idx];
+      pitPts.push(
+        new THREE.Vector3()
+          .copy(sp.position)
+          .addScaledVector(sp.right, node.lateralOffsetM)
+          .add(new THREE.Vector3(0, 0.38, 0))
+      );
+    }
+    const pitCurve = new THREE.CatmullRomCurve3(pitPts, false, 'centripetal', 0.4);
+    const pitGeo = trackGeo(new THREE.BufferGeometry().setFromPoints(pitCurve.getPoints(48)));
+    const pitMat = trackMat(new THREE.LineBasicMaterial({ color: 0xf97316 }));
+    dbgGroup.add(new THREE.Line(pitGeo, pitMat));
+  }
+
+  return dbgGroup;
+}
+
 export function buildTrackScene(
   track: TrackData,
   textures: ProceduralTexturePack,
@@ -251,6 +447,8 @@ export function buildTrackScene(
   };
 
   const device = getDeviceProfile();
+  const design = ensureTrackDesign(track);
+  const designSamples = design.samples;
   const samples = track.samples;
   const n = samples.length;
   const segLen = track.totalLength / n;
@@ -349,6 +547,8 @@ export function buildTrackScene(
       shader.uniforms.uTrackCenter = { value: new THREE.Vector2(track.bounds.centerX, track.bounds.centerZ) };
       shader.uniforms.uTrackRadius = { value: Math.max(90, track.bounds.radius) };
 
+      shader.uniforms.uIsMobile = { value: device.isMobileOrTablet ? 1.0 : 0.0 };
+
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
@@ -371,6 +571,7 @@ uniform vec3 uSunColor;
 uniform vec3 uHorizonColor;
 uniform float uNightFactor;
 uniform float uCaldera;
+uniform float uIsMobile;
 uniform vec2 uTrackCenter;
 uniform float uTrackRadius;
 varying vec3 vWaterWPos;
@@ -395,6 +596,9 @@ float wNoise(vec2 p) {
 float waterWaveHeight(vec2 xz, float t) {
   float w1 = sin(xz.x * 0.14 + xz.y * 0.09 + t * 1.15) * 0.12;
   float w2 = sin(xz.x * -0.11 + xz.y * 0.19 - t * 1.45) * 0.08;
+  if (uIsMobile > 0.5) {
+    return w1 + w2;
+  }
   float w3 = wNoise(xz * 0.28 + vec2(t * 0.42, -t * 0.31)) * 0.22;
   float w4 = wNoise(xz * 0.88 - vec2(t * 0.65, t * 0.52)) * 0.07;
   return w1 + w2 + w3 + w4;
@@ -420,7 +624,7 @@ if (uCaldera > 0.5) {
           '#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
 if (uCaldera < 0.5) {
-  float epsW = 0.35;
+  float epsW = uIsMobile > 0.5 ? 0.55 : 0.35;
   float hC = waterWaveHeight(vWaterWPos.xz, uTime);
   float hX = waterWaveHeight(vWaterWPos.xz + vec2(epsW, 0.0), uTime);
   float hZ = waterWaveHeight(vWaterWPos.xz + vec2(0.0, epsW), uTime);
@@ -445,7 +649,7 @@ if (uCaldera > 0.5) {
   float crack = 1.0 - smoothstep(0.18, 0.44, wNoise(vWaterWPos.xz * 0.11 + vec2(uTime * 0.045, -uTime * 0.03)));
   totalEmissiveRadiance = vec3(1.15, 0.26, 0.04) * crack * (0.75 + 0.25 * sin(uTime * 1.4));
 } else {
-  float epsF = 0.35;
+  float epsF = uIsMobile > 0.5 ? 0.55 : 0.35;
   float hFC = waterWaveHeight(vWaterWPos.xz, uTime);
   float hFX = waterWaveHeight(vWaterWPos.xz + vec2(epsF, 0.0), uTime);
   float hFZ = waterWaveHeight(vWaterWPos.xz + vec2(0.0, epsF), uTime);
@@ -454,7 +658,7 @@ if (uCaldera > 0.5) {
   vec3 reflSky = mix(uHorizonColor * 0.72, uHorizonColor * 1.05, fresnel);
   vec3 sunDirN = normalize(uSunDir);
   vec3 halfV = normalize(sunDirN + viewDirW);
-  float sunSpec = pow(max(dot(wSurfN, halfV), 0.0), 190.0) * (1.0 - uNightFactor * 0.75);
+  float sunSpec = pow(max(dot(wSurfN, halfV), 0.0), uIsMobile > 0.5 ? 90.0 : 190.0) * (1.0 - uNightFactor * 0.75);
   totalEmissiveRadiance += reflSky * fresnel * (0.48 - uNightFactor * 0.24) + uSunColor * sunSpec * 1.35;
 }`
         );
@@ -473,13 +677,31 @@ if (uCaldera > 0.5) {
     group.add(waterMesh);
   }
 
-  // 1b. Continuous Dark Asphalt Shoulder + Dirt/Turf Kerb Verge Apron Skirt (stitched cleanly into 16.8m terrain terrace)
+  // 1b. Continuous Verge Apron Skirt driven directly by TrackDesign per-sample widths
   const vergeRepeat = track.totalLength / 10;
   const leftVergeGeo = trackGeo(
-    buildRibbonGeometry(samples, -RUNOFF_HALF_WIDTH - 4.2, -TRACK_HALF_WIDTH + 0.15, -0.024, vergeRepeat, undefined, true, -0.44)
+    buildRibbonGeometry(
+      samples,
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].runoffLeftWidthM + 4.2),
+      (i) => -(designSamples[i].halfWidthLeftM - 0.15),
+      -0.024,
+      vergeRepeat,
+      undefined,
+      true,
+      -0.44
+    )
   );
   const rightVergeGeo = trackGeo(
-    buildRibbonGeometry(samples, TRACK_HALF_WIDTH - 0.15, RUNOFF_HALF_WIDTH + 4.2, -0.024, vergeRepeat, undefined, true, -0.44)
+    buildRibbonGeometry(
+      samples,
+      (i) => designSamples[i].halfWidthRightM - 0.15,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].runoffRightWidthM + 4.2,
+      -0.024,
+      vergeRepeat,
+      undefined,
+      true,
+      -0.44
+    )
   );
   const vergeMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -498,10 +720,20 @@ if (uCaldera > 0.5) {
   rightVerge.receiveShadow = true;
   group.add(leftVerge, rightVerge);
 
-  // 2. Asphalt Track Ribbon (14.4m wide with micro-grain normal map + dynamic wet puddle shader)
+  // 2. TrackDesign Asphalt Ribbon (variable halfWidthLeftM/halfWidthRightM, rubber groove & patch variation)
   const vRepeatAsphalt = track.totalLength / 14;
   const asphaltGeo = trackGeo(
-    buildRibbonGeometry(samples, -TRACK_HALF_WIDTH, TRACK_HALF_WIDTH, 0.02, vRepeatAsphalt, undefined, false)
+    buildRibbonGeometry(
+      samples,
+      (i) => -designSamples[i].halfWidthLeftM,
+      (i) => designSamples[i].halfWidthRightM,
+      0.02,
+      vRepeatAsphalt,
+      undefined,
+      false,
+      0,
+      design
+    )
   );
   const wetUniform = { value: 0 };
   const asphaltMat = trackMat(
@@ -524,13 +756,16 @@ if (uCaldera > 0.5) {
       .replace(
         '#include <common>',
         `#include <common>
+attribute vec3 aTrackSurf;
 varying vec2 vTrackUv;
-varying vec3 vTrackWPos;`
+varying vec3 vTrackWPos;
+varying vec3 vTrackSurf;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vTrackUv = uv;
+vTrackSurf = aTrackSurf;
 vTrackWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       );
     shader.fragmentShader = shader.fragmentShader
@@ -540,18 +775,37 @@ vTrackWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
 uniform float uWetness;
 varying vec2 vTrackUv;
 varying vec3 vTrackWPos;
+varying vec3 vTrackSurf;
 float puddleNoise(vec2 p) {
   return sin(p.x * 0.28 + sin(p.y * 0.17)) * 0.5 + cos(p.y * 0.21 - p.x * 0.19) * 0.5;
+}
+float microAggregate(vec2 p) {
+  return fract(sin(dot(floor(p * 12.0), vec2(127.1, 311.7))) * 43758.5453);
 }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float grooveDist = abs(vTrackUv.x - vTrackSurf.z);
+float grooveBand = 1.0 - smoothstep(0.055, 0.26, grooveDist);
+float rubberDarken = grooveBand * vTrackSurf.x * 0.25;
+float seam = smoothstep(0.96, 1.0, abs(sin(vTrackUv.x * 6.28318 * 1.5 + sin(vTrackWPos.x * 0.04) * 0.35))) * 0.065;
+float patchShift = (vTrackSurf.y - 0.5) * 0.11;
+float grain = (microAggregate(vTrackWPos.xz) - 0.5) * 0.04;
+float edgeMarbles = smoothstep(0.38, 0.49, abs(vTrackUv.x - 0.5)) * 0.075;
+diffuseColor.rgb *= (1.0 - rubberDarken - seam - edgeMarbles + patchShift + grain);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
+float groovePolDist = abs(vTrackUv.x - vTrackSurf.z);
+float rubberPolish = (1.0 - smoothstep(0.055, 0.24, groovePolDist)) * vTrackSurf.x * 0.15;
+roughnessFactor = clamp(roughnessFactor - rubberPolish, 0.24, 0.96);
 if (uWetness > 0.01) {
-  float groove = 1.0 - smoothstep(0.18, 0.44, abs(vTrackUv.x - 0.5));
+  float dryGroove = 1.0 - smoothstep(0.07, 0.24, groovePolDist);
   float nPuddle = puddleNoise(vTrackWPos.xz * 0.65);
-  float puddle = smoothstep(-0.1, 0.55, nPuddle + groove * 0.28);
-  roughnessFactor = mix(roughnessFactor, 0.04, puddle * uWetness * 0.92);
+  float puddle = smoothstep(-0.18, 0.52, nPuddle + (1.0 - dryGroove) * 0.32);
+  roughnessFactor = mix(roughnessFactor, mix(0.04, 0.24, dryGroove * 0.72), puddle * uWetness * 0.92);
 }`
       );
   };
@@ -559,7 +813,7 @@ if (uWetness > 0.01) {
   asphaltMesh.receiveShadow = true;
   group.add(asphaltMesh);
 
-  // 3. Raised 3D Sawtooth Apex Curbs + Dark Asphalt Runoff Aprons + Raked Gravel Traps
+  // 3. TrackDesign Authored Curbs (positive_apex, negative_exit, bevelled, combo, painted, sausage) & Runoffs
   const leftCurbMask = new Array<boolean>(n).fill(false);
   const rightCurbMask = new Array<boolean>(n).fill(false);
   const leftGravelMask = new Array<boolean>(n).fill(false);
@@ -567,31 +821,24 @@ if (uWetness > 0.01) {
   const leftAsphaltRunoffMask = new Array<boolean>(n).fill(false);
   const rightAsphaltRunoffMask = new Array<boolean>(n).fill(false);
 
-  const curbThresh = 0.0036;
-  const runoffThresh = 0.0028;
-  const gravelThresh = 0.0056;
   for (let i = 0; i < n; i++) {
-    const k = samples[i].curvature;
-    if (k > curbThresh) leftCurbMask[i] = true;
-    else if (k < -curbThresh) rightCurbMask[i] = true;
+    const d = designSamples[i];
+    leftCurbMask[i] = d.curbLeftType !== 'none';
+    rightCurbMask[i] = d.curbRightType !== 'none';
 
-    if (k > gravelThresh) {
-      rightGravelMask[i] = true;
-    } else if (k < -gravelThresh) {
-      leftGravelMask[i] = true;
-    } else if (k > runoffThresh) {
-      rightAsphaltRunoffMask[i] = true;
-    } else if (k < -runoffThresh) {
-      leftAsphaltRunoffMask[i] = true;
-    }
+    if (d.runoffLeftType === 'gravel') leftGravelMask[i] = true;
+    else if (d.runoffLeftType === 'asphalt' || d.runoffLeftType === 'street_apron') leftAsphaltRunoffMask[i] = true;
+
+    if (d.runoffRightType === 'gravel') rightGravelMask[i] = true;
+    else if (d.runoffRightType === 'asphalt' || d.runoffRightType === 'street_apron') rightAsphaltRunoffMask[i] = true;
   }
 
-  const leftCurbFinal = dilate(leftCurbMask, 2);
-  const rightCurbFinal = dilate(rightCurbMask, 2);
-  const leftGravelFinal = dilate(leftGravelMask, 3);
-  const rightGravelFinal = dilate(rightGravelMask, 3);
-  const leftAsphaltRunoffFinal = dilate(leftAsphaltRunoffMask, 2).map((v, i) => v && !leftGravelFinal[i]);
-  const rightAsphaltRunoffFinal = dilate(rightAsphaltRunoffMask, 2).map((v, i) => v && !rightGravelFinal[i]);
+  const leftCurbFinal = dilate(leftCurbMask, 1);
+  const rightCurbFinal = dilate(rightCurbMask, 1);
+  const leftGravelFinal = dilate(leftGravelMask, 2);
+  const rightGravelFinal = dilate(rightGravelMask, 2);
+  const leftAsphaltRunoffFinal = dilate(leftAsphaltRunoffMask, 1).map((v, i) => v && !leftGravelFinal[i]);
+  const rightAsphaltRunoffFinal = dilate(rightAsphaltRunoffMask, 1).map((v, i) => v && !rightGravelFinal[i]);
 
   const curbMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -606,28 +853,10 @@ if (uWetness > 0.01) {
 
   const curbRepeat = track.totalLength / 3.4;
   const leftCurbGeo = trackGeo(
-    buildRibbonGeometry(
-      samples,
-      -TRACK_HALF_WIDTH - 1.05,
-      -TRACK_HALF_WIDTH + 0.25,
-      0.038,
-      curbRepeat,
-      leftCurbFinal,
-      true,
-      0.032
-    )
+    buildProfiledCurbGeometry(samples, designSamples, 'left', curbRepeat, leftCurbFinal)
   );
   const rightCurbGeo = trackGeo(
-    buildRibbonGeometry(
-      samples,
-      TRACK_HALF_WIDTH - 0.25,
-      TRACK_HALF_WIDTH + 1.05,
-      0.038,
-      curbRepeat,
-      rightCurbFinal,
-      true,
-      0.032
-    )
+    buildProfiledCurbGeometry(samples, designSamples, 'right', curbRepeat, rightCurbFinal)
   );
   const leftCurbMesh = new THREE.Mesh(leftCurbGeo, curbMat);
   const rightCurbMesh = new THREE.Mesh(rightCurbGeo, curbMat);
@@ -635,8 +864,98 @@ if (uWetness > 0.01) {
   rightCurbMesh.receiveShadow = true;
   group.add(leftCurbMesh, rightCurbMesh);
 
-  // Dark Asphalt High-Grip Runoff Aprons + Coarse Raked Gravel Traps outside corners
-  const usePaintedOnly = profile.biome === 'desert' || profile.biome === 'street';
+  // Outer green Astroturf exit aprons on permanent circuits
+  if (design.venueType !== 'street_circuit' && profile.biome !== 'desert') {
+    const leftAstroMask = designSamples.map(
+      (d, idx) => leftCurbFinal[idx] && (d.curbLeftType === 'negative_exit' || d.curbLeftType === 'bevelled' || d.curbLeftType === 'combo')
+    );
+    const rightAstroMask = designSamples.map(
+      (d, idx) => rightCurbFinal[idx] && (d.curbRightType === 'negative_exit' || d.curbRightType === 'bevelled' || d.curbRightType === 'combo')
+    );
+    const astroMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x166534,
+        roughness: 0.9,
+        metalness: 0.02,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    const leftAstroGeo = trackGeo(
+      buildRibbonGeometry(
+        samples,
+        (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + 1.15),
+        (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM - 0.05),
+        0.008,
+        track.totalLength / 6,
+        leftAstroMask
+      )
+    );
+    const rightAstroGeo = trackGeo(
+      buildRibbonGeometry(
+        samples,
+        (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM - 0.05,
+        (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + 1.15,
+        0.008,
+        track.totalLength / 6,
+        rightAstroMask
+      )
+    );
+    const leftAstro = new THREE.Mesh(leftAstroGeo, astroMat);
+    const rightAstro = new THREE.Mesh(rightAstroGeo, astroMat);
+    leftAstro.receiveShadow = true;
+    rightAstro.receiveShadow = true;
+    group.add(leftAstro, rightAstro);
+  }
+
+  // Instanced 3D FIA Orange Sausage Kerbs where authored/detected curbType === 'sausage'
+  pool.resetMatrixScratch('sausageKerbs');
+  const sDummy = new THREE.Object3D();
+  const sausageStep = Math.max(1, Math.round(3.4 / segLen));
+  for (let i = 0; i < n; i += sausageStep) {
+    const d = designSamples[i];
+    const s = samples[i];
+    const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+    if (d.curbLeftType === 'sausage') {
+      const off = safeLateralOffset(-(d.halfWidthLeftM + d.curbLeftWidthM * 0.56), s.curvature, 0.8);
+      sDummy.position.set(s.position.x + s.right.x * off, s.position.y + 0.065, s.position.z + s.right.z * off);
+      sDummy.rotation.set(0, yaw, 0);
+      sDummy.scale.set(1, 1, 1);
+      sDummy.updateMatrix();
+      pool.pushMatrixScratch('sausageKerbs', sDummy.matrix);
+    }
+    if (d.curbRightType === 'sausage') {
+      const off = safeLateralOffset(d.halfWidthRightM + d.curbRightWidthM * 0.56, s.curvature, 0.8);
+      sDummy.position.set(s.position.x + s.right.x * off, s.position.y + 0.065, s.position.z + s.right.z * off);
+      sDummy.rotation.set(0, yaw, 0);
+      sDummy.scale.set(1, 1, 1);
+      sDummy.updateMatrix();
+      pool.pushMatrixScratch('sausageKerbs', sDummy.matrix);
+    }
+  }
+  const sausageScratch = pool.getMatrixScratch('sausageKerbs');
+  if (sausageScratch.count > 0) {
+    const sausageGeo = pool.getGeometry('prop:sausageKerbZ', () => {
+      const g = new THREE.CapsuleGeometry(0.11, 1.35, 4, 8);
+      g.rotateX(Math.PI / 2);
+      return g;
+    });
+    const sausageMat = pool.getMaterial(
+      'prop:sausageKerb',
+      () => new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.42, metalness: 0.08 })
+    );
+    const sausages = pool.acquireInstancedMesh('im:sausageKerbs', sausageGeo, sausageMat, sausageScratch.count);
+    for (let idx = 0; idx < sausageScratch.count; idx++) {
+      sausages.setMatrixAt(idx, sausageScratch.list[idx]);
+    }
+    sausages.instanceMatrix.needsUpdate = true;
+    sausages.computeBoundingSphere();
+    group.add(sausages);
+  }
+
+  // Dark Asphalt High-Grip Runoff Aprons + Coarse Raked Gravel Traps driven by TrackDesign
+  const usePaintedOnly = profile.biome === 'desert' || profile.biome === 'street' || design.venueType === 'street_circuit';
   const paintedRunoffMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: textures.paintedRunoffMap,
@@ -662,8 +981,8 @@ if (uWetness > 0.01) {
   const leftGravelGeo = trackGeo(
     buildRibbonGeometry(
       samples,
-      -RUNOFF_HALF_WIDTH + 0.35,
-      -TRACK_HALF_WIDTH - 1.15,
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM),
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM),
       0.0,
       gravelRepeat,
       leftGravelFinal
@@ -672,8 +991,8 @@ if (uWetness > 0.01) {
   const rightGravelGeo = trackGeo(
     buildRibbonGeometry(
       samples,
-      TRACK_HALF_WIDTH + 1.15,
-      RUNOFF_HALF_WIDTH - 0.35,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM,
       0.0,
       gravelRepeat,
       rightGravelFinal
@@ -688,8 +1007,8 @@ if (uWetness > 0.01) {
   const leftAsphaltRunoffGeo = trackGeo(
     buildRibbonGeometry(
       samples,
-      -RUNOFF_HALF_WIDTH + 0.35,
-      -TRACK_HALF_WIDTH - 1.15,
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM),
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM),
       0.0,
       gravelRepeat,
       leftAsphaltRunoffFinal
@@ -698,8 +1017,8 @@ if (uWetness > 0.01) {
   const rightAsphaltRunoffGeo = trackGeo(
     buildRibbonGeometry(
       samples,
-      TRACK_HALF_WIDTH + 1.15,
-      RUNOFF_HALF_WIDTH - 0.35,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM,
       0.0,
       gravelRepeat,
       rightAsphaltRunoffFinal
@@ -711,19 +1030,20 @@ if (uWetness > 0.01) {
   rightAsphaltRunoff.receiveShadow = true;
   group.add(leftAsphaltRunoff, rightAsphaltRunoff);
 
-  // 4. Galvanized Steel Armco Barriers + Red/White Tecpro Impact Zones + Catch Fencing
+  // 4. Armco Barriers + TecPro Impact Zones + Street Concrete Walls driven by TrackDesign offsets
   const leftBarrierMask = new Array<boolean>(n);
   const rightBarrierMask = new Array<boolean>(n);
   const leftTecproMask = new Array<boolean>(n);
   const rightTecproMask = new Array<boolean>(n);
 
   for (let i = 0; i < n; i++) {
-    const clearL = isOffsetClearOfTrack(samples, i, -RUNOFF_HALF_WIDTH, TRACK_HALF_WIDTH + 3.4);
-    const clearR = isOffsetClearOfTrack(samples, i, RUNOFF_HALF_WIDTH, TRACK_HALF_WIDTH + 3.4);
-    leftBarrierMask[i] = clearL && !leftGravelFinal[i];
-    rightBarrierMask[i] = clearR && !rightGravelFinal[i];
-    leftTecproMask[i] = clearL && leftGravelFinal[i];
-    rightTecproMask[i] = clearR && rightGravelFinal[i];
+    const d = designSamples[i];
+    const clearL = isOffsetClearOfTrack(samples, i, -d.barrierLeftOffsetM, d.halfWidthLeftM + 2.8);
+    const clearR = isOffsetClearOfTrack(samples, i, d.barrierRightOffsetM, d.halfWidthRightM + 2.8);
+    leftBarrierMask[i] = clearL && d.barrierLeftType !== 'tecpro';
+    rightBarrierMask[i] = clearR && d.barrierRightType !== 'tecpro';
+    leftTecproMask[i] = clearL && d.barrierLeftType === 'tecpro';
+    rightTecproMask[i] = clearR && d.barrierRightType === 'tecpro';
   }
 
   const barrierMat = trackMat(
@@ -753,16 +1073,16 @@ if (uWetness > 0.01) {
 
   const barrierRepeat = track.totalLength / 6;
   const leftBarrierGeo = trackGeo(
-    buildWallStripGeometry(samples, -RUNOFF_HALF_WIDTH, 1.05, 0.34, leftBarrierMask, barrierRepeat)
+    buildWallStripGeometry(samples, (i) => -designSamples[i].barrierLeftOffsetM, 1.05, 0.34, leftBarrierMask, barrierRepeat)
   );
   const rightBarrierGeo = trackGeo(
-    buildWallStripGeometry(samples, RUNOFF_HALF_WIDTH, 1.05, 0.34, rightBarrierMask, barrierRepeat)
+    buildWallStripGeometry(samples, (i) => designSamples[i].barrierRightOffsetM, 1.05, 0.34, rightBarrierMask, barrierRepeat)
   );
   const leftTecproGeo = trackGeo(
-    buildWallStripGeometry(samples, -RUNOFF_HALF_WIDTH, 1.25, 0.72, leftTecproMask, barrierRepeat)
+    buildWallStripGeometry(samples, (i) => -designSamples[i].barrierLeftOffsetM, 1.25, 0.72, leftTecproMask, barrierRepeat)
   );
   const rightTecproGeo = trackGeo(
-    buildWallStripGeometry(samples, RUNOFF_HALF_WIDTH, 1.25, 0.72, rightTecproMask, barrierRepeat)
+    buildWallStripGeometry(samples, (i) => designSamples[i].barrierRightOffsetM, 1.25, 0.72, rightTecproMask, barrierRepeat)
   );
 
   const leftBarrierMesh = new THREE.Mesh(leftBarrierGeo, barrierMat);
@@ -780,14 +1100,46 @@ if (uWetness > 0.01) {
   const rightFenceMask = rightBarrierMask.map((b, i) => b || rightTecproMask[i]);
   const fenceRepeat = track.totalLength / 3.2;
   const leftFenceGeo = trackGeo(
-    buildWallStripGeometry(samples, -RUNOFF_HALF_WIDTH - 0.12, 2.25, 0.04, leftFenceMask, fenceRepeat, 1.08)
+    buildWallStripGeometry(samples, (i) => -(designSamples[i].barrierLeftOffsetM + 0.12), 2.25, 0.04, leftFenceMask, fenceRepeat, 1.08)
   );
   const rightFenceGeo = trackGeo(
-    buildWallStripGeometry(samples, RUNOFF_HALF_WIDTH + 0.12, 2.25, 0.04, rightFenceMask, fenceRepeat, 1.08)
+    buildWallStripGeometry(samples, (i) => designSamples[i].barrierRightOffsetM + 0.12, 2.25, 0.04, rightFenceMask, fenceRepeat, 1.08)
   );
   const leftFenceMesh = new THREE.Mesh(leftFenceGeo, fenceMat);
   const rightFenceMesh = new THREE.Mesh(rightFenceGeo, fenceMat);
   group.add(leftFenceMesh, rightFenceMesh);
+
+  // Monaco T9 Tunnel Landmark Canopy + Overhead Lights
+  const tunnelCorner = design.corners.find((c) => c.id === 'T9_TUNNEL');
+  if (tunnelCorner) {
+    const tunnelMask = samples.map((sp) => sp.t >= tunnelCorner.startT && sp.t <= tunnelCorner.endT);
+    const tunnelMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.72,
+        metalness: 0.18,
+        side: THREE.DoubleSide,
+      })
+    );
+    const roofGeo = trackGeo(
+      buildRibbonGeometry(
+        samples,
+        (i) => -(designSamples[i].halfWidthLeftM + 2.2),
+        (i) => designSamples[i].halfWidthRightM + 2.2,
+        4.6,
+        track.totalLength / 10,
+        tunnelMask,
+        false
+      )
+    );
+    const sideLGeo = trackGeo(
+      buildWallStripGeometry(samples, (i) => -(designSamples[i].halfWidthLeftM + 2.1), 4.8, 0.65, tunnelMask, 16, 0)
+    );
+    const sideRGeo = trackGeo(
+      buildWallStripGeometry(samples, (i) => designSamples[i].halfWidthRightM + 2.1, 4.8, 0.65, tunnelMask, 16, 0)
+    );
+    group.add(new THREE.Mesh(roofGeo, tunnelMat), new THREE.Mesh(sideLGeo, tunnelMat), new THREE.Mesh(sideRGeo, tunnelMat));
+  }
 
   pool.resetMatrixScratch('fencePosts');
   const fPostDummy = new THREE.Object3D();
@@ -798,7 +1150,9 @@ if (uWetness > 0.01) {
     for (const side of [-1, 1]) {
       const mask = side < 0 ? leftFenceMask : rightFenceMask;
       if (!mask[i]) continue;
-      const off = safeLateralOffset(side * (RUNOFF_HALF_WIDTH + 0.15), s.curvature, 3.0);
+      const d = designSamples[i];
+      const bOff = side < 0 ? -d.barrierLeftOffsetM : d.barrierRightOffsetM;
+      const off = safeLateralOffset(bOff + side * 0.15, s.curvature, 3.0);
       fPostDummy.position.set(
         s.position.x + s.right.x * off,
         s.position.y + 1.65,
@@ -824,14 +1178,22 @@ if (uWetness > 0.01) {
     group.add(fPosts);
   }
 
-  // 5. Start/Finish Complex, 12 Staggered Grid Boxes, Main Grandstand, Pit Wall & Pit Complex
+  // 5. Start/Finish Complex, S1/S2/DRS Surface Strips, 12 Staggered Grid Boxes, Main Grandstand & Pit Complex
   const sf = samples[0];
+  const sfDs = designSamples[0];
+  const sfLeftW = sfDs.halfWidthLeftM;
+  const sfRightW = sfDs.halfWidthRightM;
+  const sfFullW = sfLeftW + sfRightW;
+  const sfCenterOffX = (sfLeftW - sfRightW) * 0.5;
+  const pitLocalSign = -design.pitSide; // world +right maps to sfGroup -X
+
   const sfGroup = new THREE.Group();
   sfGroup.position.copy(sf.position);
   sfGroup.rotation.y = Math.atan2(sf.tangent.x, sf.tangent.z);
 
-  const sfGeo = pool.getGeometry('sf:strip', () => {
-    const g = new THREE.PlaneGeometry(TRACK_HALF_WIDTH * 2 - 0.6, 2.8);
+  const sfWKey = Math.round(sfFullW * 10);
+  const sfGeo = pool.getGeometry(`sf:strip:${sfWKey}`, () => {
+    const g = new THREE.PlaneGeometry(Math.max(6, sfFullW - 0.5), 2.8);
     g.rotateX(-Math.PI / 2);
     return g;
   });
@@ -847,9 +1209,57 @@ if (uWetness > 0.01) {
       })
   );
   const sfStrip = new THREE.Mesh(sfGeo, sfMat);
-  sfStrip.position.y = 0.04;
+  sfStrip.position.set(sfCenterOffX, 0.04, 0);
   sfStrip.receiveShadow = true;
   sfGroup.add(sfStrip);
+
+  // S1 & S2 White Timing Strips + DRS Activation Painted Bars on Track Surface
+  const timingStripMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.52,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    })
+  );
+  const drsLineMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x34d399,
+      roughness: 0.48,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    })
+  );
+  for (const splitT of design.sectorSplitsT) {
+    const idx = Math.floor((((splitT % 1) + 1) % 1) * n) % n;
+    const sp = samples[idx];
+    const ds = designSamples[idx];
+    const width = ds.halfWidthLeftM + ds.halfWidthRightM - 0.4;
+    const barGeo = trackGeo(new THREE.PlaneGeometry(width, 0.42));
+    barGeo.rotateX(-Math.PI / 2);
+    const bar = new THREE.Mesh(barGeo, timingStripMat);
+    const centerShift = (ds.halfWidthRightM - ds.halfWidthLeftM) * 0.5;
+    bar.position.copy(sp.position).addScaledVector(sp.right, centerShift);
+    bar.position.y += 0.036;
+    bar.rotation.y = Math.atan2(sp.tangent.x, sp.tangent.z);
+    group.add(bar);
+  }
+  for (const anchor of design.anchors) {
+    if (anchor.type !== 'drs_board') continue;
+    const idx = Math.floor((((anchor.t % 1) + 1) % 1) * n) % n;
+    const sp = samples[idx];
+    const ds = designSamples[idx];
+    const width = ds.halfWidthLeftM + ds.halfWidthRightM - 0.5;
+    const drsBarGeo = trackGeo(new THREE.PlaneGeometry(width, 0.34));
+    drsBarGeo.rotateX(-Math.PI / 2);
+    const drsBar = new THREE.Mesh(drsBarGeo, drsLineMat);
+    drsBar.position.copy(sp.position).addScaledVector(sp.right, (ds.halfWidthRightM - ds.halfWidthLeftM) * 0.5);
+    drsBar.position.y += 0.035;
+    drsBar.rotation.y = Math.atan2(sp.tangent.x, sp.tangent.z);
+    group.add(drsBar);
+  }
 
   const gridLineMat = pool.getMaterial(
     'sf:gridLine',
@@ -901,17 +1311,17 @@ if (uWetness > 0.01) {
   );
   const pillarGeo = pool.getGeometry('prop:gantryPillar', () => new THREE.BoxGeometry(0.68, 6.4, 0.68));
   const leftPillar = new THREE.Mesh(pillarGeo, gantryMat);
-  leftPillar.position.set(-TRACK_HALF_WIDTH - 1.5, 3.2, 0);
+  leftPillar.position.set(-(sfRightW + 1.5), 3.2, 0);
   leftPillar.castShadow = true;
   const rightPillar = new THREE.Mesh(pillarGeo, gantryMat);
-  rightPillar.position.set(TRACK_HALF_WIDTH + 1.5, 3.2, 0);
+  rightPillar.position.set(sfLeftW + 1.5, 3.2, 0);
   rightPillar.castShadow = true;
   const beamGeo = pool.getGeometry(
-    'prop:gantryBeam',
-    () => new THREE.BoxGeometry(TRACK_HALF_WIDTH * 2 + 4.0, 0.72, 0.75)
+    `prop:gantryBeam:${sfWKey}`,
+    () => new THREE.BoxGeometry(sfFullW + 4.0, 0.72, 0.75)
   );
   const beam = new THREE.Mesh(beamGeo, gantryMat);
-  beam.position.set(0, 6.25, 0);
+  beam.position.set(sfCenterOffX, 6.25, 0);
   beam.castShadow = true;
   sfGroup.add(leftPillar, rightPillar, beam);
 
@@ -926,16 +1336,16 @@ if (uWetness > 0.01) {
       })
   );
   const gantryStripGeo = pool.getGeometry(
-    'prop:gantryStrip',
-    () => new THREE.BoxGeometry(TRACK_HALF_WIDTH * 2 + 3.6, 0.12, 0.79)
+    `prop:gantryStrip:${sfWKey}`,
+    () => new THREE.BoxGeometry(sfFullW + 3.6, 0.12, 0.79)
   );
   const gantryStrip = new THREE.Mesh(gantryStripGeo, gantryAccentMat);
-  gantryStrip.position.set(0, 6.62, 0);
+  gantryStrip.position.set(sfCenterOffX, 6.62, 0);
   sfGroup.add(gantryStrip);
 
   const lightBoxGeo = pool.getGeometry('prop:lightBox', () => new THREE.BoxGeometry(4.5, 0.92, 0.38));
   const lightBox = new THREE.Mesh(lightBoxGeo, gantryMat);
-  lightBox.position.set(0, 5.32, 0);
+  lightBox.position.set(sfCenterOffX, 5.32, 0);
   sfGroup.add(lightBox);
 
   const startLightMaterials = pool.getStartLightMaterials();
@@ -946,14 +1356,17 @@ if (uWetness > 0.01) {
   });
   for (let i = 0; i < 5; i++) {
     const pod = new THREE.Mesh(podGeo, startLightMaterials[i]);
-    pod.position.set(-1.6 + i * 0.8, 5.32, 0.05);
+    pod.position.set(sfCenterOffX - 1.6 + i * 0.8, 5.32, 0.05);
     sfGroup.add(pod);
   }
 
-  // Architectural Main Grandstand with Truss Columns, Concrete Steps, Canopy & Fascia
-  if (isOffsetClearOfTrack(samples, 0, 23, 14)) {
+  // Architectural Main Grandstand on opposite side of design.pitSide
+  const standTrackSideLat = -design.pitSide * 23;
+  if (isOffsetClearOfTrack(samples, 0, standTrackSideLat, 14)) {
     const standGroup = new THREE.Group();
-    standGroup.position.set(-19.5, 0, -8);
+    const standSideHalfW = design.pitSide < 0 ? sfRightW : sfLeftW;
+    standGroup.position.set(-pitLocalSign * (standSideHalfW + 12.3), 0, -8);
+    standGroup.rotation.y = pitLocalSign > 0 ? 0 : Math.PI;
 
     const wallGeo = pool.getGeometry('prop:standWall', () => new THREE.BoxGeometry(2.0, 2.1, 76));
     const wall = new THREE.Mesh(wallGeo, bannerMat);
@@ -1036,15 +1449,24 @@ if (uWetness > 0.01) {
     sfGroup.add(standGroup);
   }
 
-  // Modern Pit Complex + Concrete Pit Wall + Pit Lane Markings + Race Control Tower
-  if (isOffsetClearOfTrack(samples, 0, -23, 14)) {
+  // Modern Pit Complex + Concrete Pit Wall + Pit Lane Markings + Race Control Tower (symmetric to design.pitSide)
+  const midPitNodes = design.pitPath.filter((p) => Math.abs(p.lateralOffsetM) > 10.5);
+  const pitCenterAbs =
+    midPitNodes.length > 0
+      ? midPitNodes.reduce((acc, p) => acc + Math.abs(p.lateralOffsetM), 0) / midPitNodes.length
+      : 15.2;
+  const pitSideHalfW = design.pitSide < 0 ? sfLeftW : sfRightW;
+  const pitWallAbs = Math.max(pitSideHalfW + 3.1, pitCenterAbs - 4.4);
+
+  if (isOffsetClearOfTrack(samples, 0, design.pitSide * (pitCenterAbs + 8), 14)) {
     const pitGeo = pool.getGeometry('prop:pitBldg', () => new THREE.BoxGeometry(11, 8.2, 86));
     const pitMat = pool.getMaterial(
       'prop:pitBldg',
       () => new THREE.MeshStandardMaterial({ map: textures.pitBuildingMap, roughness: 0.48, metalness: 0.25 })
     );
     const pitMesh = new THREE.Mesh(pitGeo, pitMat);
-    pitMesh.position.set(24.5, 4.1, -6);
+    pitMesh.position.set(pitLocalSign * (pitCenterAbs + 9.3), 4.1, -6);
+    pitMesh.rotation.y = pitLocalSign < 0 ? Math.PI : 0;
     pitMesh.castShadow = !device.isMobileOrTablet;
     pitMesh.receiveShadow = true;
     sfGroup.add(pitMesh);
@@ -1055,20 +1477,20 @@ if (uWetness > 0.01) {
       () => new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.32 })
     );
     const pitRoof = new THREE.Mesh(pitRoofGeo, pitRoofMat);
-    pitRoof.position.set(24.2, 8.4, -6);
+    pitRoof.position.set(pitLocalSign * (pitCenterAbs + 9.0), 8.4, -6);
     pitRoof.castShadow = !device.isMobileOrTablet;
     sfGroup.add(pitRoof);
 
     const pitWallGeo = pool.getGeometry('prop:pitWall', () => new THREE.BoxGeometry(0.45, 1.15, 94));
     const pitWall = new THREE.Mesh(pitWallGeo, bannerMat);
-    pitWall.position.set(10.6, 0.57, -6);
+    pitWall.position.set(pitLocalSign * pitWallAbs, 0.57, -6);
     sfGroup.add(pitWall);
 
     const podCanopyGeo = pool.getGeometry('prop:pitCanopy', () => new THREE.BoxGeometry(1.7, 0.16, 4.4));
     const podCanopies = pool.acquireInstancedMesh('im:podCanopies', podCanopyGeo, gantryMat, 5);
     const pitDummy = new THREE.Object3D();
     for (let idx = 0; idx < 5; idx++) {
-      pitDummy.position.set(11.3, 2.55, -36 + idx * 15);
+      pitDummy.position.set(pitLocalSign * (pitWallAbs + 0.7), 2.55, -36 + idx * 15);
       pitDummy.updateMatrix();
       podCanopies.setMatrixAt(idx, pitDummy.matrix);
     }
@@ -1078,7 +1500,7 @@ if (uWetness > 0.01) {
 
     const towerBaseGeo = pool.getGeometry('prop:towerBase', () => new THREE.BoxGeometry(5.5, 16.5, 5.5));
     const towerBase = new THREE.Mesh(towerBaseGeo, gantryMat);
-    towerBase.position.set(22.5, 8.25, 44);
+    towerBase.position.set(pitLocalSign * (pitCenterAbs + 7.3), 8.25, 44);
     towerBase.castShadow = !device.isMobileOrTablet;
     const towerDeckGeo = pool.getGeometry('prop:towerDeck', () => new THREE.BoxGeometry(7.2, 3.0, 7.2));
     const towerGlassMat = pool.getMaterial(
@@ -1086,21 +1508,23 @@ if (uWetness > 0.01) {
       () => new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.78, roughness: 0.12, envMapIntensity: 1.5 })
     );
     const towerDeck = new THREE.Mesh(towerDeckGeo, towerGlassMat);
-    towerDeck.position.set(22.5, 17.6, 44);
+    towerDeck.position.set(pitLocalSign * (pitCenterAbs + 7.3), 17.6, 44);
     const towerCapGeo = pool.getGeometry('prop:towerCap', () => new THREE.BoxGeometry(8.0, 0.5, 8.0));
     const towerCap = new THREE.Mesh(towerCapGeo, pitRoofMat);
-    towerCap.position.set(22.5, 19.3, 44);
+    towerCap.position.set(pitLocalSign * (pitCenterAbs + 7.3), 19.3, 44);
     sfGroup.add(towerBase, towerDeck, towerCap);
 
-    const pitLaneGeo = pool.getGeometry('prop:pitLane', () => {
-      const g = new THREE.PlaneGeometry(8.4, 114);
-      g.rotateX(-Math.PI / 2);
-      return g;
-    });
-    const pitLaneMesh = new THREE.Mesh(pitLaneGeo, asphaltMat);
-    pitLaneMesh.position.set(15.2, 0.014, -6);
-    pitLaneMesh.receiveShadow = true;
-    sfGroup.add(pitLaneMesh);
+    if (design.pitPath.length < 4) {
+      const pitLaneGeo = pool.getGeometry('prop:pitLane', () => {
+        const g = new THREE.PlaneGeometry(8.4, 114);
+        g.rotateX(-Math.PI / 2);
+        return g;
+      });
+      const pitLaneMesh = new THREE.Mesh(pitLaneGeo, asphaltMat);
+      pitLaneMesh.position.set(pitLocalSign * pitCenterAbs, 0.014, -6);
+      pitLaneMesh.receiveShadow = true;
+      sfGroup.add(pitLaneMesh);
+    }
 
     const pitBoxMat = pool.getMaterial(
       'prop:pitBox',
@@ -1113,7 +1537,7 @@ if (uWetness > 0.01) {
     });
     const pitBoxMarks = pool.acquireInstancedMesh('im:pitBoxMarks', pitBoxGeo, pitBoxMat, 6);
     for (let idx = 0; idx < 6; idx++) {
-      pitDummy.position.set(17.5, 0.025, -36 + idx * 12);
+      pitDummy.position.set(pitLocalSign * (pitCenterAbs + 2.3), 0.032, -36 + idx * 12);
       pitDummy.updateMatrix();
       pitBoxMarks.setMatrixAt(idx, pitDummy.matrix);
     }
@@ -1123,6 +1547,137 @@ if (uWetness > 0.01) {
   }
 
   group.add(sfGroup);
+
+  // 5b-pit. Real Parallel Pit-Lane Ribbon Built from TrackDesign Pit Path Spline
+  if (design.pitPath.length >= 4) {
+    const pitCenterPts: THREE.Vector3[] = [];
+    const pitRights: THREE.Vector3[] = [];
+    const pitWidths: number[] = [];
+    const samplePt = (sRat: number, lat: number, outPos: THREE.Vector3, outRight: THREE.Vector3) => {
+      const wrapT = ((sRat % 1) + 1) % 1;
+      const f = wrapT * n;
+      const i0 = Math.floor(f) % n;
+      const i1 = (i0 + 1) % n;
+      const a = f - Math.floor(f);
+      const sp0 = samples[i0];
+      const sp1 = samples[i1];
+      outRight.copy(sp0.right).lerp(sp1.right, a).normalize();
+      outPos.copy(sp0.position).lerp(sp1.position, a).addScaledVector(outRight, lat);
+    };
+
+    const segs = 36;
+    const nodes = design.pitPath;
+    for (let sIdx = 0; sIdx <= segs; sIdx++) {
+      const u = sIdx / segs;
+      // Piecewise-smooth interpolation across pitPath waypoints handling t wraparound cleanly
+      const totalSpan = (() => {
+        let sum = 0;
+        for (let k = 0; k < nodes.length - 1; k++) {
+          let dt = nodes[k + 1].sRatio - nodes[k].sRatio;
+          if (dt < 0) dt += 1;
+          sum += dt;
+        }
+        return Math.max(0.02, sum);
+      })();
+      let targetDist = u * totalSpan;
+      let n0 = nodes[0];
+      let n1 = nodes[1];
+      let localAlpha = 0;
+      for (let k = 0; k < nodes.length - 1; k++) {
+        let dt = nodes[k + 1].sRatio - nodes[k].sRatio;
+        if (dt < 0) dt += 1;
+        if (targetDist <= dt || k === nodes.length - 2) {
+          n0 = nodes[k];
+          n1 = nodes[k + 1];
+          localAlpha = dt > 1e-4 ? Math.min(1, Math.max(0, targetDist / dt)) : 0;
+          break;
+        }
+        targetDist -= dt;
+      }
+      const smoothA = localAlpha * localAlpha * (3 - 2 * localAlpha);
+      let dS = n1.sRatio - n0.sRatio;
+      if (dS < 0) dS += 1;
+      const curSRatio = n0.sRatio + dS * localAlpha;
+      const curLat = n0.lateralOffsetM + (n1.lateralOffsetM - n0.lateralOffsetM) * smoothA;
+      const curW = n0.widthM + (n1.widthM - n0.widthM) * smoothA;
+      const pOut = new THREE.Vector3();
+      const rOut = new THREE.Vector3();
+      samplePt(curSRatio, curLat, pOut, rOut);
+      pitCenterPts.push(pOut);
+      pitRights.push(rOut);
+      pitWidths.push(curW);
+    }
+
+    const pitPositions: number[] = [];
+    const pitUvs: number[] = [];
+    const pitIndices: number[] = [];
+    for (let i = 0; i < pitCenterPts.length; i++) {
+      const c = pitCenterPts[i];
+      const r = pitRights[i];
+      const hw = pitWidths[i] * 0.5;
+      const lPtX = c.x - r.x * hw;
+      const lPtZ = c.z - r.z * hw;
+      const rPtX = c.x + r.x * hw;
+      const rPtZ = c.z + r.z * hw;
+      pitPositions.push(lPtX, c.y + 0.026, lPtZ, rPtX, c.y + 0.026, rPtZ);
+      pitUvs.push(0, i * 0.6, 1, i * 0.6);
+      if (i < pitCenterPts.length - 1) {
+        const a = i * 2;
+        const b = i * 2 + 1;
+        const cIdx = (i + 1) * 2;
+        const dIdx = (i + 1) * 2 + 1;
+        pitIndices.push(a, b, cIdx, b, dIdx, cIdx);
+      }
+    }
+    const pitSplineGeo = trackGeo(new THREE.BufferGeometry());
+    pitSplineGeo.setAttribute('position', new THREE.Float32BufferAttribute(pitPositions, 3));
+    pitSplineGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pitUvs, 2));
+    pitSplineGeo.setIndex(pitIndices);
+    pitSplineGeo.computeVertexNormals();
+    const pitSplineMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.asphaltMap,
+        color: 0x3b424c,
+        roughness: 0.72,
+        metalness: 0.06,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      })
+    );
+    const pitSplineMesh = new THREE.Mesh(pitSplineGeo, pitSplineMat);
+    pitSplineMesh.receiveShadow = true;
+    group.add(pitSplineMesh);
+
+    // Crisp white pit-lane boundary stripes & entry/exit amber blend bars
+    const pitStripePositions: number[] = [];
+    const pitStripeIndices: number[] = [];
+    for (let i = 0; i < pitCenterPts.length; i++) {
+      const c = pitCenterPts[i];
+      const r = pitRights[i];
+      const hw = pitWidths[i] * 0.5 - 0.12;
+      const sideDir = design.pitSide < 0 ? 1 : -1; // track-facing edge of pit lane
+      const bx = c.x + r.x * (sideDir * hw);
+      const bz = c.z + r.z * (sideDir * hw);
+      pitStripePositions.push(
+        bx - r.x * 0.09, c.y + 0.034, bz - r.z * 0.09,
+        bx + r.x * 0.09, c.y + 0.034, bz + r.z * 0.09
+      );
+      if (i < pitCenterPts.length - 1) {
+        const a = i * 2;
+        const b = i * 2 + 1;
+        const cIdx = (i + 1) * 2;
+        const dIdx = (i + 1) * 2 + 1;
+        pitStripeIndices.push(a, b, cIdx, b, dIdx, cIdx);
+      }
+    }
+    const pitStripeGeo = trackGeo(new THREE.BufferGeometry());
+    pitStripeGeo.setAttribute('position', new THREE.Float32BufferAttribute(pitStripePositions, 3));
+    pitStripeGeo.setIndex(pitStripeIndices);
+    pitStripeGeo.computeVertexNormals();
+    const pitStripeMesh = new THREE.Mesh(pitStripeGeo, timingStripMat);
+    group.add(pitStripeMesh);
+  }
 
   // 5c. Multi-Level Overpass Viaduct Bridge Decks, Structural Fascias & Support Piers
   if (hasBridge) {
@@ -1444,7 +1999,7 @@ if (uWetness > 0.01) {
   );
   floodlightLampMaterial.emissiveIntensity = 0.0;
 
-  const propsGroup = populateFoliageAndProps({
+  const propsHandle = populateFoliageAndProps({
     track,
     profile,
     textures,
@@ -1461,7 +2016,10 @@ if (uWetness > 0.01) {
     isOffsetClearOfTrack,
     floodlightLampMaterial,
   });
-  group.add(propsGroup);
+  group.add(propsHandle.group);
+
+  const debugOverlayGroup = buildTrackDebugOverlay(track, design, trackGeo, trackMat);
+  group.add(debugOverlayGroup);
 
   return {
     group,
@@ -1492,8 +2050,16 @@ if (uWetness > 0.01) {
       asphaltMat.color.setHex(wet ? 0x8f98a3 : 0xffffff);
       asphaltMat.needsUpdate = true;
     },
-    updateTime: (timeSec: number) => {
+    setTrackDebugVisible: (visible: boolean) => {
+      debugOverlayGroup.visible = visible;
+    },
+    setRaceSignals: (flagState: RaceFlagState, weather: WeatherMode, drsActive: boolean, timeSec = 0) => {
+      const sig = resolveRaceSignals({ flagState, weather, drsActive, timeSec });
+      propsHandle.updateSignals(sig.marshalHex, sig.marshalEmissive, sig.drsHex, sig.drsEmissive);
+    },
+    updateTime: (timeSec: number, cameraPos?: THREE.Vector3) => {
       waterTimeUniform.value = timeSec;
+      propsHandle.updateLod(timeSec, cameraPos);
     },
     setStartLights: (litCount: number) => {
       for (let i = 0; i < startLightMaterials.length; i++) {
@@ -1501,6 +2067,7 @@ if (uWetness > 0.01) {
       }
     },
     dispose: () => {
+      propsHandle.dispose();
       terrain.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());

@@ -9,10 +9,12 @@ export interface AeroStepOutput {
   slipstreamGainKmh: number;
   effectiveRideHeightMm: number;
   groundEffectStalled: boolean;
+  floorStallFactor: number;
+  aeroBalancePct: number;
 }
 
 /**
- * Evaluates wing downforce, Venturi floor suction vs ride height,
+ * Evaluates wing downforce, Venturi floor suction vs ride height with progressive hysteretic stall,
  * yaw aero loss, wake dirty air, slipstream tow, and era-gated DRS/active aero.
  */
 export function evaluateAero(params: {
@@ -28,6 +30,7 @@ export function evaluateAero(params: {
   frontWingDamageLoss: number;
   floorDamageLoss: number;
   downforceBias?: number;
+  prevFloorStallFactor?: number;
 }): AeroStepOutput {
   const {
     eraId,
@@ -42,6 +45,7 @@ export function evaluateAero(params: {
     frontWingDamageLoss,
     floorDamageLoss,
     downforceBias = 1.0,
+    prevFloorStallFactor = 0,
   } = params;
 
   const rules = getEraRuleset(eraId);
@@ -52,14 +56,21 @@ export function evaluateAero(params: {
   const frontWingFactor = 0.82 + (setup.frontWing / 50) * 0.36;
   const rearWingFactor = 0.82 + (setup.rearWing / 50) * 0.36;
   const rideCompressionMm = Math.min(18, (speed / 95) * 12 + Math.max(0, -grade) * 14);
-  const effectiveRideHeightMm = Math.max(6, setup.rideHeightMm - rideCompressionMm);
+  const effectiveRideHeightMm = Math.max(5.5, setup.rideHeightMm - rideCompressionMm);
 
-  // Venturi suction increases closer to ground, but stalls sharply below 9 mm (porpoising/bottoming)
-  const groundEffectStalled = effectiveRideHeightMm < 9.0;
-  const venturiSuction =
-    groundEffectStalled
-      ? 0.78
-      : rules.groundEffectGain * (1.0 + (28 - Math.min(28, effectiveRideHeightMm)) * 0.0045);
+  // Progressive + hysteretic Venturi floor stall (onset < 11.2mm at high speed; recovery above 12.6mm)
+  const highSpeedFactor = Math.max(0, Math.min(1, (speed - 48) / 28));
+  const stallOnsetMm = 11.2;
+  const stallRecoveryMm = prevFloorStallFactor > 0.2 ? 12.6 : stallOnsetMm;
+  const rawStall =
+    effectiveRideHeightMm < stallRecoveryMm
+      ? Math.max(0, Math.min(1, (stallRecoveryMm - effectiveRideHeightMm) / 5.0)) * highSpeedFactor
+      : 0;
+  const floorStallFactor =
+    prevFloorStallFactor + (rawStall - prevFloorStallFactor) * (rawStall > prevFloorStallFactor ? 0.45 : 0.25);
+  const groundEffectStalled = floorStallFactor > 0.25;
+  const suctionPeak = 1.0 + (28 - Math.min(28, effectiveRideHeightMm)) * 0.0048;
+  const venturiSuction = rules.groundEffectGain * suctionPeak * (1 - floorStallFactor * 0.26);
 
   // High yaw angle bleeds underfloor seal & wing efficiency
   const yawAngleRad = speed > 6 ? Math.abs(Math.atan2(lateralSpeedMs, speed)) : 0;
@@ -93,6 +104,9 @@ export function evaluateAero(params: {
   const frontDownforceN =
     qDyn * baseAreaCl * 0.415 * frontWingFactor * drsFrontDfMult * (1 - frontWingDamageLoss) * floorShare;
   const rearDownforceN = qDyn * baseAreaCl * 0.585 * rearWingFactor * drsRearDfMult * floorShare;
+  const totalDf = frontDownforceN + rearDownforceN;
+  const aeroBalancePct =
+    totalDf > 1 ? Math.round((frontDownforceN / totalDf) * 1000) / 10 : 41.5;
 
   const wingDragFactor = 0.86 + ((setup.frontWing + setup.rearWing) / 100) * 0.34;
   const cdArea = (rules.aeroDragCoeff * 2200) * wingDragFactor * drsDragMult * (1 - towFrac);
@@ -106,5 +120,7 @@ export function evaluateAero(params: {
     slipstreamGainKmh: Math.round(towFrac * 105),
     effectiveRideHeightMm: Number(effectiveRideHeightMm.toFixed(1)),
     groundEffectStalled,
+    floorStallFactor: Math.round(floorStallFactor * 1000) / 1000,
+    aeroBalancePct,
   };
 }

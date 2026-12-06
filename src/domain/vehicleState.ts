@@ -15,8 +15,12 @@ export interface WheelPatchState {
   id: 'FL' | 'FR' | 'RL' | 'RR';
   normalLoadN: number;
   suspensionCompressionM: number; // 0..0.055
+  bumpOffsetM?: number; // vertical curb/surface travel in meters (0..0.095)
   slipAngleRad: number;
   slipRatio: number;
+  relaxedSlipAngleRad: number;
+  relaxedSlipRatio: number;
+  brakeTempC: number;
   surface: SurfaceMaterial;
   tempC: number;
   wear: number; // 0..1 (1 = fresh)
@@ -97,10 +101,14 @@ export interface VehicleAuthoritativeState {
   surface: SurfaceMaterial;
   onCurb: boolean;
   offTrack: boolean;
-  // Aero & Damage
+  // Aero, Brakes & Damage
   dirtyAirLossPct: number;
   slipstreamGainKmh: number;
   rideHeightMm: number;
+  aeroBalancePct: number;
+  floorStallFactor: number;
+  peakBrakeTempC: number;
+  normLoadVariance: number;
   damage: DamageState;
   // Pit & Race Control
   pitting: boolean;
@@ -115,10 +123,10 @@ export interface VehicleAuthoritativeState {
 
 export function createInitialWheels(): [WheelPatchState, WheelPatchState, WheelPatchState, WheelPatchState] {
   return [
-    { id: 'FL', normalLoadN: 1850, suspensionCompressionM: 0.02, slipAngleRad: 0, slipRatio: 0, surface: 'asphalt', tempC: 72, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
-    { id: 'FR', normalLoadN: 1850, suspensionCompressionM: 0.02, slipAngleRad: 0, slipRatio: 0, surface: 'asphalt', tempC: 72, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
-    { id: 'RL', normalLoadN: 2150, suspensionCompressionM: 0.024, slipAngleRad: 0, slipRatio: 0, surface: 'asphalt', tempC: 74, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
-    { id: 'RR', normalLoadN: 2150, suspensionCompressionM: 0.024, slipAngleRad: 0, slipRatio: 0, surface: 'asphalt', tempC: 74, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'FL', normalLoadN: 1850, suspensionCompressionM: 0.02, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 260, surface: 'asphalt', tempC: 72, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'FR', normalLoadN: 1850, suspensionCompressionM: 0.02, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 260, surface: 'asphalt', tempC: 72, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'RL', normalLoadN: 2150, suspensionCompressionM: 0.024, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 250, surface: 'asphalt', tempC: 74, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'RR', normalLoadN: 2150, suspensionCompressionM: 0.024, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 250, surface: 'asphalt', tempC: 74, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
   ];
 }
 

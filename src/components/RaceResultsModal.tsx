@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FastForward, Flag, Pause, Play, Rewind } from 'lucide-react';
 import {
   exportProfileBundle,
@@ -12,11 +12,12 @@ import {
   ReplayIncidentMarker,
   ReplayMetadata,
 } from '../simulation/ReplayRecorder';
-import { CircuitMeta, GameMode, RaceResultsSummary } from '../types/racing';
+import { CircuitMeta, GameMode, RaceResultsSummary, TrackData } from '../types/racing';
 import { ModalShell } from '../ui/ModalShell';
 
 interface RaceResultsModalProps {
   circuit: CircuitMeta;
+  loadedTrack?: TrackData | null;
   mode: GameMode;
   summary: RaceResultsSummary;
   bestLapMs: number | null;
@@ -28,8 +29,12 @@ interface RaceResultsModalProps {
   onBackToPaddock: () => void;
 }
 
+const REPLAY_MAP_W = 640;
+const REPLAY_MAP_H = 210;
+
 export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
   circuit,
+  loadedTrack = null,
   mode,
   summary,
   bestLapMs,
@@ -82,25 +87,270 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
   const scrubbedFrame = replayFrames.length > 0 ? replayFrames[Math.min(replayIdx, replayFrames.length - 1)] : null;
   const maxSimMs = replayFrames.length > 0 ? replayFrames[replayFrames.length - 1].simTimeMs : 0;
 
-  const jumpToSimMs = (targetMs: number) => {
-    if (replayFrames.length === 0) return;
-    let bestI = 0;
-    let bestDiff = Infinity;
-    for (let i = 0; i < replayFrames.length; i++) {
-      const diff = Math.abs(replayFrames[i].simTimeMs - targetMs);
-      if (diff < bestDiff) {
-        bestDiff = diff;
-        bestI = i;
+  const replayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const jumpToSimMs = useCallback(
+    (targetMs: number) => {
+      if (replayFrames.length === 0) return;
+      let bestI = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < replayFrames.length; i++) {
+        const diff = Math.abs(replayFrames[i].simTimeMs - targetMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestI = i;
+        }
       }
-    }
-    setReplayIdx(bestI);
-    setPlaying(false);
-  };
+      setReplayIdx(bestI);
+      setPlaying(false);
+    },
+    [replayFrames]
+  );
 
   const sortedReplayCars = useMemo(() => {
     if (!scrubbedFrame) return [];
     return [...scrubbedFrame.cars].sort((a, b) => (a.id === 'player' ? -1 : b.id === 'player' ? 1 : b.speedKmh - a.speedKmh));
   }, [scrubbedFrame]);
+
+  const trackProjection = useMemo(() => {
+    const pts: { x: number; z: number }[] = [];
+    if (loadedTrack && loadedTrack.samples.length > 0) {
+      const step = Math.max(1, Math.floor(loadedTrack.samples.length / 260));
+      for (let i = 0; i < loadedTrack.samples.length; i += step) {
+        const p = loadedTrack.samples[i].position;
+        pts.push({ x: p.x, z: p.z });
+      }
+    } else if (replayFrames.length > 0) {
+      for (let i = 0; i < replayFrames.length; i++) {
+        const pc = replayFrames[i].cars.find((c) => c.id === 'player') ?? replayFrames[i].cars[0];
+        if (pc) pts.push({ x: pc.x, z: pc.z });
+      }
+    }
+    if (pts.length < 2) return null;
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].x < minX) minX = pts[i].x;
+      if (pts[i].x > maxX) maxX = pts[i].x;
+      if (pts[i].z < minZ) minZ = pts[i].z;
+      if (pts[i].z > maxZ) maxZ = pts[i].z;
+    }
+
+    const spanX = Math.max(20, maxX - minX);
+    const spanZ = Math.max(20, maxZ - minZ);
+    const padX = 34;
+    const padY = 22;
+    const scale = Math.min((REPLAY_MAP_W - padX * 2) / spanX, (REPLAY_MAP_H - padY * 2) / spanZ);
+    const ox = (REPLAY_MAP_W - spanX * scale) * 0.5;
+    const oy = (REPLAY_MAP_H - spanZ * scale) * 0.5;
+
+    const toCanvas = (wx: number, wz: number): [number, number] => [
+      (wx - minX) * scale + ox,
+      (wz - minZ) * scale + oy,
+    ];
+
+    const ribbonPts = pts.map((p) => toCanvas(p.x, p.z));
+
+    const pitPts: [number, number][] = [];
+    if (loadedTrack?.design && loadedTrack.design.pitPath.length >= 2 && loadedTrack.samples.length > 0) {
+      const samples = loadedTrack.samples;
+      for (const node of loadedTrack.design.pitPath) {
+        const sIdx = Math.floor((((node.sRatio % 1) + 1) % 1) * samples.length) % samples.length;
+        const smp = samples[sIdx];
+        const wx = smp.position.x + smp.right.x * node.lateralOffsetM;
+        const wz = smp.position.z + smp.right.z * node.lateralOffsetM;
+        pitPts.push(toCanvas(wx, wz));
+      }
+    }
+
+    const sfNormalVec = loadedTrack?.samples[0]?.right;
+    const sfStart = loadedTrack?.samples[0]?.position;
+    const sfBar: [[number, number], [number, number]] | null =
+      sfStart && sfNormalVec
+        ? [
+            toCanvas(sfStart.x - sfNormalVec.x * 11, sfStart.z - sfNormalVec.z * 11),
+            toCanvas(sfStart.x + sfNormalVec.x * 11, sfStart.z + sfNormalVec.z * 11),
+          ]
+        : null;
+
+    return { toCanvas, ribbonPts, pitPts, sfBar };
+  }, [loadedTrack, replayFrames]);
+
+  const incidentPins = useMemo(() => {
+    if (!trackProjection || replayFrames.length === 0 || replayIncidents.length === 0) return [];
+    return replayIncidents.slice(0, 10).map((inc) => {
+      let bestFrame = replayFrames[0];
+      let bestDiff = Infinity;
+      for (let i = 0; i < replayFrames.length; i++) {
+        const diff = Math.abs(replayFrames[i].simTimeMs - inc.simTimeMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestFrame = replayFrames[i];
+        }
+      }
+      const pCar = bestFrame.cars.find((c) => c.id === 'player') ?? bestFrame.cars[0];
+      const [cx, cy] = pCar ? trackProjection.toCanvas(pCar.x, pCar.z) : [REPLAY_MAP_W * 0.5, REPLAY_MAP_H * 0.5];
+      return { simTimeMs: inc.simTimeMs, label: inc.label, cx, cy };
+    });
+  }, [trackProjection, replayFrames, replayIncidents]);
+
+  useEffect(() => {
+    const canvas = replayCanvasRef.current;
+    if (!canvas || !trackProjection || !scrubbedFrame) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, REPLAY_MAP_W, REPLAY_MAP_H);
+
+    // Background telemetry slate
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, REPLAY_MAP_W, REPLAY_MAP_H);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+    ctx.lineWidth = 1;
+    for (let gx = 40; gx < REPLAY_MAP_W; gx += 40) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, REPLAY_MAP_H);
+      ctx.stroke();
+    }
+    for (let gy = 35; gy < REPLAY_MAP_H; gy += 35) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(REPLAY_MAP_W, gy);
+      ctx.stroke();
+    }
+
+    // Track ribbon
+    const { ribbonPts, pitPts, sfBar, toCanvas } = trackProjection;
+    if (ribbonPts.length >= 2) {
+      ctx.beginPath();
+      ctx.moveTo(ribbonPts[0][0], ribbonPts[0][1]);
+      for (let i = 1; i < ribbonPts.length; i++) {
+        ctx.lineTo(ribbonPts[i][0], ribbonPts[i][1]);
+      }
+      if (loadedTrack) ctx.closePath();
+
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 9;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+
+    // Pit lane corridor overlay
+    if (pitPts.length >= 2) {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(pitPts[0][0], pitPts[0][1]);
+      for (let i = 1; i < pitPts.length; i++) {
+        ctx.lineTo(pitPts[i][0], pitPts[i][1]);
+      }
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Start/finish line
+    if (sfBar) {
+      ctx.beginPath();
+      ctx.moveTo(sfBar[0][0], sfBar[0][1]);
+      ctx.lineTo(sfBar[1][0], sfBar[1][1]);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+
+    // Clickable incident pins
+    for (let i = 0; i < incidentPins.length; i++) {
+      const pin = incidentPins[i];
+      ctx.beginPath();
+      ctx.arc(pin.cx, pin.cy, 6, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(pin.cx, pin.cy, 3.3, 0, Math.PI * 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // AI cars first, player on top
+    for (let i = 0; i < scrubbedFrame.cars.length; i++) {
+      const car = scrubbedFrame.cars[i];
+      if (car.id === 'player') continue;
+      const [cx, cy] = toCanvas(car.x, car.z);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    const playerCar = scrubbedFrame.cars.find((c) => c.id === 'player');
+    if (playerCar) {
+      const [px, py] = toCanvas(playerCar.x, playerCar.z);
+      const hx = Math.sin(playerCar.heading) * 9;
+      const hz = Math.cos(playerCar.heading) * 9;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + hx, py + hz);
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(px, py, 5.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#dc2626';
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      const tag = `YOU · ${playerCar.speedKmh} km/h`;
+      ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const tw = ctx.measureText(tag).width + 10;
+      const tx = Math.min(REPLAY_MAP_W - tw - 6, Math.max(6, px + 10));
+      const ty = Math.max(18, py - 8);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(tx, ty - 12, tw, 16);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(tag, tx + 5, ty);
+    }
+  }, [loadedTrack, scrubbedFrame, trackProjection, incidentPins]);
+
+  const handleReplayCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = replayCanvasRef.current;
+    if (!canvas || incidentPins.length === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const clickX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * REPLAY_MAP_W;
+    const clickY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * REPLAY_MAP_H;
+    let closestPin: (typeof incidentPins)[number] | null = null;
+    let bestDist = 18;
+    for (const pin of incidentPins) {
+      const d = Math.hypot(pin.cx - clickX, pin.cy - clickY);
+      if (d < bestDist) {
+        bestDist = d;
+        closestPin = pin;
+      }
+    }
+    if (closestPin) {
+      jumpToSimMs(closestPin.simTimeMs);
+    }
+  };
 
   return (
     <ModalShell
@@ -109,13 +359,13 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
       backdropClass="bg-black/55"
       onClose={onBackToPaddock}
     >
-      <div className="p-5 sm:p-7 overflow-y-auto gorace-scroll">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
+      <div className="p-4 sm:p-7 overflow-y-auto gorace-scroll">
+        <div className="flex items-start justify-between gap-3 sm:gap-4">
+          <div className="min-w-0">
+            <div className="text-[10px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
               {circuit.gpName} · {mode === 'qualifying' ? 'QUALIFYING RESULT' : 'CHECKERED FLAG — RACE END'}
             </div>
-            <h2 id="results-modal-title" className="mt-1 text-[30px] sm:text-[36px] font-light tracking-[-0.02em] leading-tight">
+            <h2 id="results-modal-title" className="mt-1 text-[24px] sm:text-[36px] font-light tracking-[-0.02em] leading-tight">
               {mode === 'qualifying'
                 ? `Qualified P${pos}`
                 : pos === 1
@@ -221,12 +471,12 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
               <div className="text-[12px] font-semibold">
                 Replay Telemetry ({formatLapTime(scrubbedFrame.simTimeMs)} / {formatLapTime(maxSimMs)})
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => jumpToSimMs(Math.max(0, scrubbedFrame.simTimeMs - 5000))}
                   aria-label="Rewind 5 seconds"
-                  className="p-2 min-h-[34px] rounded-lg bg-black/[0.07] hover:bg-black/[0.13] cursor-pointer"
+                  className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-black/[0.07] hover:bg-black/[0.13] cursor-pointer"
                 >
                   <Rewind className="w-3.5 h-3.5" />
                 </button>
@@ -234,7 +484,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   type="button"
                   onClick={() => setPlaying((p) => !p)}
                   aria-label={playing ? 'Pause replay' : 'Play replay'}
-                  className="px-3 min-h-[34px] rounded-lg bg-[#1a1d20] text-white text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3.5 min-h-[40px] rounded-lg bg-[#1a1d20] text-white text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
                   {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                   <span>{playing ? 'Pause' : 'Play'}</span>
@@ -243,14 +493,14 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   type="button"
                   onClick={() => jumpToSimMs(Math.min(maxSimMs, scrubbedFrame.simTimeMs + 5000))}
                   aria-label="Fast forward 5 seconds"
-                  className="p-2 min-h-[34px] rounded-lg bg-black/[0.07] hover:bg-black/[0.13] cursor-pointer"
+                  className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-black/[0.07] hover:bg-black/[0.13] cursor-pointer"
                 >
                   <FastForward className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setSpeedMult((s) => (s === 1 ? 2 : s === 2 ? 0.5 : 1))}
-                  className="px-2.5 min-h-[34px] rounded-lg bg-black/[0.07] text-[11px] font-mono-tabular font-semibold cursor-pointer"
+                  className="px-3 min-h-[40px] rounded-lg bg-black/[0.07] text-[11px] font-mono-tabular font-semibold cursor-pointer"
                 >
                   {speedMult}x
                 </button>
@@ -260,6 +510,24 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                 </span>
               </div>
             </div>
+
+            {trackProjection && (
+              <div className="relative rounded-xl overflow-hidden border border-black/10 bg-[#0f172a]">
+                <canvas
+                  ref={replayCanvasRef}
+                  width={REPLAY_MAP_W}
+                  height={REPLAY_MAP_H}
+                  onClick={handleReplayCanvasClick}
+                  aria-label="2D Top-Down Track Replay Plotter"
+                  className="w-full h-[140px] sm:h-[200px] block cursor-pointer"
+                />
+                {incidentPins.length > 0 && (
+                  <div className="absolute bottom-1.5 right-2 text-[10px] text-amber-300/90 bg-black/55 px-2 py-0.5 rounded pointer-events-none">
+                    Click amber incident pins to jump
+                  </div>
+                )}
+              </div>
+            )}
 
             <input
               type="range"

@@ -69,7 +69,7 @@ export const TouchControlCalibration: React.FC<TouchControlCalibrationProps> = (
           <button
             type="button"
             onClick={() => void requestTiltAccess()}
-            className="min-h-[36px] px-3 rounded-lg bg-[#1a1d20] text-white text-[11.5px] font-medium cursor-pointer shrink-0"
+            className="min-h-[40px] px-3.5 rounded-lg bg-[#1a1d20] text-white text-[11.5px] font-medium cursor-pointer shrink-0"
           >
             {sensorStatus === 'denied' ? 'Retry Sensor' : 'Enable Gyro'}
           </button>
@@ -109,14 +109,14 @@ export const TouchControlCalibration: React.FC<TouchControlCalibrationProps> = (
                   tiltZeroOffsetDeg: Math.max(-35, Math.min(35, Number(liveGammaDeg.toFixed(1)))),
                 })
               }
-              className="flex-1 min-h-[38px] px-3 rounded-lg bg-white border border-black/15 text-[11.5px] font-medium cursor-pointer hover:bg-black/[0.04]"
+              className="flex-1 min-h-[40px] px-3 rounded-lg bg-white border border-black/15 text-[11.5px] font-medium cursor-pointer hover:bg-black/[0.04]"
             >
               Set Center ({liveGammaDeg.toFixed(0)}°)
             </button>
             <button
               type="button"
               onClick={() => onUpdateSettings({ ...settings, tiltZeroOffsetDeg: 0 })}
-              className="min-h-[38px] px-3 rounded-lg bg-black/[0.06] text-[11.5px] font-medium cursor-pointer hover:bg-black/[0.12]"
+              className="min-h-[40px] px-3 rounded-lg bg-black/[0.06] text-[11.5px] font-medium cursor-pointer hover:bg-black/[0.12]"
             >
               Reset 0°
             </button>

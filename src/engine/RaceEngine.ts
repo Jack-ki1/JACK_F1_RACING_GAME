@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getCarEraSpec } from '../data/cars';
 import { CIRCUITS, LIVERIES } from '../data/circuits';
+import { resolveRaceSignals } from '../domain/raceSignals';
 import { getEraRuleset } from '../domain/rulesets';
 import { computeTheoreticalBestMs } from '../domain/timing';
 import { VehicleAuthoritativeState } from '../domain/vehicleState';
@@ -41,6 +42,7 @@ import { createGlbF1CarRig, preloadCarGlb } from './glbCarRig';
 import {
   getDeviceProfile,
   getRecommendedPixelRatio,
+  refreshDeviceProfile,
   shouldEnableShadows,
   shouldUseAntialias,
 } from './deviceProfile';
@@ -49,12 +51,20 @@ import { createProceduralTextures, ProceduralTexturePack } from './proceduralTex
 import { createSkyAndLighting, SkyLightingRig } from './skyAndLighting';
 import { TrackAssetPool } from './trackAssetPool';
 import { buildTrackScene, TrackSceneHandle } from './trackMeshBuilder';
+import { InputController } from './InputController';
+import { SkidmarkTrailSystem } from './SkidmarkTrailSystem';
 
 const CAMERA_MODES: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
 const TIME_PRESETS: TimePreset[] = ['Auto', 'Dawn', 'Day', 'Dusk', 'Night'];
 
 const _camDesiredLook = new THREE.Vector3();
 const _carUp = new THREE.Vector3();
+const _aiPosScratch = new THREE.Vector3();
+const _aiFwdScratch = new THREE.Vector3();
+const _aiQuatScratch = new THREE.Quaternion();
+const _playerWheelLoads: [number, number, number, number] = [1850, 1850, 2150, 2150];
+const _playerBrakeTemps: [number, number, number, number] = [320, 320, 300, 300];
+const _playerWheelBumps: [number, number, number, number] = [0, 0, 0, 0];
 
 export interface RaceEngineCallbacks {
   onTelemetry: (t: HudTelemetry) => void;
@@ -89,6 +99,9 @@ export class RaceEngine {
   private ghostCar: F1CarRig;
   private aiField: AiFieldManager;
   private particles: RaceParticleSystem;
+  private skidmarks: SkidmarkTrailSystem;
+  private inputController: InputController;
+  private glbPreloadTimer: number | null = null;
   private physics = new F1PhysicsController();
   private audio = new ProceduralAudioEngine();
   private trackEvolution = new TrackEvolutionField();
@@ -138,28 +151,6 @@ export class RaceEngine {
   private collisionEventsScratch: CollisionEvent[] = [];
   private trackLoadError: string | null = null;
 
-  // Input channels (keyboard + touch/wheel + gamepad + gyro)
-  private heldKeys = new Set<string>();
-  private analogInput = {
-    active: false,
-    steer: 0,
-    throttle: 0,
-    brake: 0,
-    ersBoost: false,
-    drsToggle: false,
-  };
-  private touchButtons = {
-    throttle: false,
-    brake: false,
-    steerLeft: false,
-    steerRight: false,
-    ersBoost: false,
-    drsToggle: false,
-  };
-  private gyroSteer = 0;
-  private gamepadConnected = false;
-  private prevGamepadCamBtn = false;
-
   private frameId = 0;
   private disposed = false;
   private tickActive = false;
@@ -173,7 +164,6 @@ export class RaceEngine {
   private lastMirrorAspect = -1;
   private menuSettleFrames = 2;
   private lastMenuRenderMs = 0;
-  private gamepadPollCounter = 0;
   private lastBriefUpdateMs = -2000;
   private cachedEngineerBrief = '';
   private lastTime = performance.now();
@@ -304,7 +294,8 @@ export class RaceEngine {
     pmrem.dispose();
 
     const aspect = this.viewportWidth / this.viewportHeight;
-    this.camera = new THREE.PerspectiveCamera(62, aspect, 0.15, 7500);
+    const camNear = this.device.isMobilePhone ? 0.24 : 0.15;
+    this.camera = new THREE.PerspectiveCamera(62, aspect, camNear, 7500);
     this.mirrorCamera = new THREE.PerspectiveCamera(58, 3.2, 0.2, 1200);
 
     this.textures = createProceduralTextures(this.renderer.capabilities.getMaxAnisotropy());
@@ -317,28 +308,61 @@ export class RaceEngine {
 
     this.aiField = new AiFieldManager(this.textures, this.raceConfig.carEra);
     this.particles = new RaceParticleSystem(this.textures);
+    this.skidmarks = new SkidmarkTrailSystem();
+    this.inputController = new InputController(this.device.isMobileOrTablet, {
+      onUnlockAudio: () => this.audio.unlock(),
+      getSettings: () => this.settings,
+      isRacing: () => this.phase === 'racing',
+      onTogglePause: () => this.togglePause(),
+      onCycleCamera: () => {
+        const next = CAMERA_MODES[(CAMERA_MODES.indexOf(this.cameraMode) + 1) % CAMERA_MODES.length];
+        this.setCameraMode(next);
+      },
+      onCycleTimePreset: () => {
+        const next = TIME_PRESETS[(TIME_PRESETS.indexOf(this.timePreset) + 1) % TIME_PRESETS.length];
+        this.setTimePreset(next);
+      },
+      onResetCar: () => this.resetCar(),
+      onTriggerPit: () => this.triggerPitStop(),
+      onToggleAutopilot: () => this.toggleAutopilot(),
+      onToggleGhost: () => this.toggleGhost(),
+      onAdjustSteeringSensitivity: (delta) => {
+        const next = Math.max(1, Math.min(5, this.physics.steeringSensitivity + delta)) as SteeringSensitivity;
+        this.setSteeringSensitivity(next);
+      },
+      onToggleMute: () => this.toggleMute(),
+      onToggleHud: () => {
+        this.hudHidden = !this.hudHidden;
+        this.callbacks.onSettingsSync({ hudHidden: this.hudHidden });
+        this.emitTelemetry(true);
+      },
+    });
 
     this.scene.add(
       this.playerCar.group,
       this.ghostCar.group,
       this.aiField.group,
-      this.particles.group
+      this.particles.group,
+      this.skidmarks.group
     );
 
     window.addEventListener('resize', this.handleResize);
-    window.addEventListener('keydown', this.handleKeyDown);
-    window.addEventListener('keyup', this.handleKeyUp);
-    window.addEventListener('blur', this.handleWindowBlur);
-    window.addEventListener('deviceorientation', this.handleDeviceOrientation);
-    window.addEventListener('gamepadconnected', this.handleGamepadChange);
-    window.addEventListener('gamepaddisconnected', this.handleGamepadChange);
+    window.addEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
 
     const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
     void this.selectCircuit(monza);
-    void preloadCarGlb();
-    if (this.raceConfig.carEra === '2026') {
-      void this.loadGlbPlayerCar('2026');
+    // Keep phones fast & memory-safe using the merged procedural JR-26 car; load GLB only on larger devices
+    if (!this.device.isMobilePhone) {
+      if (this.raceConfig.carEra === '2026') {
+        void preloadCarGlb();
+        void this.loadGlbPlayerCar('2026');
+      } else {
+        this.glbPreloadTimer = window.setTimeout(() => {
+          if (!this.disposed) void preloadCarGlb();
+        }, 250);
+      }
     }
 
     this.lastTime = performance.now();
@@ -377,6 +401,7 @@ export class RaceEngine {
       );
     }
     this.skyRig.setShadowQuality(next.graphicsQuality);
+    this.trackHandle?.setTrackDebugVisible(Boolean(next.showTrackDebugOverlay));
     if (this.phase === 'menu') this.wakeMenuBackdrop();
   }
 
@@ -449,7 +474,7 @@ export class RaceEngine {
     this.ghostCar.group.visible = false;
     this.scene.add(this.playerCar.group, this.ghostCar.group);
 
-    if (eraId === '2026') {
+    if (eraId === '2026' && !this.device.isMobilePhone) {
       void this.loadGlbPlayerCar('2026');
     }
   }
@@ -486,6 +511,7 @@ export class RaceEngine {
     this.trackHandle = buildTrackScene(track, this.textures, this.trackAssetPool);
     this.trackHandle.setNightModeFactor(this.skyRig.nightFactor);
     this.trackHandle.setWetMode(this.raceConfig.weather === 'Wet');
+    this.trackHandle.setTrackDebugVisible(Boolean(this.settings.showTrackDebugOverlay));
     this.syncTrackAtmosphere();
     this.scene.add(this.trackHandle.group);
 
@@ -585,6 +611,7 @@ export class RaceEngine {
     }
 
     this.cameraRig.reset();
+    this.skidmarks.clear();
   }
 
   private triggerLapEvent(
@@ -602,7 +629,7 @@ export class RaceEngine {
     if (this.phase !== 'racing') return;
     this.paused = paused;
     if (paused) {
-      this.clearInputs();
+      this.inputController.clearInputs();
       this.trackLearning.flush();
     } else {
       this.lastTime = performance.now();
@@ -619,7 +646,7 @@ export class RaceEngine {
     this.phase = 'home';
     this.paused = false;
     this.trackLearning.flush();
-    this.clearInputs();
+    this.inputController.clearInputs();
     this.setupSession(false, true);
     this.callbacks.onSettingsSync({ phase: 'home', paused: false, autopilot: false });
     this.emitTelemetry(true);
@@ -646,7 +673,7 @@ export class RaceEngine {
     this.phase = 'menu';
     this.paused = false;
     this.trackLearning.flush();
-    this.clearInputs();
+    this.inputController.clearInputs();
     this.setupSession(true, false);
     this.callbacks.onSettingsSync({ phase: 'menu', paused: false, autopilot: true });
     this.emitTelemetry(true);
@@ -747,14 +774,26 @@ export class RaceEngine {
     });
   }
 
-  public setTouchInput(patch: Partial<typeof this.touchButtons>): void {
-    this.audio.unlock();
-    Object.assign(this.touchButtons, patch);
+  public setTouchInput(patch: {
+    throttle?: boolean;
+    brake?: boolean;
+    steerLeft?: boolean;
+    steerRight?: boolean;
+    ersBoost?: boolean;
+    drsToggle?: boolean;
+  }): void {
+    this.inputController.setTouchInput(patch);
   }
 
-  public setAnalogInput(patch: Partial<typeof this.analogInput>): void {
-    this.audio.unlock();
-    Object.assign(this.analogInput, patch);
+  public setAnalogInput(patch: {
+    active?: boolean;
+    steer?: number;
+    throttle?: number;
+    brake?: number;
+    ersBoost?: boolean;
+    drsToggle?: boolean;
+  }): void {
+    this.inputController.setAnalogInput(patch);
   }
 
   private handleContextLost = (e: Event) => {
@@ -766,23 +805,10 @@ export class RaceEngine {
     this.callbacks.onContextLost(false);
   };
 
-  private handleGamepadChange = () => {
-    const pads = navigator.getGamepads?.() ?? [];
-    this.gamepadConnected = Array.from(pads).some((p) => Boolean(p && p.connected));
-  };
-
-  private handleDeviceOrientation = (e: DeviceOrientationEvent) => {
-    if (this.settings.controlScheme !== 'tilt') return;
-    const rawGamma = e.gamma ?? 0; // -90..90 deg tilt
-    const zeroOffset = this.settings.tiltZeroOffsetDeg ?? 0;
-    const maxAngle = Math.max(12, Math.min(60, this.settings.tiltMaxAngleDeg ?? 34));
-    this.gyroSteer = THREE.MathUtils.clamp(-(rawGamma - zeroOffset) / maxAngle, -1, 1);
-  };
-
   private handleVisibilityChange = () => {
     this.tabHidden = typeof document !== 'undefined' ? document.hidden : false;
     if (this.tabHidden) {
-      this.clearInputs();
+      this.inputController.clearInputs();
       this.tickActive = false;
       this.cancelIdleAiTelemetry();
       cancelAnimationFrame(this.frameId);
@@ -795,6 +821,13 @@ export class RaceEngine {
 
   private handleResize = () => {
     if (this.disposed) return;
+    this.device = refreshDeviceProfile();
+    this.inputController.setIsMobileOrTablet(this.device.isMobileOrTablet);
+    if (!this.isSoftwareGl) {
+      this.renderer.setPixelRatio(
+        getRecommendedPixelRatio(this.settings.graphicsQuality, this.isSoftwareGl, this.device)
+      );
+    }
     const w = this.container.clientWidth || window.innerWidth;
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     if (w === this.viewportWidth && h === this.viewportHeight) return;
@@ -807,185 +840,6 @@ export class RaceEngine {
     this.lastVpH = h;
     if (this.phase === 'menu') this.wakeMenuBackdrop();
   };
-
-  private clearInputs(): void {
-    this.heldKeys.clear();
-    this.analogInput = {
-      active: false,
-      steer: 0,
-      throttle: 0,
-      brake: 0,
-      ersBoost: false,
-      drsToggle: false,
-    };
-    this.touchButtons = {
-      throttle: false,
-      brake: false,
-      steerLeft: false,
-      steerRight: false,
-      ersBoost: false,
-      drsToggle: false,
-    };
-  }
-
-  private handleWindowBlur = () => {
-    this.clearInputs();
-  };
-
-  private handleKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    this.audio.unlock();
-
-    this.heldKeys.add(e.code);
-
-    const kb = this.settings.keyBindings;
-    if (
-      e.code === kb.throttle ||
-      e.code === kb.brake ||
-      e.code === kb.steerLeft ||
-      e.code === kb.steerRight ||
-      e.code === kb.handbrake
-    ) {
-      if (this.phase === 'racing') {
-        e.preventDefault();
-      }
-    }
-
-    if (e.repeat) return;
-
-    if (e.code === 'Escape' && this.phase === 'racing') {
-      e.preventDefault();
-      this.togglePause();
-      return;
-    }
-
-    if (e.code === kb.camera || e.code === 'KeyC') {
-      const next = CAMERA_MODES[(CAMERA_MODES.indexOf(this.cameraMode) + 1) % CAMERA_MODES.length];
-      this.setCameraMode(next);
-    } else if (e.code === 'KeyT') {
-      const next = TIME_PRESETS[(TIME_PRESETS.indexOf(this.timePreset) + 1) % TIME_PRESETS.length];
-      this.setTimePreset(next);
-    } else if (e.code === kb.reset && this.phase === 'racing') {
-      this.resetCar();
-    } else if (e.code === kb.pit && this.phase === 'racing') {
-      this.triggerPitStop();
-    } else if (e.code === 'KeyP' && this.phase === 'racing') {
-      this.toggleAutopilot();
-    } else if (e.code === 'KeyG') {
-      this.toggleGhost();
-    } else if (e.code === 'BracketLeft') {
-      const next = Math.max(1, this.physics.steeringSensitivity - 1) as SteeringSensitivity;
-      this.setSteeringSensitivity(next);
-    } else if (e.code === 'BracketRight') {
-      const next = Math.min(5, this.physics.steeringSensitivity + 1) as SteeringSensitivity;
-      this.setSteeringSensitivity(next);
-    } else if (e.code === 'KeyM') {
-      this.toggleMute();
-    } else if (e.code === 'KeyH' && this.phase === 'racing') {
-      this.hudHidden = !this.hudHidden;
-      this.callbacks.onSettingsSync({ hudHidden: this.hudHidden });
-      this.emitTelemetry(true);
-    }
-  };
-
-  private handleKeyUp = (e: KeyboardEvent) => {
-    this.heldKeys.delete(e.code);
-  };
-
-  private gatherInputState(): CarInputState {
-    const kb = this.settings.keyBindings;
-
-    let throttle =
-      this.heldKeys.has(kb.throttle) ||
-      this.heldKeys.has('KeyW') ||
-      this.heldKeys.has('ArrowUp') ||
-      this.touchButtons.throttle
-        ? 1
-        : 0;
-    let brake =
-      this.heldKeys.has(kb.brake) ||
-      this.heldKeys.has('KeyS') ||
-      this.heldKeys.has('ArrowDown') ||
-      this.touchButtons.brake
-        ? 1
-        : 0;
-    let steer = 0;
-    if (
-      this.heldKeys.has(kb.steerLeft) ||
-      this.heldKeys.has('KeyA') ||
-      this.heldKeys.has('ArrowLeft') ||
-      this.touchButtons.steerLeft
-    ) {
-      steer += 1;
-    }
-    if (
-      this.heldKeys.has(kb.steerRight) ||
-      this.heldKeys.has('KeyD') ||
-      this.heldKeys.has('ArrowRight') ||
-      this.touchButtons.steerRight
-    ) {
-      steer -= 1;
-    }
-
-    let handbrake = this.heldKeys.has(kb.handbrake) || this.heldKeys.has('Space');
-    let ersBoost = this.heldKeys.has(kb.ers) || this.heldKeys.has('KeyE') || this.touchButtons.ersBoost;
-    let drsToggle = this.heldKeys.has(kb.drs) || this.touchButtons.drsToggle;
-
-    // Virtual Steering Wheel analog override
-    if (this.analogInput.active) {
-      if (Math.abs(this.analogInput.steer) > 0.001) {
-        steer = this.analogInput.steer;
-      }
-      throttle = Math.max(throttle, this.analogInput.throttle);
-      brake = Math.max(brake, this.analogInput.brake);
-      ersBoost = ersBoost || this.analogInput.ersBoost;
-      drsToggle = drsToggle || this.analogInput.drsToggle;
-    }
-
-    // Gyroscope steering
-    if (this.settings.controlScheme === 'tilt' && Math.abs(this.gyroSteer) > 0.02) {
-      steer = this.gyroSteer;
-    }
-
-    // Gamepad API polling (active controller or low-frequency fallback check on touch devices)
-    const gamepadPollStride = this.device.isMobileOrTablet ? 180 : 60;
-    if (this.gamepadConnected || ++this.gamepadPollCounter % gamepadPollStride === 0) {
-      const pads = navigator.getGamepads?.();
-      if (pads) {
-        let found = false;
-        for (const pad of pads) {
-          if (!pad || !pad.connected) continue;
-          found = true;
-          this.gamepadConnected = true;
-          const axisX = pad.axes[0] ?? 0;
-          if (Math.abs(axisX) > 0.05) {
-            steer = -axisX;
-          } else if (pad.buttons[14]?.pressed) {
-            steer = 1;
-          } else if (pad.buttons[15]?.pressed) {
-            steer = -1;
-          }
-          const rt = pad.buttons[7]?.value ?? 0;
-          const lt = pad.buttons[6]?.value ?? 0;
-          if (rt > 0.05) throttle = Math.max(throttle, rt);
-          if (lt > 0.05) brake = Math.max(brake, lt);
-          if (pad.buttons[0]?.pressed) throttle = 1; // A / Cross
-          if (pad.buttons[1]?.pressed) handbrake = true; // B / Circle
-          if (pad.buttons[2]?.pressed) ersBoost = true; // X / Square
-          const camBtn = Boolean(pad.buttons[3]?.pressed); // Y / Triangle
-          if (camBtn && !this.prevGamepadCamBtn) {
-            const next = CAMERA_MODES[(CAMERA_MODES.indexOf(this.cameraMode) + 1) % CAMERA_MODES.length];
-            this.setCameraMode(next);
-          }
-          this.prevGamepadCamBtn = camBtn;
-          break;
-        }
-        if (!found) this.gamepadConnected = false;
-      }
-    }
-
-    return { throttle, brake, steer, handbrake, ersBoost, drsToggle };
-  }
 
   private updateCamera(dt: number): void {
     this.cameraRig.update({
@@ -1001,6 +855,8 @@ export class RaceEngine {
       steerAngle: this.physics.steerAngle,
       tuning: this.settings.cameraTuning,
       track: this.currentTrack,
+      onCurb: this.physics.onCurb,
+      compactTouchHud: this.device.isTouchDevice && this.device.isCompactViewport,
     });
   }
 
@@ -1068,6 +924,10 @@ export class RaceEngine {
       coachTip: coachSnap.coachTip,
       copilotInterventionPct: coachSnap.copilotInterventionPct,
       aiInferenceMs: Math.round(this.physics.aiInferenceMs * 100) / 100,
+      aeroBalancePct: this.physics.aeroBalancePct,
+      floorStallActive: this.physics.floorStallActive,
+      peakBrakeTempC: this.physics.peakBrakeTempC,
+      normLoadVariance: this.physics.normLoadVariance,
     };
   }
 
@@ -1214,7 +1074,7 @@ export class RaceEngine {
       overtakesCount: this.overtakesCount,
       canPitHere: this.physics.canPitHere,
       steerVisualDeg: THREE.MathUtils.radToDeg(this.physics.steerAngle),
-      gamepadConnected: this.gamepadConnected,
+      gamepadConnected: this.inputController.isGamepadConnected(),
       copilotActive: this.settings.copilotAssist && !this.physics.autopilot,
       flagState: rc.flagState,
       blueFlagWarning: rc.blueFlagWarning,
@@ -1306,7 +1166,7 @@ export class RaceEngine {
 
     if (this.currentTrack && !isPausedRace) {
       // Sample player inputs ONCE per render frame, held across all fixed 1/120s steps
-      const sampledInput = this.gatherInputState();
+      const sampledInput = this.inputController.sample();
       const track = this.currentTrack;
 
       if (this.phase === 'home') {
@@ -1498,6 +1358,14 @@ export class RaceEngine {
         this.audio.playImpact(this.physics.barrierImpactStrength);
       }
 
+      const timeSec = now * 0.001;
+      const raceSignals = resolveRaceSignals({
+        flagState: this.raceControl.state.flagState,
+        weather: this.raceConfig.weather,
+        drsActive: this.physics.drsOpen,
+        timeSec,
+      });
+
       emitRaceEffects({
         particles: this.particles,
         pos: this.physics.position,
@@ -1507,12 +1375,64 @@ export class RaceEngine {
         onCurb: this.physics.onCurb,
         impactStrength: this.physics.barrierImpactStrength,
         weather: this.raceConfig.weather,
+        surface: this.physics.vehicle?.surface,
+        rideHeightMm: this.physics.vehicle?.rideHeightMm,
+        floorStallActive: this.physics.floorStallActive,
       });
 
-      const rainBlink =
-        this.raceConfig.weather === 'Wet' && Math.floor(now / 220) % 2 === 0;
+      if (this.phase === 'racing') {
+        this.skidmarks.recordVehicleStep({
+          pos: this.physics.position,
+          forward: this.physics.forward,
+          quat: this.physics.quaternion,
+          speedMs: this.physics.speedMs,
+          wheels: this.physics.vehicle?.wheels,
+          slipAmount: this.physics.slipAmount,
+          braking: this.physics.brakingVisual,
+        });
+        if (this.raceConfig.mode === 'grandprix' && this.aiField.group.visible) {
+          const aiCars = this.aiField.getVehicles();
+          for (let i = 0; i < aiCars.length; i++) {
+            const ai = aiCars[i];
+            if (Math.abs(ai.forwardSpeedMs) > 6) {
+              _aiPosScratch.set(ai.x, ai.y, ai.z);
+              _aiFwdScratch.set(Math.sin(ai.heading), 0, Math.cos(ai.heading));
+              _aiQuatScratch.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, ai.heading);
+              this.skidmarks.recordVehicleStep({
+                pos: _aiPosScratch,
+                forward: _aiFwdScratch,
+                quat: _aiQuatScratch,
+                speedMs: ai.forwardSpeedMs,
+                wheels: ai.wheels,
+                slipAmount: 0,
+                braking: ai.wheels[0].slipRatio < -0.16,
+              });
+            }
+          }
+        }
+      }
+
+      const rainBlink = raceSignals.rainLightBlink;
       this.playerCar.group.position.copy(this.physics.position);
       this.playerCar.group.quaternion.copy(this.physics.quaternion);
+      const pWheels = this.physics.vehicle?.wheels;
+      if (pWheels) {
+        _playerWheelLoads[0] = pWheels[0].normalLoadN;
+        _playerWheelLoads[1] = pWheels[1].normalLoadN;
+        _playerWheelLoads[2] = pWheels[2].normalLoadN;
+        _playerWheelLoads[3] = pWheels[3].normalLoadN;
+        _playerBrakeTemps[0] = pWheels[0].brakeTempC;
+        _playerBrakeTemps[1] = pWheels[1].brakeTempC;
+        _playerBrakeTemps[2] = pWheels[2].brakeTempC;
+        _playerBrakeTemps[3] = pWheels[3].brakeTempC;
+        _playerWheelBumps[0] = pWheels[0].bumpOffsetM ?? 0;
+        _playerWheelBumps[1] = pWheels[1].bumpOffsetM ?? 0;
+        _playerWheelBumps[2] = pWheels[2].bumpOffsetM ?? 0;
+        _playerWheelBumps[3] = pWheels[3].bumpOffsetM ?? 0;
+      }
+      const rideHeightDeltaM = this.physics.vehicle
+        ? THREE.MathUtils.clamp(((this.physics.vehicle.rideHeightMm ?? 24) - 24) * 0.001, -0.018, 0.014)
+        : 0;
       this.playerCar.updateVisuals(
         this.physics.wheelSpinAngle,
         this.physics.steerAngle,
@@ -1521,7 +1441,11 @@ export class RaceEngine {
         this.physics.bodyPitch,
         this.physics.bodyRoll,
         this.physics.drsOpen,
-        rainBlink
+        rainBlink,
+        pWheels ? _playerBrakeTemps : this.physics.peakBrakeTempC,
+        pWheels ? _playerWheelLoads : undefined,
+        pWheels ? _playerWheelBumps : undefined,
+        rideHeightDeltaM
       );
       if (this.cameraMode === 'Cockpit' || this.cameraMode === 'T-cam' || this.phase === 'home') {
         this.playerCar.updateCockpitDisplay(
@@ -1551,9 +1475,21 @@ export class RaceEngine {
         );
       }
 
-      this.particles.update(Math.min(dt, 0.05), this.physics.position, this.raceConfig.weather);
+      this.particles.update(
+        Math.min(dt, 0.05),
+        this.physics.position,
+        this.raceConfig.weather,
+        this.physics.forward,
+        this.physics.speedMs
+      );
       this.skyRig.updateAnchor(this.physics.position, this.physics.forward);
-      this.trackHandle?.updateTime?.(now * 0.001);
+      this.trackHandle?.setRaceSignals?.(
+        this.raceControl.state.flagState,
+        this.raceConfig.weather,
+        this.physics.drsOpen,
+        timeSec
+      );
+      this.trackHandle?.updateTime?.(timeSec, this.camera.position);
       this.updateCamera(Math.min(dt, 0.05));
 
       const speedKmh = Math.abs(this.physics.speedMs) * 3.6;
@@ -1564,7 +1500,12 @@ export class RaceEngine {
         this.physics.slipAmount,
         this.physics.onCurb,
         this.physics.ersActive,
-        this.phase === 'racing' && !this.paused
+        this.phase === 'racing' && !this.paused,
+        {
+          weather: this.raceConfig.weather,
+          inPitLane: Boolean(this.physics.vehicle?.inPitLane || this.physics.pitting),
+          preStart: this.phase === 'racing' && !this.raceControl.state.raceStarted,
+        }
       );
 
       if (this.phase === 'racing' && this.raceConfig.mode === 'grandprix') {
@@ -1690,20 +1631,23 @@ export class RaceEngine {
     }
     this.renderer.render(this.scene, this.camera);
 
-    // Optional Live Virtual Rear-View Mirror (PiP viewport at top-center, desktop/tablet only)
+    // Optional Live Virtual Rear-View Mirror (Desktop-only PiP viewport so phones/tablets avoid 2x scene render)
     if (
       this.phase === 'racing' &&
-      !this.device.isMobilePhone &&
-      w >= 640 &&
+      !this.hudHidden &&
+      !this.device.isMobileOrTablet &&
+      w >= 900 &&
+      h >= 560 &&
       this.settings.cameraTuning.rearMirror &&
       !this.isSoftwareGl &&
       this.cameraMode !== 'Map' &&
       this.cameraMode !== 'Top'
     ) {
-      const mw = Math.min(280, Math.round(w * 0.24));
-      const mh = Math.round(mw * 0.28);
+      const mw = Math.min(260, Math.round(w * 0.28));
+      const mh = 68;
+      const safeTopPx = Math.round((this.settings.hudLayout.tvSafeMarginPct / 100) * h);
       const mx = Math.round((w - mw) * 0.5);
-      const my = h - mh - 18;
+      const my = h - mh - (12 + safeTopPx);
 
       _carUp.set(0, 1, 0).applyQuaternion(this.physics.quaternion);
       this.mirrorCamera.position
@@ -1754,19 +1698,22 @@ export class RaceEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
 
+    if (this.glbPreloadTimer !== null) {
+      clearTimeout(this.glbPreloadTimer);
+      this.glbPreloadTimer = null;
+    }
+
     window.removeEventListener('resize', this.handleResize);
-    window.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('keyup', this.handleKeyUp);
-    window.removeEventListener('blur', this.handleWindowBlur);
-    window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
-    window.removeEventListener('gamepadconnected', this.handleGamepadChange);
-    window.removeEventListener('gamepaddisconnected', this.handleGamepadChange);
+    window.removeEventListener('orientationchange', this.handleResize);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
 
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('webglcontextlost', this.handleContextLost);
     canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
+    this.inputController.dispose();
+    this.skidmarks.dispose();
     this.trackHandle?.dispose();
     this.trackAssetPool.dispose();
     this.playerCar.dispose();

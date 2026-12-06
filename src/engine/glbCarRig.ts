@@ -1,7 +1,14 @@
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getCarEraSpec } from '../data/cars';
+import {
+  CAR_ASSET_CONTRACT,
+  CAR_LOD_THRESHOLDS,
+  computeBrakeGlowIntensity,
+  computeContactSquashScale,
+} from '../rendering/CarAssetContract';
 import { CarEraId, LiveryOption, TireCompound } from '../types/racing';
 import { getDeviceProfile, getRecommendedAnisotropy } from './deviceProfile';
 import { F1CarRig } from './f1CarBuilder';
@@ -16,6 +23,11 @@ const tintedSidewallCache = new Map<TireCompound, THREE.CanvasTexture>();
 export function preloadCarGlb(): Promise<GLTF> {
   if (!cachedGlbPromise) {
     const loader = new GLTFLoader();
+    try {
+      loader.setMeshoptDecoder(MeshoptDecoder);
+    } catch {
+      // Optional meshopt decoder setup fallback
+    }
     cachedGlbPromise = loader.loadAsync(GLB_MODEL_URL);
   }
   return cachedGlbPromise;
@@ -292,8 +304,20 @@ export async function createGlbF1CarRig(
   const spec = getCarEraSpec(eraId);
 
   const group = new THREE.Group();
+  group.name = CAR_ASSET_CONTRACT.rootGroup;
+
+  const carLod = new THREE.LOD();
+  const nearRoot = new THREE.Group();
+  const midRoot = new THREE.Group();
+  const farRoot = new THREE.Group();
   const bodyTiltGroup = new THREE.Group();
-  group.add(bodyTiltGroup);
+  bodyTiltGroup.name = CAR_ASSET_CONTRACT.bodyTiltGroup;
+
+  nearRoot.add(bodyTiltGroup);
+  carLod.addLevel(nearRoot, 0);
+  carLod.addLevel(midRoot, CAR_LOD_THRESHOLDS.nearMaxM);
+  carLod.addLevel(farRoot, CAR_LOD_THRESHOLDS.midMaxM);
+  group.add(carLod);
 
   const materialClones = new Map<THREE.Material, THREE.Material>();
   const clonedMaterials: THREE.Material[] = [];
@@ -423,57 +447,129 @@ export async function createGlbF1CarRig(
     bodyTiltGroup.add(ersGlowSprite);
   }
 
-  // --- Articulated Front Steering + 4-Wheel Spin Rigging ---
+  // --- Articulated Front Steering + Non-Spinning Uprights + 4-Wheel Spin & Suspension Travel ---
   const frontLeftSteer = new THREE.Group();
+  frontLeftSteer.name = CAR_ASSET_CONTRACT.wheels.FL.steerPivot!;
   const frontRightSteer = new THREE.Group();
+  frontRightSteer.name = CAR_ASSET_CONTRACT.wheels.FR.steerPivot!;
   const wheelSpinGroups: THREE.Group[] = [];
+  const uprightGroups: { group: THREE.Group; baseY: number }[] = [];
+
+  // Split shared DISCS material into front vs rear materials for accurate front/rear brake-bias glow
+  const axleDiscMats: THREE.MeshStandardMaterial[] = [];
+  const baseDiscMat = brakeDiscMats[0];
+  if (baseDiscMat) {
+    const frontDiscMat = baseDiscMat.clone();
+    const rearDiscMat = baseDiscMat.clone();
+    localMaterials.push(frontDiscMat, rearDiscMat);
+    axleDiscMats.push(frontDiscMat, rearDiscMat);
+  }
 
   const attachWheel = (
     wheelName: string,
     caliperName: string | null,
-    steerGroup: THREE.Group | null
+    steerGroup: THREE.Group | null,
+    contract: typeof CAR_ASSET_CONTRACT.wheels.FL,
+    isFront: boolean
   ) => {
     const wheelNode = findNode(modelRoot, wheelName);
     if (!wheelNode) return;
+
+    if (axleDiscMats.length === 2) {
+      const targetMat = isFront ? axleDiscMats[0] : axleDiscMats[1];
+      wheelNode.traverse((sub) => {
+        if (!(sub as THREE.Mesh).isMesh) return;
+        const m = sub as THREE.Mesh;
+        if (!Array.isArray(m.material) && m.material?.name === 'DISCS') {
+          m.material = targetMat;
+        }
+      });
+    }
 
     _box.setFromObject(wheelNode);
     _box.getCenter(_center);
 
     const spinGroup = new THREE.Group();
+    spinGroup.name = contract.spinGroup;
     if (steerGroup) {
       steerGroup.position.copy(_center);
-      group.add(steerGroup);
+      nearRoot.add(steerGroup);
+      uprightGroups.push({ group: steerGroup, baseY: _center.y });
 
       if (caliperName) {
         const calNode = findNode(modelRoot, caliperName);
-        if (calNode) steerGroup.attach(calNode);
+        if (calNode) {
+          calNode.name = contract.caliper;
+          steerGroup.attach(calNode);
+        }
       }
 
       steerGroup.add(spinGroup);
     } else {
-      spinGroup.position.copy(_center);
-      group.add(spinGroup);
+      const uprightGroup = new THREE.Group();
+      uprightGroup.name = contract.uprightGroup;
+      uprightGroup.position.copy(_center);
+      nearRoot.add(uprightGroup);
+      uprightGroups.push({ group: uprightGroup, baseY: _center.y });
+
+      if (caliperName) {
+        const calNode = findNode(modelRoot, caliperName);
+        if (calNode) {
+          calNode.name = contract.caliper;
+          uprightGroup.attach(calNode);
+        }
+      }
+
+      uprightGroup.add(spinGroup);
     }
 
     spinGroup.attach(wheelNode);
     wheelSpinGroups.push(spinGroup);
   };
 
-  attachWheel('WHEEL_LF_128', 'SUSP_LF_7', frontLeftSteer);
-  attachWheel('WHEEL_RF_66', 'SUSP_RF_45', frontRightSteer);
-  attachWheel('WHEEL_LR_56', null, null);
-  attachWheel('WHEEL_RR_118', null, null);
+  attachWheel('WHEEL_LF_128', 'SUSP_LF_7', frontLeftSteer, CAR_ASSET_CONTRACT.wheels.FL, true);
+  attachWheel('WHEEL_RF_66', 'SUSP_RF_45', frontRightSteer, CAR_ASSET_CONTRACT.wheels.FR, true);
+  attachWheel('WHEEL_LR_56', 'SUSP_LR_14', null, CAR_ASSET_CONTRACT.wheels.RL, false);
+  attachWheel('WHEEL_RR_118', 'SUSP_RR_28', null, CAR_ASSET_CONTRACT.wheels.RR, false);
 
-  // --- Articulated Rear Wing DRS Flap (DRS_76) ---
+  if (axleDiscMats.length === 2) {
+    brakeDiscMats.length = 0;
+    brakeDiscMats.push(axleDiscMats[0], axleDiscMats[1]);
+  }
+
+  // --- Articulated Rear Wing DRS Flap (DRS_76) & 2026 Front Wing Active Elements ---
   let drsPivot: THREE.Group | null = null;
   const drsNode = findNode(modelRoot, 'DRS_76');
   if (drsNode) {
     drsNode.getWorldPosition(_tmpVec);
     bodyTiltGroup.worldToLocal(_tmpVec);
     drsPivot = new THREE.Group();
+    drsPivot.name = CAR_ASSET_CONTRACT.drsFlap;
     drsPivot.position.copy(_tmpVec);
     bodyTiltGroup.add(drsPivot);
     drsPivot.attach(drsNode);
+  }
+
+  let frontActivePivot: THREE.Group | null = null;
+  const fwingNode = findNode(modelRoot, 'FWING_22');
+  if (fwingNode && eraId === '2026') {
+    const activeChildren: THREE.Object3D[] = [];
+    fwingNode.traverse((child) => {
+      if (child !== fwingNode && /flap|upper|active|element/i.test(child.name)) {
+        activeChildren.push(child);
+      }
+    });
+    if (activeChildren.length > 0) {
+      activeChildren[0].getWorldPosition(_tmpVec);
+      bodyTiltGroup.worldToLocal(_tmpVec);
+      frontActivePivot = new THREE.Group();
+      frontActivePivot.name = CAR_ASSET_CONTRACT.frontActiveFlap;
+      frontActivePivot.position.copy(_tmpVec);
+      bodyTiltGroup.add(frontActivePivot);
+      for (const ch of activeChildren) {
+        frontActivePivot.attach(ch);
+      }
+    }
   }
 
   // Merge all static non-articulated chassis meshes left in modelRoot grouped by material (~41 draw calls -> ~6)
@@ -699,6 +795,42 @@ export async function createGlbF1CarRig(
   setLivery(initialLivery);
   setTireCompound('Soft');
 
+  // Lightweight Mid (32m) and Far (95m) LOD proxies sharing paintMat
+  const proxyPaintMat =
+    paintMat ??
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(initialLivery.primary), roughness: 0.25, metalness: 0.35 });
+  if (!paintMat) localMaterials.push(proxyPaintMat);
+  const proxyDarkMat = new THREE.MeshStandardMaterial({ color: 0x181b22, roughness: 0.8 });
+  localMaterials.push(proxyDarkMat);
+
+  const midBodyGeo = new THREE.BoxGeometry(0.7, 0.36, spec.wheelbase + 0.9);
+  const midFwGeo = new THREE.BoxGeometry(1.82 * carScale, 0.08, 0.38);
+  const midRwGeo = new THREE.BoxGeometry(1.12 * carScale, 0.16, 0.34);
+  const midWheelGeo = new THREE.CylinderGeometry(spec.wheelRadiusRear, spec.wheelRadiusRear, 0.35, 10);
+  midWheelGeo.rotateZ(Math.PI / 2);
+  const farBoxGeo = new THREE.BoxGeometry(1.45 * carScale, 0.44, spec.wheelbase + 0.7);
+  localGeometries.push(midBodyGeo, midFwGeo, midRwGeo, midWheelGeo, farBoxGeo);
+
+  const midBody = new THREE.Mesh(midBodyGeo, proxyPaintMat);
+  midBody.position.set(0, 0.34, 0.05);
+  const midFw = new THREE.Mesh(midFwGeo, proxyDarkMat);
+  midFw.position.set(0, 0.14, spec.wheelbase * 0.56);
+  const midRw = new THREE.Mesh(midRwGeo, proxyPaintMat);
+  midRw.position.set(0, 0.84, -spec.wheelbase * 0.55);
+  midRoot.add(midBody, midFw, midRw);
+  for (const s of [-1, 1]) {
+    const wf = new THREE.Mesh(midWheelGeo, proxyDarkMat);
+    wf.position.set(s * spec.trackWidth, spec.wheelRadiusFront, spec.wheelbase * 0.52);
+    const wr = new THREE.Mesh(midWheelGeo, proxyDarkMat);
+    wr.position.set(s * spec.trackWidth, spec.wheelRadiusRear, -spec.wheelbase * 0.48);
+    midRoot.add(wf, wr);
+  }
+  const farBody = new THREE.Mesh(farBoxGeo, proxyPaintMat);
+  farBody.position.set(0, 0.32, 0);
+  farRoot.add(farBody);
+
+  const baseBodyY = bodyTiltGroup.position.y;
+
   return {
     group,
     eraId,
@@ -719,7 +851,11 @@ export async function createGlbF1CarRig(
       pitch,
       roll,
       drsOpen = false,
-      rainBlink = false
+      rainBlink = false,
+      brakeTempC?: number | readonly number[],
+      wheelLoadsN?: readonly number[],
+      wheelBumpOffsetsM?: readonly number[],
+      rideHeightDeltaM = 0
     ) => {
       frontLeftSteer.rotation.y = steerAngle;
       frontRightSteer.rotation.y = steerAngle;
@@ -727,13 +863,31 @@ export async function createGlbF1CarRig(
 
       for (let i = 0; i < wheelSpinGroups.length; i++) {
         wheelSpinGroups[i].rotation.x = wheelSpinAngle;
+        if (wheelLoadsN && i < wheelLoadsN.length) {
+          wheelSpinGroups[i].scale.set(1, computeContactSquashScale(wheelLoadsN[i]), 1);
+        }
+      }
+      if (wheelBumpOffsetsM) {
+        for (let i = 0; i < uprightGroups.length && i < wheelBumpOffsetsM.length; i++) {
+          const u = uprightGroups[i];
+          const targetY = u.baseY + Math.max(-0.015, Math.min(0.095, wheelBumpOffsetsM[i]));
+          u.group.position.y = THREE.MathUtils.lerp(u.group.position.y, targetY, 0.38);
+        }
       }
 
+      bodyTiltGroup.position.y = THREE.MathUtils.lerp(
+        bodyTiltGroup.position.y,
+        baseBodyY + Math.max(-0.022, Math.min(0.018, rideHeightDeltaM)),
+        0.24
+      );
       bodyTiltGroup.rotation.x = pitch;
       bodyTiltGroup.rotation.z = roll;
 
       if (drsPivot) {
         drsPivot.rotation.x = THREE.MathUtils.lerp(drsPivot.rotation.x, drsOpen ? -0.44 : 0, 0.25);
+      }
+      if (frontActivePivot) {
+        frontActivePivot.rotation.x = THREE.MathUtils.lerp(frontActivePivot.rotation.x, drsOpen ? -0.18 : 0.04, 0.25);
       }
 
       const pulse = braking || nightFactor > 0.3 || rainBlink ? 1.0 : 0.18;
@@ -750,12 +904,17 @@ export async function createGlbF1CarRig(
           : 0.08;
       }
 
-      const targetGlow = braking ? 1.6 : 0.0;
       for (let i = 0; i < brakeDiscMats.length; i++) {
+        const tempForAxle = Array.isArray(brakeTempC)
+          ? i === 0
+            ? (brakeTempC[0] + (brakeTempC[1] ?? brakeTempC[0])) * 0.5
+            : ((brakeTempC[2] ?? brakeTempC[0]) + (brakeTempC[3] ?? brakeTempC[0])) * 0.5
+          : (brakeTempC as number | undefined) ?? (braking ? 760 : 260);
+        const targetGlow = computeBrakeGlowIntensity(tempForAxle, braking);
         brakeDiscMats[i].emissiveIntensity = THREE.MathUtils.lerp(
           brakeDiscMats[i].emissiveIntensity,
           targetGlow,
-          0.2
+          0.22
         );
       }
     },

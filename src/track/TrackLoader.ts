@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { FALLBACK_CIRCUIT_COORDS } from '../data/fallbackOutlines';
 import { CircuitMeta, TrackData, TrackSample, TrackSourceStatus } from '../types/racing';
 import { derivePitLaneRange, deriveTrackDrsZones } from './TrackAssetSchema';
-import { validateTrackSamples } from './TrackValidator';
+import { auditTrackDesign, validateTrackSamples } from './TrackValidator';
+import { buildTrackDesignForCircuit } from '../data/trackDesigns';
 import { buildTrackGeometryCore, TrackPreprocessResponse } from './TrackWorker';
 
 const GEO_CACHE_PREFIX = 'gorace_geo_v1_';
@@ -369,8 +370,23 @@ export async function loadValidatedTrack(circuit: CircuitMeta): Promise<TrackDat
     workerResult ?? buildTrackGeometryCore({ requestId: 0, circuit, rawCoords, elevations });
 
   const validation = validateTrackSamples(core.samples, core.totalLength, { seed: 2026 });
+  const design = buildTrackDesignForCircuit(circuit, core.samples, core.totalLength);
+  design.criticReport = auditTrackDesign(core.samples, core.totalLength, design);
+
   const drsZones = deriveTrackDrsZones(core.samples, core.totalLength);
-  const pitLaneRange = derivePitLaneRange(core.totalLength);
+  const derivedPit = derivePitLaneRange(core.totalLength);
+  const pitStartNode = design.pitPath[0];
+  const pitBoxNode = design.pitPath.find((node: { isBox?: boolean }) => Boolean(node.isBox));
+  const pitEndNode = design.pitPath[design.pitPath.length - 1];
+  const pitLaneRange =
+    !design.isFallbackPit && pitStartNode && pitBoxNode && pitEndNode
+      ? {
+          entryS: pitStartNode.sRatio * core.totalLength,
+          boxS: pitBoxNode.sRatio * core.totalLength,
+          exitS: pitEndNode.sRatio * core.totalLength,
+          speedLimitKmh: pitBoxNode.speedLimitKmh,
+        }
+      : derivedPit;
 
   const centerX = (core.minX + core.maxX) / 2;
   const centerZ = (core.minZ + core.maxZ) / 2;
@@ -401,6 +417,7 @@ export async function loadValidatedTrack(circuit: CircuitMeta): Promise<TrackDat
     drsZones,
     pitLaneRange,
     validation,
+    design,
   };
 
   memoryTrackCache.set(circuit.id, trackData);

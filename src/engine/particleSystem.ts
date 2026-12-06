@@ -18,6 +18,11 @@ interface ParticleSlot {
   b: number;
 }
 
+const _rainDummy = new THREE.Object3D();
+const _rainTiltQuat = new THREE.Quaternion();
+const _rainUp = new THREE.Vector3(0, 1, 0);
+const _rainVelDir = new THREE.Vector3(0, -1, 0);
+
 export class RaceParticleSystem {
   public group = new THREE.Group();
 
@@ -33,15 +38,16 @@ export class RaceParticleSystem {
   private posAttr: THREE.BufferAttribute;
   private colAttr: THREE.BufferAttribute;
 
-  private rainPoints: THREE.Points;
-  private rainPosAttr: THREE.BufferAttribute;
-  private rainGeo: THREE.BufferGeometry;
-  private rainMat: THREE.PointsMaterial;
+  private rainMesh: THREE.InstancedMesh;
+  private rainGeo: THREE.PlaneGeometry;
+  private rainMat: THREE.MeshBasicMaterial;
+  private rainOffsets: Float32Array;
+  private rainSpeeds: Float32Array;
 
   constructor(textures: ProceduralTexturePack) {
     const compact = getDeviceProfile().isMobileOrTablet;
-    this.maxParticles = compact ? 90 : 180;
-    this.rainCount = compact ? 130 : 260;
+    this.maxParticles = compact ? 110 : 220;
+    this.rainCount = compact ? 160 : 320;
 
     for (let i = 0; i < this.maxParticles; i++) {
       this.slots.push({
@@ -73,11 +79,11 @@ export class RaceParticleSystem {
     this.pointsGeo.setAttribute('color', this.colAttr);
 
     this.pointsMat = new THREE.PointsMaterial({
-      size: 1.15,
+      size: 1.25,
       map: textures.particleMap,
       vertexColors: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.74,
       depthWrite: false,
       sizeAttenuation: true,
     });
@@ -87,27 +93,32 @@ export class RaceParticleSystem {
     this.points.visible = false;
     this.group.add(this.points);
 
-    // Rain streaks around camera/car
-    const rainPos = new Float32Array(this.rainCount * 3);
-    for (let i = 0; i < this.rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 70;
-      rainPos[i * 3 + 1] = Math.random() * 26;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 70;
-    }
-    this.rainGeo = new THREE.BufferGeometry();
-    this.rainPosAttr = new THREE.BufferAttribute(rainPos, 3);
-    this.rainGeo.setAttribute('position', this.rainPosAttr);
-    this.rainMat = new THREE.PointsMaterial({
-      color: 0xcbd5e1,
-      size: 0.24,
+    // Velocity-aligned instanced rain streak quads around player & camera
+    this.rainGeo = new THREE.PlaneGeometry(0.032, 1.35);
+    this.rainMat = new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.38,
       depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    this.rainPoints = new THREE.Points(this.rainGeo, this.rainMat);
-    this.rainPoints.frustumCulled = false;
-    this.rainPoints.visible = false;
-    this.group.add(this.rainPoints);
+    this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, this.rainCount);
+    this.rainMesh.frustumCulled = false;
+    this.rainMesh.visible = false;
+
+    this.rainOffsets = new Float32Array(this.rainCount * 3);
+    this.rainSpeeds = new Float32Array(this.rainCount);
+    for (let i = 0; i < this.rainCount; i++) {
+      // Deterministic Halton-like stratified dispersion
+      const r1 = ((i * 73) % 199) / 199 - 0.5;
+      const r2 = ((i * 137) % 211) / 211;
+      const r3 = ((i * 179) % 223) / 223 - 0.5;
+      this.rainOffsets[i * 3] = r1 * 68;
+      this.rainOffsets[i * 3 + 1] = r2 * 24;
+      this.rainOffsets[i * 3 + 2] = r3 * 68;
+      this.rainSpeeds[i] = 26 + (i % 7) * 2.1;
+    }
+    this.group.add(this.rainMesh);
   }
 
   public spawnBurst(
@@ -143,7 +154,13 @@ export class RaceParticleSystem {
     this.points.visible = true;
   }
 
-  public update(dt: number, carPos: THREE.Vector3, weather: WeatherMode): void {
+  public update(
+    dt: number,
+    carPos: THREE.Vector3,
+    weather: WeatherMode,
+    carForward?: THREE.Vector3,
+    speedMs = 0
+  ): void {
     if (this.activeCount > 0 || this.dirty) {
       const posArr = this.posAttr.array as Float32Array;
       const colArr = this.colAttr.array as Float32Array;
@@ -176,19 +193,40 @@ export class RaceParticleSystem {
       this.points.visible = this.activeCount > 0;
     }
 
-    this.rainPoints.visible = weather === 'Wet';
-    if (this.rainPoints.visible) {
-      this.rainPoints.position.set(carPos.x, carPos.y, carPos.z);
-      const rArr = this.rainPosAttr.array as Float32Array;
+    this.rainMesh.visible = weather === 'Wet';
+    if (this.rainMesh.visible) {
+      this.rainMesh.position.set(carPos.x, carPos.y, carPos.z);
+
+      // Apparent rain velocity relative to moving car tilts streaks cleanly into forward wind vector
+      const relVx = carForward ? -carForward.x * speedMs * 0.42 : 0;
+      const relVz = carForward ? -carForward.z * speedMs * 0.42 : 0;
+      _rainVelDir.set(relVx, -28, relVz).normalize();
+      _rainTiltQuat.setFromUnitVectors(_rainUp, _rainVelDir);
+      const streakStretch = 1.0 + Math.min(1.65, Math.abs(speedMs) * 0.018);
+
       for (let i = 0; i < this.rainCount; i++) {
-        rArr[i * 3 + 1] -= 28 * dt;
-        if (rArr[i * 3 + 1] < -1) {
-          rArr[i * 3 + 1] = 24;
-          rArr[i * 3] = (Math.random() - 0.5) * 70;
-          rArr[i * 3 + 2] = (Math.random() - 0.5) * 70;
-        }
+        const speed = this.rainSpeeds[i];
+        let ox = this.rainOffsets[i * 3] + relVx * dt * 0.35;
+        let oy = this.rainOffsets[i * 3 + 1] - speed * dt;
+        let oz = this.rainOffsets[i * 3 + 2] + relVz * dt * 0.35;
+
+        if (oy < -1.0) oy += 24.0;
+        if (ox > 34) ox -= 68;
+        else if (ox < -34) ox += 68;
+        if (oz > 34) oz -= 68;
+        else if (oz < -34) oz += 68;
+
+        this.rainOffsets[i * 3] = ox;
+        this.rainOffsets[i * 3 + 1] = oy;
+        this.rainOffsets[i * 3 + 2] = oz;
+
+        _rainDummy.position.set(ox, oy, oz);
+        _rainDummy.quaternion.copy(_rainTiltQuat);
+        _rainDummy.scale.set(1, streakStretch, 1);
+        _rainDummy.updateMatrix();
+        this.rainMesh.setMatrixAt(i, _rainDummy.matrix);
       }
-      this.rainPosAttr.needsUpdate = true;
+      this.rainMesh.instanceMatrix.needsUpdate = true;
     }
   }
 

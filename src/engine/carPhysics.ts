@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getCarVariantSpec } from '../data/cars';
+import { getCarEraSpec, getCarVariantSpec } from '../data/cars';
 import { advanceLapTiming, createInitialTimingState, LapTimingState } from '../domain/timing';
 import { getEraRuleset } from '../domain/rulesets';
 import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehicleState';
@@ -157,6 +157,10 @@ export class F1PhysicsController {
   public tirePeakWindowPct = 92;
   public dirtyAirLossPct = 0;
   public slipstreamGainKmh = 0;
+  public aeroBalancePct = 41.5;
+  public floorStallActive = false;
+  public peakBrakeTempC = 260;
+  public normLoadVariance = 0;
   public trackRubberPct = 8;
   public grooveGripBonusPct = 0.4;
   public surfaceDrynessPct = 100;
@@ -373,7 +377,8 @@ export class F1PhysicsController {
     this.currentGradePct = sample.grade * 100;
 
     const distFromSf = Math.min(this.vehicle.progressT, 1 - this.vehicle.progressT) * this.track.totalLength;
-    this.canPitHere = distFromSf < 95 && Math.abs(this.vehicle.forwardSpeedMs) * 3.6 < 145;
+    this.canPitHere =
+      (distFromSf < 95 || this.vehicle.inPitLane) && Math.abs(this.vehicle.forwardSpeedMs) * 3.6 < 145;
 
     if (!canMove) {
       // Allow clutch/engine revving before lights out, only launching if jump-start threshold tripped
@@ -683,7 +688,8 @@ export class F1PhysicsController {
       }
     }
 
-    this.wheelSpinAngle += (this.vehicle.forwardSpeedMs / 0.35) * dt;
+    const wheelRad = Math.max(0.28, getCarEraSpec(this.carEra).wheelRadiusRear);
+    this.wheelSpinAngle += (this.vehicle.forwardSpeedMs / wheelRad) * dt;
     const speedKmh = Math.abs(this.vehicle.forwardSpeedMs) * 3.6;
     if (speedKmh > this.topSpeedKmh) this.topSpeedKmh = Math.round(speedKmh);
 
@@ -764,6 +770,10 @@ export class F1PhysicsController {
     this.tireTempC = Math.round(this.vehicle.tireTempC);
     this.dirtyAirLossPct = this.vehicle.dirtyAirLossPct;
     this.slipstreamGainKmh = this.vehicle.slipstreamGainKmh;
+    this.aeroBalancePct = this.vehicle.aeroBalancePct;
+    this.floorStallActive = this.vehicle.floorStallFactor > 0.25;
+    this.peakBrakeTempC = this.vehicle.peakBrakeTempC;
+    this.normLoadVariance = this.vehicle.normLoadVariance;
     this.pitting = this.vehicle.pitting;
     this.pitTimerSec = this.vehicle.pitTimerSec;
     this.pitStopCount = this.vehicle.pitStopCount;

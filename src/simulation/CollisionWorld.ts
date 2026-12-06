@@ -21,12 +21,14 @@ export function resolveBarrierCollision(
   trackCenterZ: number,
   curvature = 0,
   trackTanX = 0,
-  trackTanZ = 0
+  trackTanZ = 0,
+  barrierOffsetOverrideM?: number
 ): CollisionEvent | null {
   const sign = Math.sign(car.lateralOffsetM) || 1;
+  const baseBarrier = barrierOffsetOverrideM ?? TRACK_BARRIER_HALF_WIDTH_M;
   const maxLat = car.inPitLane
-    ? TRACK_BARRIER_HALF_WIDTH_M + 4.0
-    : Math.abs(getSafeBarrierOffset(sign, curvature, TRACK_BARRIER_HALF_WIDTH_M));
+    ? Math.max(baseBarrier, TRACK_BARRIER_HALF_WIDTH_M) + 4.5
+    : Math.abs(getSafeBarrierOffset(sign, curvature, baseBarrier));
   if (Math.abs(car.lateralOffsetM) <= maxLat) {
     return null;
   }

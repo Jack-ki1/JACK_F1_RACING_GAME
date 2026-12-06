@@ -1,4 +1,5 @@
 import { interpolateTrackSample, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
+import { getDesignSampleAtS } from '../track/TrackDesign';
 import { TrackData } from '../types/racing';
 
 export interface RacingLinePlan {
@@ -17,7 +18,7 @@ const _r = { x: 1, y: 0, z: 0 };
 
 /**
  * Multi-horizon racing-line planner computing braking points, apex lateral offsets,
- * exit widening, legal track-limit bounds, and off-track recovery paths.
+ * exit widening, legal track-limit bounds, and off-track recovery paths from TrackDesign.
  */
 export function planRacingLine(params: {
   track: TrackData;
@@ -41,12 +42,19 @@ export function planRacingLine(params: {
     apexAdherence,
   } = params;
 
-  const isRecovering = Math.abs(lateralOffsetM) > TRACK_HALF_WIDTH_M - 0.5;
+  const dsgnNow = track.design ? getDesignSampleAtS(track, s) : null;
+  const edgeNow = dsgnNow
+    ? lateralOffsetM < 0
+      ? dsgnNow.halfWidthLeftM
+      : dsgnNow.halfWidthRightM
+    : TRACK_HALF_WIDTH_M;
+
+  const isRecovering = Math.abs(lateralOffsetM) > edgeNow - 0.35;
   if (isRecovering) {
     const safeS = (s + 45) % track.totalLength;
     interpolateTrackSample(track, safeS, _p, _t, _r);
     return {
-      targetLateralM: Math.sign(lateralOffsetM) * (TRACK_HALF_WIDTH_M - 2.6),
+      targetLateralM: Math.sign(lateralOffsetM) * Math.max(1.2, edgeNow - 2.3),
       targetSpeedMs: 42,
       brakePointS: safeS,
       brakePointX: _p.x,
@@ -81,23 +89,32 @@ export function planRacingLine(params: {
   const brakePointS = (s + brakeOffsetM) % track.totalLength;
   interpolateTrackSample(track, brakePointS, _p, _t, _r);
 
-  // Out-in-out apex lateral planning inside legal track bounds
+  // Out-in-out apex lateral planning blending authored TrackDesign racing line when available
   const apexCurv = Math.abs(c22) > Math.abs(c52) ? c22 : c52;
   let idealLat = 0;
-  if (Math.abs(apexCurv) > 0.0028) {
+  if (dsgnNow && dsgnNow.cornerId) {
+    idealLat = dsgnNow.racingLineLatM * apexAdherence;
+  } else if (Math.abs(apexCurv) > 0.0028) {
     idealLat = -Math.sign(apexCurv) * Math.min(4.8, Math.abs(apexCurv) * 290 * apexAdherence);
   } else if (Math.abs(c95) > 0.0035) {
-    // Swing outside prior to corner turn-in
     idealLat = Math.sign(c95) * Math.min(4.4, Math.abs(c95) * 250 * apexAdherence);
   }
 
   // Clamp strictly inside track white lines with safe margin
-  const legalLimit = TRACK_HALF_WIDTH_M - 1.3;
-  idealLat = Math.max(-legalLimit, Math.min(legalLimit, idealLat));
+  const leftBound = (dsgnNow ? dsgnNow.halfWidthLeftM : TRACK_HALF_WIDTH_M) - 1.15;
+  const rightBound = (dsgnNow ? dsgnNow.halfWidthRightM : TRACK_HALF_WIDTH_M) - 1.15;
+  idealLat = Math.max(-leftBound, Math.min(rightBound, idealLat));
 
-  const gripEnvelope = 27.5 * wetGripFactor * (0.88 + 0.12 * tireWear) * paceScale / Math.max(0.85, brakingSafetyMargin);
-  const targetSpeedMs =
+  const gripEnvelope =
+    (27.5 * wetGripFactor * (0.88 + 0.12 * tireWear) * paceScale) /
+    Math.max(0.85, brakingSafetyMargin);
+  let targetSpeedMs =
     maxCurv > 0.0022 ? Math.min(96 * paceScale, Math.sqrt(gripEnvelope / maxCurv)) : 98 * paceScale;
+
+  if (dsgnNow && dsgnNow.cornerId) {
+    const authoredMs = (dsgnNow.targetApexKmh / 3.6) * wetGripFactor * paceScale;
+    targetSpeedMs = Math.min(targetSpeedMs, Math.max(authoredMs, 15));
+  }
 
   return {
     targetLateralM: idealLat,

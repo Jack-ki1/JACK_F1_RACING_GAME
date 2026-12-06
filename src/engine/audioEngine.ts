@@ -1,3 +1,11 @@
+import { WeatherMode } from '../types/racing';
+
+export interface AudioEnvOptions {
+  weather?: WeatherMode;
+  inPitLane?: boolean;
+  preStart?: boolean;
+}
+
 export class ProceduralAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -13,6 +21,15 @@ export class ProceduralAudioEngine {
   private curbGain: GainNode | null = null;
   private curbOsc: OscillatorNode | null = null;
   private noiseSource: AudioBufferSourceNode | null = null;
+
+  // Environmental ambience nodes sharing noiseSource
+  private ambientDuckGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
+  private rainFilter: BiquadFilterNode | null = null;
+  private rainGain: GainNode | null = null;
+  private crowdFilter: BiquadFilterNode | null = null;
+  private crowdGain: GainNode | null = null;
 
   private muted = false;
   private initialized = false;
@@ -199,7 +216,7 @@ export class ProceduralAudioEngine {
       this.curbOsc = curbOsc;
       this.curbGain = curbGain;
 
-      // Tire screech noise loop
+      // Shared white-noise buffer for tire screech, wind rush, rain hiss, and crowd/pit ambience
       const bufferSize = ctx.sampleRate * 2;
       const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
@@ -223,6 +240,49 @@ export class ProceduralAudioEngine {
       noiseSource.connect(screechFilter);
       screechFilter.connect(screechGain);
       screechGain.connect(masterGain);
+
+      // Ambient duck bus (wind, rain, crowd/pit)
+      const ambientDuckGain = ctx.createGain();
+      ambientDuckGain.gain.value = 1.0;
+      ambientDuckGain.connect(masterGain);
+      this.ambientDuckGain = ambientDuckGain;
+
+      const windFilter = ctx.createBiquadFilter();
+      windFilter.type = 'bandpass';
+      windFilter.frequency.value = 460;
+      windFilter.Q.value = 0.85;
+      const windGain = ctx.createGain();
+      windGain.gain.value = 0;
+      noiseSource.connect(windFilter);
+      windFilter.connect(windGain);
+      windGain.connect(ambientDuckGain);
+      this.windFilter = windFilter;
+      this.windGain = windGain;
+
+      const rainFilter = ctx.createBiquadFilter();
+      rainFilter.type = 'highpass';
+      rainFilter.frequency.value = 2400;
+      rainFilter.Q.value = 0.7;
+      const rainGain = ctx.createGain();
+      rainGain.gain.value = 0;
+      noiseSource.connect(rainFilter);
+      rainFilter.connect(rainGain);
+      rainGain.connect(ambientDuckGain);
+      this.rainFilter = rainFilter;
+      this.rainGain = rainGain;
+
+      const crowdFilter = ctx.createBiquadFilter();
+      crowdFilter.type = 'lowpass';
+      crowdFilter.frequency.value = 310;
+      crowdFilter.Q.value = 1.2;
+      const crowdGain = ctx.createGain();
+      crowdGain.gain.value = 0;
+      noiseSource.connect(crowdFilter);
+      crowdFilter.connect(crowdGain);
+      crowdGain.connect(ambientDuckGain);
+      this.crowdFilter = crowdFilter;
+      this.crowdGain = crowdGain;
+
       noiseSource.start();
       this.noiseSource = noiseSource;
 
@@ -239,7 +299,8 @@ export class ProceduralAudioEngine {
     slipAmount: number,
     onCurb: boolean,
     ersActive: boolean,
-    active: boolean
+    active: boolean,
+    envOpts?: AudioEnvOptions
   ): void {
     if (!this.ctx || !this.initialized || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
@@ -249,6 +310,9 @@ export class ProceduralAudioEngine {
       this.turboGain?.gain.setTargetAtTime(0, now, 0.08);
       this.screechGain?.gain.setTargetAtTime(0, now, 0.08);
       this.curbGain?.gain.setTargetAtTime(0, now, 0.08);
+      this.windGain?.gain.setTargetAtTime(0, now, 0.1);
+      this.rainGain?.gain.setTargetAtTime(0, now, 0.1);
+      this.crowdGain?.gain.setTargetAtTime(0, now, 0.1);
       return;
     }
 
@@ -282,6 +346,29 @@ export class ProceduralAudioEngine {
     const curbLevel = onCurb && speedKmh > 25 ? Math.min(1, speedKmh / 180) * 0.09 * this.sfxVol : 0;
     this.curbOsc?.frequency.setTargetAtTime(36 + (speedKmh / 300) * 42, now, 0.04);
     this.curbGain?.gain.setTargetAtTime(curbLevel, now, 0.03);
+
+    // Environmental ambience (wind rush, rain ambient hiss, grid crowd murmur / pit lane hum)
+    const speedRatio = Math.min(1, Math.max(0, speedKmh / 330));
+    const duckScale = Math.max(0.45, 1.0 - throttle * 0.42 - clampedSlip * 0.2);
+    this.ambientDuckGain?.gain.setTargetAtTime(duckScale, now, 0.08);
+
+    const windLevel = Math.pow(speedRatio, 1.55) * 0.085 * this.sfxVol;
+    this.windFilter?.frequency.setTargetAtTime(380 + speedRatio * 980, now, 0.06);
+    this.windGain?.gain.setTargetAtTime(windLevel, now, 0.06);
+
+    const isWet = envOpts?.weather === 'Wet';
+    const rainLevel = isWet ? (0.045 + speedRatio * 0.055) * this.sfxVol : 0;
+    this.rainFilter?.frequency.setTargetAtTime(2200 + speedRatio * 1200, now, 0.08);
+    this.rainGain?.gain.setTargetAtTime(rainLevel, now, 0.08);
+
+    const crowdOrPitLevel =
+      envOpts?.preStart
+        ? 0.09 * this.sfxVol
+        : envOpts?.inPitLane
+          ? 0.055 * this.sfxVol
+          : 0.014 * (1 - speedRatio * 0.7) * this.sfxVol;
+    this.crowdFilter?.frequency.setTargetAtTime(envOpts?.inPitLane ? 220 : 320, now, 0.1);
+    this.crowdGain?.gain.setTargetAtTime(crowdOrPitLevel, now, 0.12);
   }
 
   public dispose(): void {

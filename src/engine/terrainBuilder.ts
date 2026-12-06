@@ -184,34 +184,200 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
         ? 'alpine'
         : 'parkland';
 
+  const isDunes = circuitId === 'nl-1948';
+  const isAirfieldFlat = circuitId === 'gb-1948' || circuitId === 'it-1922';
+
   return {
     biome,
     hasWater: COASTAL_IDS.has(circuitId),
     hasPalms: PALM_IDS.has(circuitId),
     hasPines: biome === 'alpine' || biome === 'parkland' || circuitId === 'ca-1978' || circuitId === 'us-2023',
     hasBroadleaf: biome === 'parkland' || biome === 'alpine' || biome === 'street',
-    ridgeScale: biome === 'alpine' ? 1.48 : biome === 'desert' ? 0.78 : biome === 'street' ? 0.65 : 0.96,
-    treeLineOffset: biome === 'alpine' ? 140 : biome === 'desert' ? 60 : 185,
+    ridgeScale: isAirfieldFlat
+      ? 0.42
+      : isDunes
+        ? 0.68
+        : biome === 'alpine'
+          ? 1.48
+          : biome === 'desert'
+            ? 0.78
+            : biome === 'street'
+              ? 0.65
+              : 0.96,
+    treeLineOffset: isDunes ? 95 : biome === 'alpine' ? 140 : biome === 'desert' ? 60 : 185,
     snowLineOffset: biome === 'alpine' ? 275 : 9999,
     snowStrength: biome === 'alpine' ? 0.68 : 0,
-    cVerge: biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : '#4a5a36',
-    cMid:
-      biome === 'desert'
+    cVerge: isDunes ? '#8f8858' : biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : '#4a5a36',
+    cMid: isDunes
+      ? '#9b965f'
+      : biome === 'desert'
         ? '#b59a70'
         : biome === 'street'
           ? '#414c57'
           : biome === 'alpine'
             ? '#3c582c'
             : '#426031',
-    cLush: biome === 'desert' ? '#95774d' : biome === 'street' ? '#334632' : '#263f1e',
-    cRock: biome === 'desert' ? '#7a6144' : '#5b6067',
-    cRidge: biome === 'desert' ? '#6b533a' : biome === 'alpine' ? '#4d525a' : '#4a5047',
-    waterColor: 0x0b425e,
+    cLush: isDunes ? '#647644' : biome === 'desert' ? '#95774d' : biome === 'street' ? '#334632' : '#263f1e',
+    cRock: isDunes ? '#b8a074' : biome === 'desert' ? '#7a6144' : '#5b6067',
+    cRidge: isDunes ? '#c2aa7c' : biome === 'desert' ? '#6b533a' : biome === 'alpine' ? '#4d525a' : '#4a5047',
+    waterColor: circuitId === 'ae-2009' ? 0x0c637a : circuitId === 'nl-1948' ? 0x164a63 : 0x0b425e,
     waterEmissive: 0x000000,
     waterEmissiveIntensity: 0,
-    vergeTint: biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : 0xeff3eb,
+    vergeTint: isDunes ? 0xd2c49e : biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : 0xeff3eb,
   };
 }
+
+export interface VenueLandformProfile {
+  valleyAngleRad: number;
+  valleyStrength: number;
+  ridgeAzimuthRad: number;
+  ridgeAsymmetry: number;
+  cliffStrataBias: number;
+  harborCutBias: number;
+  terraceUrbanSteps: number;
+}
+
+export function getVenueLandformProfile(
+  circuit: TrackData['circuit'],
+  profile: VenueProfile
+): VenueLandformProfile {
+  switch (circuit.id) {
+    case 'be-1925':
+      // Spa-Francorchamps: Ardennes SW-NE river ravine (Eau Rouge/Blanchimont) + steep wooded northern ridge
+      return {
+        valleyAngleRad: Math.PI * 0.24,
+        valleyStrength: 1.35,
+        ridgeAzimuthRad: -Math.PI * 0.42,
+        ridgeAsymmetry: 0.42,
+        cliffStrataBias: 0.35,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0,
+      };
+    case 'mc-1929':
+      // Monaco: Port Hercule open SE harbor bay + dramatic north limestone escarpment
+      return {
+        valleyAngleRad: Math.PI * 0.45,
+        valleyStrength: 0.45,
+        ridgeAzimuthRad: -Math.PI * 0.55,
+        ridgeAsymmetry: 0.72,
+        cliffStrataBias: 0.85,
+        harborCutBias: 1.45,
+        terraceUrbanSteps: 1,
+      };
+    case 'nl-1948':
+      // Zandvoort: Open North Sea horizon west, wind-carved coastal dunes east
+      return {
+        valleyAngleRad: 0.0,
+        valleyStrength: 0.3,
+        ridgeAzimuthRad: Math.PI * 0.1,
+        ridgeAsymmetry: 0.52,
+        cliffStrataBias: 0.12,
+        harborCutBias: 1.35,
+        terraceUrbanSteps: 0,
+      };
+    case 'at-1969':
+      // Spielberg Red Bull Ring: Styrian alpine valley bowl + towering forested north backdrop
+      return {
+        valleyAngleRad: Math.PI * 0.14,
+        valleyStrength: 1.15,
+        ridgeAzimuthRad: -Math.PI * 0.48,
+        ridgeAsymmetry: 0.58,
+        cliffStrataBias: 0.42,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0,
+      };
+    case 'jp-1962':
+      // Suzuka: Wooded valley crossing & rolling Mie Prefecture ridges
+      return {
+        valleyAngleRad: -Math.PI * 0.28,
+        valleyStrength: 0.85,
+        ridgeAzimuthRad: -Math.PI * 0.18,
+        ridgeAsymmetry: 0.36,
+        cliffStrataBias: 0.45,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0.25,
+      };
+    case 'br-1940':
+      // Interlagos: Natural amphitheater bowl between urban hills
+      return {
+        valleyAngleRad: Math.PI * 0.32,
+        valleyStrength: 0.78,
+        ridgeAzimuthRad: Math.PI * 0.42,
+        ridgeAsymmetry: 0.24,
+        cliffStrataBias: 0.22,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0.35,
+      };
+    case 'us-2012':
+      // COTA: Texas Hill Country limestone rise toward Turn 1 crest
+      return {
+        valleyAngleRad: Math.PI * 0.1,
+        valleyStrength: 0.55,
+        ridgeAzimuthRad: -Math.PI * 0.65,
+        ridgeAsymmetry: 0.44,
+        cliffStrataBias: 0.38,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0,
+      };
+    case 'gb-1948':
+    case 'it-1922':
+      // Silverstone & Monza: Flat open parkland / airfield horizon with gentle distant treeline hills
+      return {
+        valleyAngleRad: Math.PI * 0.15,
+        valleyStrength: 0.2,
+        ridgeAzimuthRad: Math.PI * 0.2,
+        ridgeAsymmetry: 0.1,
+        cliffStrataBias: 0.08,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0,
+      };
+    case 'ae-2009':
+    case 'sg-2008':
+    case 'ca-1978':
+      // Waterfront marina / St. Lawrence island basins
+      return {
+        valleyAngleRad: Math.PI * 0.35,
+        valleyStrength: 0.22,
+        ridgeAzimuthRad: -Math.PI * 0.45,
+        ridgeAsymmetry: 0.22,
+        cliffStrataBias: 0.15,
+        harborCutBias: 1.32,
+        terraceUrbanSteps: profile.biome === 'street' ? 0.45 : 0,
+      };
+  }
+  if (profile.biome === 'alpine') {
+    return {
+      valleyAngleRad: Math.PI * 0.18,
+      valleyStrength: 0.9,
+      ridgeAzimuthRad: -Math.PI * 0.3,
+      ridgeAsymmetry: 0.34,
+      cliffStrataBias: 0.5,
+      harborCutBias: 0,
+      terraceUrbanSteps: 0,
+    };
+  }
+  if (profile.biome === 'street') {
+    return {
+      valleyAngleRad: Math.PI * 0.35,
+      valleyStrength: 0.25,
+      ridgeAzimuthRad: -Math.PI * 0.5,
+      ridgeAsymmetry: 0.28,
+      cliffStrataBias: 0.2,
+      harborCutBias: profile.hasWater ? 1.15 : 0,
+      terraceUrbanSteps: 0.5,
+    };
+  }
+  return {
+    valleyAngleRad: Math.PI * 0.12,
+    valleyStrength: 0.45,
+    ridgeAzimuthRad: Math.PI * 0.22,
+    ridgeAsymmetry: 0.18,
+    cliffStrataBias: profile.biome === 'desert' ? 0.6 : 0.15,
+    harborCutBias: profile.hasWater ? 1.0 : 0,
+    terraceUrbanSteps: 0,
+  };
+}
+
 
 // Fast deterministic 2D hash & value noise (zero allocations)
 function hash2(ix: number, iz: number): number {
@@ -304,7 +470,7 @@ function buildTrackSpatialGrid(samples: TrackData['samples'], bounds: TrackData[
 }
 
 export interface TerrainSystemHandle {
-  mesh: THREE.Mesh;
+  mesh: THREE.Object3D;
   material: THREE.MeshStandardMaterial;
   sampleHeight: (x: number, z: number) => number;
   sampleTrackDistance: (x: number, z: number) => number;
@@ -327,7 +493,9 @@ export function buildTerrainSystem(
   const device = getDeviceProfile();
   const samples = track.samples;
   const n = samples.length;
+  const designSamples = track.design?.samples;
   const grid = buildTrackSpatialGrid(samples, track.bounds);
+  const landform = getVenueLandformProfile(track.circuit, profile);
 
   const cx = track.bounds.centerX;
   const cz = track.bounds.centerZ;
@@ -336,8 +504,8 @@ export function buildTerrainSystem(
   // Waterfront basin anchor (mirrors trackMeshBuilder coastal water placement)
   const hasCoastalBay =
     profile.hasWater && profile.customTheme !== 'caldera' && profile.customTheme !== 'glacier';
-  const waterCx = cx + trackRadius * 1.48;
-  const waterCz = cz - trackRadius * 0.45;
+  const waterCx = cx + trackRadius * (track.circuit.id === 'mc-1929' ? 1.18 : 1.48);
+  const waterCz = cz - trackRadius * (track.circuit.id === 'mc-1929' ? -0.15 : 0.45);
   const waterY = track.minElevationM - 1.25;
 
   // Deterministic per-circuit noise offset so every venue has distinct geology
@@ -347,6 +515,10 @@ export function buildTerrainSystem(
   }
   const ox = (seedOffset % 200) * 1.7;
   const oz = ((seedOffset * 1.31) % 200) * 1.9;
+  const valCos = Math.cos(landform.valleyAngleRad);
+  const valSin = Math.sin(landform.valleyAngleRad);
+  const rdgCos = Math.cos(landform.ridgeAzimuthRad);
+  const rdgSin = Math.sin(landform.ridgeAzimuthRad);
 
   const queryTrack = (vx: number, vz: number) => {
     const cellX = Math.floor((vx - grid.minX) / grid.cellSize);
@@ -416,16 +588,35 @@ export function buildTerrainSystem(
       }
     }
 
+    const ds = designSamples?.[bestIdx];
+    const sideRunoffW = ds
+      ? (bestLat < 0 ? ds.halfWidthLeftM + ds.runoffLeftWidthM : ds.halfWidthRightM + ds.runoffRightWidthM) + 2.6
+      : 16.8;
+
     const dist = bestDistSq >= 195 * 195 ? 195 : Math.sqrt(bestDistSq);
-    return { dist, datumY, bestIdx, isBridge: bestBridge, bestLat, bestBankY };
+    return { dist, datumY, bestIdx, isBridge: bestBridge, bestLat, bestBankY, sideRunoffW };
   };
 
+  interface EvalPoint {
+    y: number;
+    dist: number;
+    dirtWear: number;
+    patchNoise: number;
+    mountainElevation: number;
+    relRadius: number;
+    cavityOccl: number;
+  }
+
   // Evaluate sculpted geological terrain height + metadata at any world (x, z)
-  const evaluatePoint = (vx: number, vz: number) => {
+  const evaluatePoint = (vx: number, vz: number, detailOctaves = 4): EvalPoint => {
     const q = queryTrack(vx, vz);
     const dist = q.dist;
-    const bankDrop = Math.min(0, q.bestBankY * Math.max(-14.5, Math.min(14.5, q.bestLat)));
-    const roadDatum = q.datumY + bankDrop - 0.48;
+    const bankClamp = Math.max(-q.sideRunoffW, Math.min(q.sideRunoffW, q.bestLat));
+    const bankDrop = Math.min(0, q.bestBankY * bankClamp);
+    const roadDatum = q.datumY + bankDrop - 0.44;
+
+    const relX = vx - cx;
+    const relZ = vz - cz;
 
     // Domain warp coordinates for natural geological folding & carved erosion gullies
     const wx = vx * 0.0014 + ox;
@@ -433,33 +624,49 @@ export function buildTerrainSystem(
     const warpX = (fbm2D(wx * 1.4 + 3.1, wz * 1.4 + 1.7, 2) - 0.5) * 0.72;
     const warpZ = (fbm2D(wx * 1.4 + 8.4, wz * 1.4 + 5.2, 2) - 0.5) * 0.72;
 
-    const rFbm = ridgedFbm2D(wx * 1.65 + warpX, wz * 1.65 + warpZ, 4);
-    const mFbm = fbm2D(wx * 2.5 - warpZ, wz * 2.5 + warpX, 3);
+    const rFbm = ridgedFbm2D(wx * 1.65 + warpX, wz * 1.65 + warpZ, detailOctaves);
+    const mFbm = fbm2D(wx * 2.5 - warpZ, wz * 2.5 + warpX, Math.max(2, detailOctaves - 1));
     const gullyRaw = Math.abs(fbm2D(wx * 3.8 + warpX * 1.4, wz * 3.8 - warpZ * 1.4, 3) - 0.5) * 2.0;
     const erosionCut = Math.pow(gullyRaw, 0.72);
-    const fineDetail = (fbm2D(vx * 0.022 + ox, vz * 0.022 + oz, 2) - 0.5) * 2.6;
+    const fineDetail = detailOctaves >= 3 ? (fbm2D(vx * 0.022 + ox, vz * 0.022 + oz, 2) - 0.5) * 2.4 : 0;
 
-    const distFromCenter = Math.hypot(vx - cx, vz - cz);
+    const distFromCenter = Math.hypot(relX, relZ);
     const relRadius = distFromCenter / trackRadius;
+
+    // Venue-specific macro river valley & directional ridge asymmetry
+    const valleyCoord = (relX * valCos - relZ * valSin) / trackRadius;
+    const valleyCarve = Math.exp(-valleyCoord * valleyCoord * 3.8) * landform.valleyStrength * 18.0;
+    const ridgeProj = (relX * rdgCos + relZ * rdgSin) / Math.max(1, distFromCenter);
+    const directionalBias = 1.0 + Math.max(-0.55, ridgeProj) * landform.ridgeAsymmetry;
 
     // Near-track rolling meadow undulations & natural drainage swales
     const nearHills =
-      (mFbm - 0.45) * (17 + track.elevationDeltaM * 0.4) +
-      (rFbm - 0.36) * 13 * profile.ridgeScale +
-      fineDetail;
+      (mFbm - 0.45) * (16 + track.elevationDeltaM * 0.38) +
+      (rFbm - 0.36) * 12 * profile.ridgeScale +
+      fineDetail -
+      valleyCarve * smoothstep(0.6, 2.2, relRadius);
 
     // Multi-tiered geological mountain ranges with carved river/erosion valleys
     const tier1 = smoothstep(1.06, 1.82, relRadius);
     const tier2 = smoothstep(1.62, 2.8, relRadius);
     const tier3 = smoothstep(2.6, 4.1, relRadius);
 
-    const ridgeShape = ridgedFbm2D(wx * 1.2 + warpX * 1.3, wz * 1.2 + warpZ * 1.3, 4);
-    const peakShape = ridgedFbm2D(wx * 0.7 - warpZ, wz * 0.7 + warpX, 4);
+    const ridgeShape = ridgedFbm2D(wx * 1.2 + warpX * 1.3, wz * 1.2 + warpZ * 1.3, detailOctaves);
+    const peakShape = ridgedFbm2D(wx * 0.7 - warpZ, wz * 0.7 + warpX, detailOctaves);
 
     let mountainElevation =
-      tier1 * (14 + ridgeShape * 48 * erosionCut) * profile.ridgeScale +
-      tier2 * (26 + ridgeShape * 124 * (0.45 + 0.55 * erosionCut) + mFbm * 28) * profile.ridgeScale +
-      tier3 * (46 + peakShape * 255 + ridgeShape * 82) * profile.ridgeScale;
+      (tier1 * (14 + ridgeShape * 48 * erosionCut) * profile.ridgeScale +
+        tier2 * (26 + ridgeShape * 124 * (0.45 + 0.55 * erosionCut) + mFbm * 28) * profile.ridgeScale +
+        tier3 * (46 + peakShape * 255 + ridgeShape * 82) * profile.ridgeScale) *
+      directionalBias;
+
+    // Urban cliffside stepping (Monaco Tête de Chien escarpment & coastal hillside terraces)
+    if (landform.terraceUrbanSteps > 0 && mountainElevation > 18) {
+      const stepH = 18;
+      const stepped = Math.floor(mountainElevation / stepH) * stepH + (mountainElevation % stepH) * 0.52;
+      const escarpBlend = smoothstep(0.15, 0.75, ridgeProj);
+      mountainElevation = mountainElevation * (1 - escarpBlend * 0.55) + stepped * (escarpBlend * 0.55);
+    }
 
     // Custom Canyon & Caldera dramatic terrain shaping
     if (profile.customTheme === 'canyon') {
@@ -475,12 +682,13 @@ export function buildTerrainSystem(
     let waterMask = 0;
     if (hasCoastalBay) {
       const dWater = Math.hypot(vx - waterCx, vz - waterCz);
-      waterMask = 1 - smoothstep(trackRadius * 0.62, trackRadius * 1.42, dWater);
-      mountainElevation *= 1 - waterMask * 0.92;
+      const baySpan = trackRadius * (1.35 + landform.harborCutBias * 0.14);
+      waterMask = 1 - smoothstep(trackRadius * 0.58, baySpan, dWater);
+      mountainElevation *= 1 - waterMask * 0.94;
     }
 
     // Horizon outer taper beyond 4100m so outer mesh sits cleanly inside horizon fog
-    const maxEdge = Math.max(trackRadius * 4.85, 4600);
+    const maxEdge = Math.max(trackRadius * 4.85, 4800);
     const horizonTaper = 1 - smoothstep(maxEdge * 0.82, maxEdge * 0.99, distFromCenter);
     mountainElevation *= horizonTaper;
 
@@ -488,26 +696,28 @@ export function buildTerrainSystem(
     const baseTerrain = track.minElevationM + nearHills + mountainElevation;
     const naturalY = hasCoastalBay ? baseTerrain * (1 - waterMask) + (waterY - 2.4) * waterMask : baseTerrain;
 
+    const shoulderLock = Math.max(15.2, q.sideRunoffW);
     let finalY: number;
-    if (dist <= 16.8) {
+    if (dist <= shoulderLock) {
       // Directly under track, runoff & outer verge skirt: lock cleanly below road/banked edge datum
       finalY = roadDatum;
-    } else if (dist < 170) {
-      const swale = -0.14 * Math.exp(-Math.pow((dist - 18.8) / 2.1, 2));
+    } else if (dist < 175) {
+      const swaleDist = shoulderLock + 2.0;
+      const swale = -0.14 * Math.exp(-Math.pow((dist - swaleDist) / 2.2, 2));
       const delta = naturalY - roadDatum;
       if (q.isBridge) {
-        const bridgeBlend = smoothstep(16.8, 76, dist);
+        const bridgeBlend = smoothstep(shoulderLock, 76, dist);
         finalY = roadDatum * (1 - bridgeBlend) + Math.min(naturalY, roadDatum + 4) * bridgeBlend;
       } else if (delta > 0) {
-        // Hillside cutting: 16.8m graded shoulder + drainage swale, then terraced rocky cut slope
-        const cutDist = Math.max(0, dist - 18.8);
+        // Hillside cutting: graded shoulder + drainage swale, then terraced rocky cut slope
+        const cutDist = Math.max(0, dist - swaleDist);
         const maxCutRise = cutDist * 0.78 + Math.sin(Math.min(cutDist, 28) * 0.16) * 0.95;
-        const cutBlend = smoothstep(16.8, 38, dist);
+        const cutBlend = smoothstep(shoulderLock, shoulderLock + 21, dist);
         finalY = roadDatum + swale + Math.min(delta, maxCutRise) * cutBlend;
       } else {
-        const fillDist = Math.max(0, dist - 17.5);
+        const fillDist = Math.max(0, dist - (shoulderLock + 0.7));
         const maxDrop = fillDist * 0.58;
-        const fillBlend = smoothstep(16.8, 36, dist);
+        const fillBlend = smoothstep(shoulderLock, shoulderLock + 19, dist);
         finalY = roadDatum + swale + Math.max(delta, -maxDrop) * fillBlend;
       }
     } else {
@@ -515,7 +725,7 @@ export function buildTerrainSystem(
     }
 
     // Keep trackside start/finish pit & grandstand pads gently graded so buildings sit naturally
-    if (dist < 56 && Math.abs(q.bestIdx - 0) < 28) {
+    if (dist < 56 && (q.bestIdx < 28 || q.bestIdx > n - 28)) {
       const padBlend = 1 - smoothstep(18, 56, dist);
       finalY = finalY * (1 - padBlend * 0.85) + roadDatum * (padBlend * 0.85);
     }
@@ -523,7 +733,7 @@ export function buildTerrainSystem(
     // Kerb/runoff dirt & rubber wear factor (strongest just outside runoff edge 13..28m)
     const dirtWear =
       dist < 29
-        ? (1 - smoothstep(13.8, 28.5, dist)) * (0.52 + 0.48 * noise2D(vx * 0.095, vz * 0.095))
+        ? (1 - smoothstep(13.2, 28.5, dist)) * (0.52 + 0.48 * noise2D(vx * 0.095, vz * 0.095))
         : 0;
 
     return {
@@ -537,29 +747,7 @@ export function buildTerrainSystem(
     };
   };
 
-  // Higher-density adaptive-resolution mesh (~4-6m resolution right around circuit, extending to mountain horizon)
-  const segs = device.isMobileOrTablet ? 144 : 256;
-  const innerSpan = Math.max(trackRadius + 165, 580);
-  const maxExtent = Math.max(trackRadius * 4.85, 4600);
-
-  const warpAxis = (u: number): number => {
-    const s = Math.sign(u);
-    const a = Math.abs(u);
-    const split = 0.6;
-    if (a <= split) {
-      return s * (a / split) * innerSpan;
-    }
-    const t = (a - split) / (1 - split);
-    const ramp = t * 0.24 + t * t * 0.76;
-    return s * (innerSpan + ramp * (maxExtent - innerSpan));
-  };
-
-  const count = (segs + 1) * (segs + 1);
-  const positions = new Float32Array(count * 3);
-  const uvs = new Float32Array(count * 2);
-  const colors = new Float32Array(count * 3);
-  const terrainMeta = new Float32Array(count * 4);
-
+  // Helper to bake vertex attributes for any evaluated vertex index
   const cVerge = new THREE.Color(profile.cVerge);
   const cMid = new THREE.Color(profile.cMid);
   const cLush = new THREE.Color(profile.cLush);
@@ -567,77 +755,193 @@ export function buildTerrainSystem(
   const cRidge = new THREE.Color(profile.cRidge);
   const tmpCol = new THREE.Color();
 
+  const writeVertex = (
+    ptr: number,
+    wx: number,
+    wz: number,
+    yOverride: number | null,
+    res: EvalPoint,
+    positions: Float32Array,
+    uvs: Float32Array,
+    colors: Float32Array,
+    terrainMeta: Float32Array
+  ) => {
+    const yVal = yOverride !== null ? yOverride : res.y;
+    positions[ptr * 3] = wx;
+    positions[ptr * 3 + 1] = yVal;
+    positions[ptr * 3 + 2] = wz;
+
+    uvs[ptr * 2] = wx * 0.045;
+    uvs[ptr * 2 + 1] = wz * 0.045;
+
+    tmpCol.copy(cMid);
+    if (res.dist < 34) {
+      tmpCol.lerp(cVerge, (1 - smoothstep(14, 34, res.dist)) * 0.75);
+    } else if (res.patchNoise > 0.46) {
+      tmpCol.lerp(cLush, Math.min(0.78, (res.patchNoise - 0.46) * 1.75));
+    }
+    if (res.mountainElevation > 22) {
+      tmpCol.lerp(cRidge, Math.min(0.84, (res.mountainElevation - 22) / 108));
+    }
+    if (res.mountainElevation > 88) {
+      tmpCol.lerp(cRock, Math.min(0.82, (res.mountainElevation - 88) / 150));
+    }
+    tmpCol.multiplyScalar(res.cavityOccl);
+
+    colors[ptr * 3] = tmpCol.r;
+    colors[ptr * 3 + 1] = tmpCol.g;
+    colors[ptr * 3 + 2] = tmpCol.b;
+
+    terrainMeta[ptr * 4] = res.dirtWear;
+    terrainMeta[ptr * 4 + 1] = yVal - track.minElevationM;
+    terrainMeta[ptr * 4 + 2] = res.patchNoise + landform.cliffStrataBias * 0.14;
+    terrainMeta[ptr * 4 + 3] = Math.min(1, res.relRadius / 4.5);
+  };
+
+  // Ring extents:
+  // Ring 1: Near corridor (-nearSpan..nearSpan), dense (~4.5m..8m cells)
+  // Ring 2: Mid landform annulus (nearSpan..midSpan) with dropped seam skirt
+  // Ring 3: Far horizon clipmap ring (midSpan..farSpan) with dropped seam skirt & zero micro-bump
+  const nearSpan = Math.max(trackRadius + 185, 650);
+  const midSpan = Math.max(trackRadius * 2.15, 2000);
+  const farSpan = Math.max(trackRadius * 4.85, 4800);
+
+  // ── Ring 1: High-Detail Near Track Corridor Mesh ────────────────────────────
+  const nearSegs = device.isMobileOrTablet ? 104 : 168;
+  const nearCount = (nearSegs + 1) * (nearSegs + 1);
+  const nearPos = new Float32Array(nearCount * 3);
+  const nearUv = new Float32Array(nearCount * 2);
+  const nearCol = new Float32Array(nearCount * 3);
+  const nearMeta = new Float32Array(nearCount * 4);
+
   let ptr = 0;
-  for (let iz = 0; iz <= segs; iz++) {
-    const vzNorm = (iz / segs) * 2 - 1;
-    const wz = cz + warpAxis(vzNorm);
-    for (let ix = 0; ix <= segs; ix++) {
-      const uxNorm = (ix / segs) * 2 - 1;
-      const wx = cx + warpAxis(uxNorm);
-
-      const res = evaluatePoint(wx, wz);
-
-      positions[ptr * 3] = wx;
-      positions[ptr * 3 + 1] = res.y;
-      positions[ptr * 3 + 2] = wz;
-
-      uvs[ptr * 2] = wx * 0.045;
-      uvs[ptr * 2 + 1] = wz * 0.045;
-
-      // Rich organic vertex biome coloring + valley cavity darkening
-      tmpCol.copy(cMid);
-      if (res.dist < 34) {
-        tmpCol.lerp(cVerge, (1 - smoothstep(14, 34, res.dist)) * 0.75);
-      } else if (res.patchNoise > 0.46) {
-        tmpCol.lerp(cLush, Math.min(0.78, (res.patchNoise - 0.46) * 1.75));
-      }
-      if (res.mountainElevation > 22) {
-        const ridgeBlend = Math.min(0.84, (res.mountainElevation - 22) / 108);
-        tmpCol.lerp(cRidge, ridgeBlend);
-      }
-      if (res.mountainElevation > 88) {
-        tmpCol.lerp(cRock, Math.min(0.82, (res.mountainElevation - 88) / 150));
-      }
-      tmpCol.multiplyScalar(res.cavityOccl);
-
-      colors[ptr * 3] = tmpCol.r;
-      colors[ptr * 3 + 1] = tmpCol.g;
-      colors[ptr * 3 + 2] = tmpCol.b;
-
-      terrainMeta[ptr * 4] = res.dirtWear;
-      terrainMeta[ptr * 4 + 1] = res.y - track.minElevationM;
-      terrainMeta[ptr * 4 + 2] = res.patchNoise;
-      terrainMeta[ptr * 4 + 3] = Math.min(1, res.relRadius / 4.5);
-
-      ptr++;
+  for (let iz = 0; iz <= nearSegs; iz++) {
+    const vzNorm = (iz / nearSegs) * 2 - 1;
+    const wz = cz + vzNorm * nearSpan;
+    for (let ix = 0; ix <= nearSegs; ix++) {
+      const uxNorm = (ix / nearSegs) * 2 - 1;
+      const wx = cx + uxNorm * nearSpan;
+      const res = evaluatePoint(wx, wz, 4);
+      writeVertex(ptr++, wx, wz, null, res, nearPos, nearUv, nearCol, nearMeta);
     }
   }
-
-  const indices = new Uint32Array(segs * segs * 6);
+  const nearIndices = new Uint32Array(nearSegs * nearSegs * 6);
   let iPtr = 0;
-  const rowStride = segs + 1;
-  for (let iz = 0; iz < segs; iz++) {
-    for (let ix = 0; ix < segs; ix++) {
+  const rowStride = nearSegs + 1;
+  for (let iz = 0; iz < nearSegs; iz++) {
+    for (let ix = 0; ix < nearSegs; ix++) {
       const a = iz * rowStride + ix;
       const b = a + 1;
       const c = a + rowStride;
       const d = c + 1;
-      indices[iPtr++] = a;
-      indices[iPtr++] = c;
-      indices[iPtr++] = b;
-      indices[iPtr++] = b;
-      indices[iPtr++] = c;
-      indices[iPtr++] = d;
+      nearIndices[iPtr++] = a;
+      nearIndices[iPtr++] = c;
+      nearIndices[iPtr++] = b;
+      nearIndices[iPtr++] = b;
+      nearIndices[iPtr++] = c;
+      nearIndices[iPtr++] = d;
     }
   }
+  const nearGeo = new THREE.BufferGeometry();
+  nearGeo.setAttribute('position', new THREE.BufferAttribute(nearPos, 3));
+  nearGeo.setAttribute('uv', new THREE.BufferAttribute(nearUv, 2));
+  nearGeo.setAttribute('color', new THREE.BufferAttribute(nearCol, 3));
+  nearGeo.setAttribute('aTerrainMeta', new THREE.BufferAttribute(nearMeta, 4));
+  nearGeo.setIndex(new THREE.BufferAttribute(nearIndices, 1));
+  nearGeo.computeVertexNormals();
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setAttribute('aTerrainMeta', new THREE.BufferAttribute(terrainMeta, 4));
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  geometry.computeVertexNormals();
+  // Helper: Square-Annulus Ring Grid with downward seam skirt (eliminates T-junction holes between rings)
+  const buildAnnulusRingGeometry = (
+    innerHalf: number,
+    outerHalf: number,
+    sideSegs: number,
+    radialSegs: number,
+    skirtDropM: number,
+    detailOctaves: number
+  ) => {
+    const perimVerts = sideSegs * 4;
+    const totalRadialRows = radialSegs + 2; // row 0 = skirt, row 1 = innerHalf, row radialSegs+1 = outerHalf
+    const ringStride = perimVerts + 1; // close UV/vertex loop cleanly
+    const vCount = totalRadialRows * ringStride;
+
+    const rPos = new Float32Array(vCount * 3);
+    const rUv = new Float32Array(vCount * 2);
+    const rCol = new Float32Array(vCount * 3);
+    const rMeta = new Float32Array(vCount * 4);
+
+    const perimDir = (pIdx: number): [number, number] => {
+      const wrap = pIdx % perimVerts;
+      const side = Math.floor(wrap / sideSegs);
+      const t = (wrap % sideSegs) / sideSegs;
+      if (side === 0) return [-1 + 2 * t, -1];
+      if (side === 1) return [1, -1 + 2 * t];
+      if (side === 2) return [1 - 2 * t, 1];
+      return [-1, 1 - 2 * t];
+    };
+
+    for (let r = 0; r < totalRadialRows; r++) {
+      const isSkirt = r === 0;
+      const frac = isSkirt ? 0 : (r - 1) / radialSegs;
+      const easedFrac = frac * 0.45 + frac * frac * 0.55;
+      const radiusSpan = innerHalf + easedFrac * (outerHalf - innerHalf);
+
+      for (let p = 0; p < ringStride; p++) {
+        const [dx, dz] = perimDir(p);
+        const wx = cx + dx * radiusSpan;
+        const wz = cz + dz * radiusSpan;
+        const res = evaluatePoint(wx, wz, detailOctaves);
+        const yOverride = isSkirt ? res.y - skirtDropM : null;
+        const idx = r * ringStride + p;
+        writeVertex(idx, wx, wz, yOverride, res, rPos, rUv, rCol, rMeta);
+      }
+    }
+
+    const triCount = (totalRadialRows - 1) * perimVerts * 2;
+    const rIndices = new Uint32Array(triCount * 3);
+    let idxPtr = 0;
+    for (let r = 0; r < totalRadialRows - 1; r++) {
+      for (let p = 0; p < perimVerts; p++) {
+        const a = r * ringStride + p;
+        const b = a + 1;
+        const c = a + ringStride;
+        const d = c + 1;
+        // Clockwise perimeter + radial outward => +Y upward face normal
+        rIndices[idxPtr++] = a;
+        rIndices[idxPtr++] = b;
+        rIndices[idxPtr++] = c;
+        rIndices[idxPtr++] = b;
+        rIndices[idxPtr++] = d;
+        rIndices[idxPtr++] = c;
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(rUv, 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(rCol, 3));
+    geo.setAttribute('aTerrainMeta', new THREE.BufferAttribute(rMeta, 4));
+    geo.setIndex(new THREE.BufferAttribute(rIndices, 1));
+    geo.computeVertexNormals();
+
+    // Match seam normals between inner perimeter (row 1) and skirt bottom (row 0)
+    const normAttr = geo.attributes.normal as THREE.BufferAttribute;
+    for (let p = 0; p < ringStride; p++) {
+      const innerIdx = ringStride + p;
+      normAttr.setXYZ(p, normAttr.getX(innerIdx), normAttr.getY(innerIdx), normAttr.getZ(innerIdx));
+    }
+    normAttr.needsUpdate = true;
+    return geo;
+  };
+
+  // ── Ring 2: Mid Landform Annulus ────────────────────────────────────────────
+  const midSideSegs = device.isMobileOrTablet ? 18 : 28;
+  const midRadialSegs = device.isMobileOrTablet ? 16 : 24;
+  const midGeo = buildAnnulusRingGeometry(nearSpan, midSpan, midSideSegs, midRadialSegs, 5.5, 3);
+
+  // ── Ring 3: Far Horizon Clipmap Ring ────────────────────────────────────────
+  const farSideSegs = device.isMobileOrTablet ? 12 : 18;
+  const farRadialSegs = device.isMobileOrTablet ? 10 : 14;
+  const farGeo = buildAnnulusRingGeometry(midSpan, farSpan, farSideSegs, farRadialSegs, 14.0, 2);
 
   const useMineralBase =
     profile.customTheme === 'glacier' ||
@@ -650,7 +954,7 @@ export function buildTerrainSystem(
       ? textures.sandMap
       : textures.grassMap;
 
-  const uniforms = {
+  const sharedUniforms = {
     uDirtWearMap: { value: textures.dirtWearMap },
     uRockCliffMap: { value: textures.rockCliffMap },
     uGravelMap: { value: textures.gravelMap },
@@ -668,38 +972,43 @@ export function buildTerrainSystem(
     uHasWater: { value: profile.hasWater ? 1.0 : 0.0 },
   };
 
-  const material = new THREE.MeshStandardMaterial({
-    map: baseMap,
-    vertexColors: true,
-    roughness: profile.customTheme === 'glacier' ? 0.8 : 0.92,
-    metalness: 0.0,
-    envMapIntensity: 0.58,
-  });
+  const createRingMaterial = (microBumpScale: number, farAerialBoost: number, keyTag: string) => {
+    const mat = new THREE.MeshStandardMaterial({
+      map: baseMap,
+      vertexColors: true,
+      roughness: profile.customTheme === 'glacier' ? 0.8 : 0.92,
+      metalness: 0.0,
+      envMapIntensity: 0.58,
+    });
+    mat.customProgramCacheKey = () => `terrain-ring-${keyTag}-${microBumpScale > 0 ? 'mb' : 'nom'}`;
 
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, sharedUniforms, {
+        uMicroBumpScale: { value: microBumpScale },
+        uFarAerialBoost: { value: farAerialBoost },
+      });
 
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
 attribute vec4 aTerrainMeta;
 varying vec4 vTerrainMeta;
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNorm;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
 vTerrainMeta = aTerrainMeta;
 vTerrainWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vTerrainWNorm = normalize(mat3(modelMatrix) * objectNormal);`
-      );
+        );
 
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
 uniform sampler2D uDirtWearMap;
 uniform sampler2D uRockCliffMap;
 uniform sampler2D uGravelMap;
@@ -715,6 +1024,8 @@ uniform float uNightFactor;
 uniform float uWetness;
 uniform float uWaterLevelY;
 uniform float uHasWater;
+uniform float uMicroBumpScale;
+uniform float uFarAerialBoost;
 varying vec4 vTerrainMeta;
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNorm;
@@ -741,10 +1052,10 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
   float strata = sin(yCoord * 1.65 + tNoise(xz * 0.12) * 3.8) * 0.5 + 0.5;
   return mix(h, h * 0.45 + strata * 0.65, slopeFactor);
 }`
-      )
-      .replace(
-        '#include <map_fragment>',
-        `
+        )
+        .replace(
+          '#include <map_fragment>',
+          `
 #ifdef USE_MAP
   // Stochastic 3-scale rotated ground sampling (zero grid tiling)
   vec2 uvA = vTerrainWPos.xz * 0.048;
@@ -810,14 +1121,13 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
   diffuseColor *= sampledBase;
 #endif
 `
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-{
-  // Procedural world-space micro-bump normal perturbation so every hill & rock face catches sunlight crisply
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+if (uMicroBumpScale > 0.01) {
   float tDist = length(cameraPosition - vTerrainWPos);
-  float bumpFade = 1.0 - smoothstep(140.0, 1400.0, tDist);
+  float bumpFade = (1.0 - smoothstep(120.0, 920.0, tDist)) * uMicroBumpScale;
   if (bumpFade > 0.01) {
     float sSlope = smoothstep(0.10, 0.36, 1.0 - clamp(abs(vTerrainWNorm.y), 0.0, 1.0));
     float eps = 0.38;
@@ -831,23 +1141,23 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
     normal = normalize((viewMatrix * vec4(perturbedWorldN, 0.0)).xyz);
   }
 }`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
 float tSlope = 1.0 - clamp(abs(vTerrainWNorm.y), 0.0, 1.0);
 roughnessFactor = mix(roughnessFactor, 0.78, smoothstep(0.14, 0.42, tSlope));
 if (uWetness > 0.01) {
   float damp = tNoise(vTerrainWPos.xz * 0.14);
   roughnessFactor = mix(roughnessFactor, 0.24 + damp * 0.26, uWetness * (1.0 - tSlope * 0.45) * 0.75);
 }`
-      )
-      .replace(
-        '#include <fog_fragment>',
-        `// Physically grounded Rayleigh-style horizon aerial perspective + sun-scatter haze
+        )
+        .replace(
+          '#include <fog_fragment>',
+          `// Physically grounded Rayleigh-style horizon aerial perspective + sun-scatter haze
 #ifdef USE_FOG
   float camDist = length(cameraPosition - vTerrainWPos);
-  float aerial = smoothstep(550.0, 3500.0, camDist) * 0.56;
+  float aerial = clamp(smoothstep(520.0, 3400.0, camDist) * (0.52 + uFarAerialBoost * 0.26), 0.0, 0.86);
   vec3 viewRay = normalize(vTerrainWPos - cameraPosition);
   float sunAlign = pow(max(dot(viewRay, uSunDir), 0.0), 4.0);
   vec3 aerialTint = mix(
@@ -858,30 +1168,57 @@ if (uWetness > 0.01) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, aerialTint, aerial);
 #endif
 #include <fog_fragment>`
-      );
+        );
+    };
+    return mat;
   };
 
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
+  // Micro-bump active only on desktop/tablet near & mid rings; zero on mobile phones and zero on far horizon ring
+  const nearMat = createRingMaterial(device.isMobileOrTablet ? 0.0 : 1.0, 0.0, 'near');
+  const midMat = createRingMaterial(device.isMobileOrTablet ? 0.0 : 0.42, 0.25, 'mid');
+  const farMat = createRingMaterial(0.0, 1.0, 'far');
+
+  const nearMesh = new THREE.Mesh(nearGeo, nearMat);
+  nearMesh.name = 'terrainRingNear';
+  nearMesh.receiveShadow = true;
+  nearMesh.castShadow = false;
+
+  const midMesh = new THREE.Mesh(midGeo, midMat);
+  midMesh.name = 'terrainRingMid';
+  midMesh.receiveShadow = !device.isMobileOrTablet;
+  midMesh.castShadow = false;
+
+  const farMesh = new THREE.Mesh(farGeo, farMat);
+  farMesh.name = 'terrainRingFar';
+  farMesh.receiveShadow = false;
+  farMesh.castShadow = false;
+
+  const terrainGroup = new THREE.Group();
+  terrainGroup.name = 'terrainRingSystem';
+  terrainGroup.add(nearMesh, midMesh, farMesh);
 
   return {
-    mesh,
-    material,
-    sampleHeight: (x: number, z: number) => evaluatePoint(x, z).y,
+    mesh: terrainGroup,
+    material: nearMat,
+    sampleHeight: (x: number, z: number) => evaluatePoint(x, z, 3).y,
     sampleTrackDistance: (x: number, z: number) => queryTrack(x, z).dist,
     setWetMode: (wet: boolean) => {
-      uniforms.uWetness.value = wet ? 1.0 : 0.0;
+      sharedUniforms.uWetness.value = wet ? 1.0 : 0.0;
     },
     updateAtmosphere: (horizonColor, sunDir, sunColor, nightFactor) => {
-      uniforms.uHorizonColor.value.copy(horizonColor);
-      uniforms.uSunDir.value.copy(sunDir);
-      uniforms.uSunColor.value.copy(sunColor);
-      uniforms.uNightFactor.value = nightFactor;
+      sharedUniforms.uHorizonColor.value.copy(horizonColor);
+      sharedUniforms.uSunDir.value.copy(sunDir);
+      sharedUniforms.uSunColor.value.copy(sunColor);
+      sharedUniforms.uNightFactor.value = nightFactor;
     },
     dispose: () => {
-      geometry.dispose();
-      material.dispose();
+      nearGeo.dispose();
+      midGeo.dispose();
+      farGeo.dispose();
+      nearMat.dispose();
+      midMat.dispose();
+      farMat.dispose();
     },
   };
 }
+

@@ -73,7 +73,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-40 flex items-center justify-center p-2.5 sm:p-4 md:p-8 ${backdropClass} pointer-events-auto`}
+      className={`fixed inset-0 z-40 flex items-center justify-center p-2 sm:p-4 md:p-8 ${backdropClass} pointer-events-auto`}
       role="presentation"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget && !closeDisabled && onClose) {
@@ -87,7 +87,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`gorace-glass rounded-[22px] sm:rounded-[24px] w-full ${maxWidthClass} max-h-[92dvh] flex flex-col overflow-hidden text-[#1a1d20] shadow-2xl focus:outline-none`}
+        className={`gorace-glass rounded-[20px] sm:rounded-[24px] w-full ${maxWidthClass} max-h-[94dvh] flex flex-col overflow-hidden text-[#1a1d20] shadow-2xl focus:outline-none`}
       >
         {children}
       </div>

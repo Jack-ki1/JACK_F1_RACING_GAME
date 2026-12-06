@@ -91,13 +91,13 @@ const CircuitGridCard = React.memo<{
       type="button"
       onClick={() => onSelect(circuit)}
       aria-pressed={isSelected}
-      className={`group text-left rounded-[16px] p-3.5 transition-all cursor-pointer flex flex-col justify-between min-h-[178px] focus-visible:outline-2 focus-visible:outline-[#1a1d20] ${
+      className={`group text-left rounded-[16px] p-3 sm:p-3.5 transition-all cursor-pointer flex flex-col justify-between min-h-[154px] sm:min-h-[178px] focus-visible:outline-2 focus-visible:outline-[#1a1d20] ${
         isSelected
           ? 'bg-white/95 border-[1.5px] border-[#1a1d20] shadow-sm'
           : 'bg-black/[0.055] hover:bg-white/60 border border-transparent'
       }`}
     >
-      <div className="w-full h-[88px] flex items-center justify-center">
+      <div className="w-full h-[72px] sm:h-[88px] flex items-center justify-center">
         <svg viewBox="0 0 100 100" className="w-[84px] h-[84px] overflow-visible" aria-hidden="true">
           <path
             d={outline.pathD}
@@ -175,14 +175,14 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
   };
 
   return (
-    <section className="gorace-glass rounded-[22px] p-5 md:p-6 flex-1 min-w-0 flex flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 pr-1">
+    <section className="gorace-glass rounded-[22px] p-3.5 sm:p-5 md:p-6 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x py-0.5 pr-1">
           <button
             type="button"
             onClick={() => setSeasonFilter('All')}
             aria-pressed={seasonFilter === 'All'}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               seasonFilter === 'All'
                 ? 'bg-[#1a1d20] text-white'
                 : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
@@ -196,7 +196,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
               type="button"
               onClick={() => setSeasonFilter(year)}
               aria-pressed={seasonFilter === year}
-              className={`min-h-[36px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+              className={`min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
                 seasonFilter === year
                   ? 'bg-[#1a1d20] text-white'
                   : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
@@ -209,7 +209,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
             type="button"
             onClick={() => setSeasonFilter('Custom')}
             aria-pressed={seasonFilter === 'Custom'}
-            className={`min-h-[36px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               seasonFilter === 'Custom'
                 ? 'bg-[#1a1d20] text-white'
                 : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
@@ -220,7 +220,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
           <button
             type="button"
             onClick={onOpenTuneAi}
-            className="min-h-[36px] px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#1a1d20] hover:bg-black text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#1a1d20] hover:bg-black text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>AI Strategy</span>
@@ -294,7 +294,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
         </div>
       )}
 
-      <div className="flex-1 max-h-[420px] lg:max-h-none overflow-y-auto gorace-scroll pr-1 sm:pr-2 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-3.5 content-start">
+      <div className="flex-1 min-h-0 overflow-y-auto gorace-scroll pr-1 sm:pr-2 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 content-start">
         {filteredCircuits.map((circuit) => (
           <CircuitGridCard
             key={circuit.id}

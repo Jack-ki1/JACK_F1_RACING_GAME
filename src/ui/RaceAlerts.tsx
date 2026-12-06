@@ -37,21 +37,21 @@ export const RaceAlerts: React.FC<RaceAlertsProps> = ({
   const alertMeta = alert ? alertStyle(alert.severity) : null;
 
   return (
-    <div className="flex flex-col items-center gap-2 pointer-events-none">
+    <div className="flex flex-col items-center gap-1.5 pointer-events-none">
       {/* 5-Light Start Sequence */}
       {!telemetry.raceStarted && telemetry.startLightsCount >= 1 && (
-        <div className="flex flex-col items-center gap-2 mt-1">
-          <div className="rounded-xl bg-[#0f172a]/90 border border-white/15 px-3.5 py-1 text-[11px] sm:text-[12px] font-medium text-white text-center">
+        <div className="flex flex-col items-center gap-1.5 mt-0.5">
+          <div className="rounded-xl bg-[#0f172a]/90 border border-white/15 px-3 py-0.5 sm:py-1 text-[10.5px] sm:text-[12px] font-medium text-white text-center">
             Grid P{telemetry.playerPosition} of {telemetry.totalCars} — wait for lights out
           </div>
-          <div className="bg-[#181a1f]/95 rounded-[16px] sm:rounded-[18px] px-4 sm:px-5 py-2.5 sm:py-3 flex items-center gap-2.5 sm:gap-3.5 shadow-xl border border-white/15">
+          <div className="bg-[#181a1f]/95 rounded-[14px] sm:rounded-[18px] px-3.5 sm:px-5 py-2 sm:py-3 flex items-center gap-2 sm:gap-3.5 shadow-xl border border-white/15">
             {Array.from({ length: 5 }).map((_, i) => {
               const lit = i < telemetry.startLightsCount;
               return (
                 <div
                   key={i}
                   aria-label={lit ? 'Start light red' : 'Start light off'}
-                  className={`w-7 h-7 sm:w-9 sm:h-9 rounded-full border ${
+                  className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full border ${
                     lit
                       ? 'bg-red-500 border-red-200 shadow-[0_0_16px_rgba(239,68,68,0.85)]'
                       : 'bg-[#2a2d34] border-white/10'

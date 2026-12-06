@@ -586,20 +586,20 @@ const ExplorerCanvasWrapper: React.FC<{
   };
 
   return (
-    <section className="gorace-glass rounded-[22px] p-5 md:p-6 text-[#1a1d20] w-full lg:h-full flex flex-col gap-4 overflow-hidden">
+    <section className="gorace-glass rounded-[22px] p-3.5 sm:p-5 md:p-6 text-[#1a1d20] w-full flex-1 min-h-0 lg:h-full flex flex-col gap-3 sm:gap-4 overflow-y-auto lg:overflow-hidden gorace-scroll">
       {/* Compact Header + Row of Years */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-black/[0.08] pb-3.5 shrink-0">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3 border-b border-black/[0.08] pb-3 shrink-0">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold tracking-[0.14em] uppercase text-[#5b6269]">
+          <div className="text-[10.5px] sm:text-[11px] font-semibold tracking-[0.14em] uppercase text-[#5b6269]">
             3D Engineering Showroom
           </div>
-          <h2 className="mt-0.5 text-[24px] font-light tracking-[-0.02em] leading-tight truncate">
+          <h2 className="mt-0.5 text-[18px] sm:text-[24px] font-light tracking-[-0.02em] leading-tight truncate">
             {eraSpec.code} {eraSpec.name} · {eraSpec.massKg} kg · {eraSpec.topSpeedKmh + activeVariant.speedBonusKmh} km/h
           </h2>
         </div>
 
         {/* Row of Years */}
-        <div className="flex items-center gap-1.5 p-1 rounded-[14px] bg-black/[0.07] shrink-0 self-start max-w-full overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 p-1 rounded-[14px] bg-black/[0.07] shrink-0 self-start max-w-full overflow-x-auto no-scrollbar touch-pan-x">
           {CAR_ERAS.map((era) => {
             const active = era.id === selectedEra;
             return (
@@ -611,7 +611,7 @@ const ExplorerCanvasWrapper: React.FC<{
                   const liv = LIVERIES.find((l) => l.id === firstVar.liveryId) ?? selectedLivery;
                   onSelectEraAndCar(era.id, firstVar, liv);
                 }}
-                className={`px-4 py-1.5 rounded-[10px] text-[13px] font-medium transition-all cursor-pointer tabular-nums shrink-0 ${
+                className={`min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-[10px] text-[12.5px] sm:text-[13px] font-medium transition-all cursor-pointer tabular-nums shrink-0 ${
                   active ? 'bg-[#1a1d20] text-white shadow-xs' : 'text-[#4c5258] hover:text-[#1a1d20]'
                 }`}
               >
@@ -623,9 +623,9 @@ const ExplorerCanvasWrapper: React.FC<{
       </div>
 
       {/* Interactive 3D Engineering Explorer Grid */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left Telemetry & Explorer Controls Panel (Slightly Enlarged) */}
-        <div className="lg:col-span-4 lg:h-full overflow-y-auto gorace-scroll rounded-[16px] bg-white/65 border border-black/[0.07] p-4 space-y-4 text-[12.5px]">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-stretch">
+        {/* Left Telemetry & Explorer Controls Panel */}
+        <div className="order-2 lg:order-1 lg:col-span-4 lg:h-full lg:overflow-y-auto gorace-scroll rounded-[16px] bg-white/65 border border-black/[0.07] p-3.5 sm:p-4 space-y-3.5 text-[12.5px]">
           {/* Visualization Flows */}
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#5b6269] mb-2">
@@ -635,7 +635,7 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => setShowAirflow((v) => !v)}
-                className={`py-2 px-2.5 rounded-lg border cursor-pointer font-medium transition-colors ${
+                className={`min-h-[40px] py-2 px-2.5 rounded-lg border cursor-pointer font-medium transition-colors ${
                   showAirflow ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/65 border-black/10 hover:bg-white'
                 }`}
               >
@@ -644,7 +644,7 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => setShowEnergy((v) => !v)}
-                className={`py-2 px-2.5 rounded-lg border cursor-pointer font-medium transition-colors ${
+                className={`min-h-[40px] py-2 px-2.5 rounded-lg border cursor-pointer font-medium transition-colors ${
                   showEnergy ? 'bg-[#0891b2] text-white border-[#0891b2]' : 'bg-white/65 border-black/10 hover:bg-white'
                 }`}
               >
@@ -688,7 +688,7 @@ const ExplorerCanvasWrapper: React.FC<{
                         [lid]: ((prev[lid] + 1) % 3) as ExplorerLayerMode,
                       }));
                     }}
-                    className={`py-1.5 px-2.5 rounded-lg border text-left cursor-pointer truncate transition-colors ${
+                    className={`min-h-[38px] py-1.5 px-2.5 rounded-lg border text-left cursor-pointer truncate transition-colors ${
                       mode > 0 ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/75 border-black/10 hover:bg-white'
                     }`}
                   >
@@ -710,7 +710,7 @@ const ExplorerCanvasWrapper: React.FC<{
                 });
                 if (toGhost) setShowEnergy(true);
               }}
-              className="mt-2 w-full py-2 rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[12px] font-medium cursor-pointer transition-colors"
+              className="mt-2 w-full min-h-[40px] py-2 rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[12px] font-medium cursor-pointer transition-colors"
             >
               Toggle X-Ray Body Shell
             </button>
@@ -725,7 +725,7 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => handleIsolate('pu')}
-                className={`py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
+                className={`min-h-[40px] py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
                   isolate === 'pu' ? 'bg-[#dc2626] text-white border-[#dc2626]' : 'bg-white/75 border-black/10 hover:bg-white'
                 }`}
               >
@@ -734,7 +734,7 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => handleIsolate('co')}
-                className={`py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
+                className={`min-h-[40px] py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
                   isolate === 'co' ? 'bg-[#dc2626] text-white border-[#dc2626]' : 'bg-white/75 border-black/10 hover:bg-white'
                 }`}
               >
@@ -743,7 +743,7 @@ const ExplorerCanvasWrapper: React.FC<{
               <button
                 type="button"
                 onClick={() => handleIsolate(null)}
-                className={`py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
+                className={`min-h-[40px] py-2 px-1.5 rounded-lg border cursor-pointer transition-colors ${
                   isolate === null ? 'bg-[#1a1d20] text-white border-[#1a1d20]' : 'bg-white/75 border-black/10 hover:bg-white'
                 }`}
               >
@@ -771,7 +771,7 @@ const ExplorerCanvasWrapper: React.FC<{
                 }
                 handleSelectPartFromChip(val);
               }}
-              className="w-full rounded-lg border border-black/15 bg-white/95 px-3 py-2.5 text-[12.5px] font-medium text-[#1a1d20] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1a1d20]"
+              className="w-full min-h-[42px] rounded-lg border border-black/15 bg-white/95 px-3 py-2 text-[12.5px] font-medium text-[#1a1d20] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1a1d20]"
             >
               <option value="">Select component...</option>
               {partOptions.map((opt) => (
@@ -784,12 +784,12 @@ const ExplorerCanvasWrapper: React.FC<{
         </div>
 
         {/* Center/Right Interactive 3D Viewport + Part Inspector */}
-        <div className="lg:col-span-8 flex flex-col gap-3 min-h-0 lg:h-full">
-          <div className="relative h-[320px] sm:h-[400px] lg:h-auto lg:flex-1 lg:min-h-[360px] rounded-[18px] overflow-hidden border border-black/[0.1] bg-[radial-gradient(110%_90%_at_50%_38%,#dce3eb_0%,#b8c3d0_100%)]">
-            <div ref={mountRef} className="w-full h-full" />
+        <div className="order-1 lg:order-2 lg:col-span-8 flex flex-col gap-3 min-h-0 lg:h-full">
+          <div className="relative h-[235px] sm:h-[340px] lg:h-auto lg:flex-1 lg:min-h-[340px] rounded-[18px] overflow-hidden border border-black/[0.1] bg-[radial-gradient(110%_90%_at_50%_38%,#dce3eb_0%,#b8c3d0_100%)]">
+            <div ref={mountRef} className="w-full h-full touch-none" />
 
             {/* Top-left subtle Orbit & Click hint */}
-            <div className="absolute top-3 left-3 right-3 sm:right-auto pointer-events-none bg-white/80 px-3 py-1 rounded-full text-[10.5px] sm:text-[11px] font-medium text-[#1a1d20] truncate">
+            <div className="absolute top-2.5 left-2.5 right-2.5 sm:right-auto pointer-events-none bg-white/80 px-3 py-1 rounded-full text-[10.5px] sm:text-[11px] font-medium text-[#1a1d20] truncate">
               Drag to orbit · Pinch/scroll to zoom · Tap any 3D part
             </div>
 

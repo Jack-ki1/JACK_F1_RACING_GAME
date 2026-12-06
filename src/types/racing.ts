@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { TrackDesignData } from '../track/TrackDesign';
 
 export type TrackDirection = 'Clockwise' | 'Counter-clockwise';
 export type TimePreset = 'Auto' | 'Dawn' | 'Day' | 'Dusk' | 'Night';
@@ -175,6 +176,7 @@ export interface TrackData {
   drsZones?: TrackZone[];
   pitLaneRange?: { entryS: number; boxS: number; exitS: number; speedLimitKmh: number };
   validation?: TrackValidationReport;
+  design?: TrackDesignData;
 }
 
 export interface GhostFrame {
@@ -384,6 +386,7 @@ export interface GameSettings {
   reducedMotion?: boolean;
   highContrastHud?: boolean;
   showAiDebugOverlay?: boolean;
+  showTrackDebugOverlay?: boolean;
   carSetup: CarTuningSetup;
   aiTuning: AiTuningCapabilities;
   autoApplyAiRecommendations: boolean;
@@ -520,5 +523,9 @@ export interface HudTelemetry {
     coachTip: string;
     copilotInterventionPct: number;
     aiInferenceMs: number;
+    aeroBalancePct?: number;
+    floorStallActive?: boolean;
+    peakBrakeTempC?: number;
+    normLoadVariance?: number;
   };
 }

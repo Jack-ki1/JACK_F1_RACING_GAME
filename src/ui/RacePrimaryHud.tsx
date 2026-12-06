@@ -8,6 +8,7 @@ interface RacePrimaryHudProps {
   livery: LiveryOption;
   settings: GameSettings;
   highContrast: boolean;
+  compact?: boolean;
 }
 
 export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
@@ -15,6 +16,7 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
   livery,
   settings,
   highContrast,
+  compact = false,
 }) => {
   const layout = settings.hudLayout;
   if (!layout.showTelemetry && !layout.showTiming) return null;
@@ -36,6 +38,76 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
       : telemetry.lapDeltaMs <= 0
         ? 'text-emerald-400'
         : 'text-amber-300';
+
+  if (compact) {
+    return (
+      <div
+        className={`pointer-events-none rounded-xl px-2.5 py-1.5 shadow-lg flex items-center justify-center gap-2.5 whitespace-nowrap ${containerCls}`}
+      >
+        {layout.showTiming && (
+          <div className="flex items-center gap-2 font-mono-tabular text-[12px]">
+            {telemetry.raceMode === 'grandprix' && (
+              <span className="font-bold">
+                P{telemetry.playerPosition}
+                <span className="text-[10px] font-normal text-white/60">/{telemetry.totalCars}</span>
+              </span>
+            )}
+            <span className="text-white/85 font-semibold">
+              L{telemetry.isOutLap ? '0' : Math.max(1, telemetry.lapNumber)}
+              {telemetry.raceMode === 'grandprix' ? `/${telemetry.totalLaps}` : ''}
+            </span>
+            <span className={telemetry.lapInvalid ? 'text-red-400 font-semibold' : 'font-semibold'}>
+              {telemetry.isOutLap ? '0:00.0' : formatLapTime(telemetry.currentLapMs).slice(0, -1)}
+            </span>
+          </div>
+        )}
+
+        {layout.showTiming && layout.showTelemetry && (
+          <span className="w-px h-3.5 bg-white/20 shrink-0" aria-hidden="true" />
+        )}
+
+        {layout.showTelemetry && (
+          <div className="flex items-center gap-2 font-mono-tabular">
+            <div className="flex items-baseline gap-0.5">
+              <span className="text-[17px] font-bold italic leading-none tracking-tight">
+                {displaySpeed}
+              </span>
+              <span className="text-[9px] text-white/65">
+                {settings.speedUnit === 'mph' ? 'mph' : 'kmh'}
+              </span>
+            </div>
+            <div className="flex flex-col items-center">
+              <span className="text-[12px] font-bold text-sky-400 leading-none">
+                G{telemetry.gear === 0 ? 'N' : telemetry.gear}
+              </span>
+              <div className="w-[34px] h-[3px] rounded-full bg-white/15 overflow-hidden mt-0.5">
+                <div
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${Math.round(telemetry.rpmRatio * 100)}%`,
+                    backgroundColor:
+                      telemetry.rpmRatio > 0.88
+                        ? '#ef4444'
+                        : telemetry.rpmRatio > 0.72
+                          ? '#f59e0b'
+                          : livery.primary,
+                  }}
+                />
+              </div>
+            </div>
+            <span className="text-[10.5px] text-white/85 hidden xs:inline">
+              {Math.round(telemetry.tireWear)}%
+            </span>
+            {telemetry.flagState !== 'GREEN' && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#111827] text-[9.5px] font-bold">
+                {telemetry.flagState}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

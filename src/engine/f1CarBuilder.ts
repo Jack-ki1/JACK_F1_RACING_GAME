@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getCarEraSpec } from '../data/cars';
+import {
+  CAR_ASSET_CONTRACT,
+  CAR_LOD_THRESHOLDS,
+  computeBrakeGlowIntensity,
+  computeContactSquashScale,
+  ERA_SILHOUETTES,
+} from '../rendering/CarAssetContract';
 import { CarEraId, LiveryOption, TireCompound } from '../types/racing';
 import { getDeviceProfile } from './deviceProfile';
 import { ProceduralTexturePack } from './proceduralTextures';
@@ -25,7 +32,11 @@ export interface F1CarRig {
     pitch: number,
     roll: number,
     drsOpen?: boolean,
-    rainBlink?: boolean
+    rainBlink?: boolean,
+    brakeTempC?: number | readonly number[],
+    wheelLoadsN?: readonly number[],
+    wheelBumpOffsetsM?: readonly number[],
+    rideHeightDeltaM?: number
   ) => void;
   updateCockpitDisplay: (
     speedKmh: number,
@@ -279,9 +290,27 @@ export function createF1Car(
   designVariant = 0
 ): F1CarRig {
   const spec = getCarEraSpec(eraId);
+  const eraSil = ERA_SILHOUETTES[spec.id];
   const group = new THREE.Group();
+  group.name = CAR_ASSET_CONTRACT.rootGroup;
+
+  const carLod = new THREE.LOD();
+  const nearRoot = new THREE.Group();
+  const midRoot = new THREE.Group();
+  const farRoot = new THREE.Group();
   const bodyTiltGroup = new THREE.Group();
-  group.add(bodyTiltGroup);
+  bodyTiltGroup.name = CAR_ASSET_CONTRACT.bodyTiltGroup;
+
+  if (isGhost) {
+    group.add(bodyTiltGroup);
+  } else {
+    nearRoot.add(bodyTiltGroup);
+    carLod.addLevel(nearRoot, 0);
+    carLod.addLevel(midRoot, CAR_LOD_THRESHOLDS.nearMaxM);
+    carLod.addLevel(farRoot, CAR_LOD_THRESHOLDS.midMaxM);
+    group.add(carLod);
+  }
+  const nearMount = isGhost ? group : nearRoot;
 
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -518,18 +547,23 @@ export function createF1Car(
 
   // 1. Grounding Contact Shadow
   if (!isGhost) {
+    const mobilePhoneShadow = getDeviceProfile().isMobilePhone;
     const shadowGeo = trackGeo(new THREE.PlaneGeometry(2.75, 5.7));
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = trackMat(
       new THREE.MeshBasicMaterial({
         map: textures.contactShadowMap,
         transparent: true,
-        opacity: 0.78,
+        opacity: isLightweightAi ? 0.72 : mobilePhoneShadow ? 0.88 : 0.78,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       })
     );
     const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
     contactShadow.position.set(0, 0.024, 0.04);
+    contactShadow.renderOrder = 2;
     group.add(contactShadow);
   }
 
@@ -1116,10 +1150,10 @@ export function createF1Car(
   }
 
   // 7. Swept Multi-Element Cambered Front Wing + Twin Pylons + Varied Endplate Silhouettes & Diveplanes
-  const fwWidth = spec.id === '2026' ? 1.8 : spec.id === '2004' ? 1.54 : 1.96;
+  const fwWidth = eraSil.frontWingWidthM;
   const fwZ = frontAxleZ + 0.75;
   const fwStyle = designVariant % 3;
-  const baseSweep = spec.id === '2017' ? 0.24 : spec.id === '2009' ? 0.05 : 0.11;
+  const baseSweep = eraSil.frontWingSweepM;
   const fwSweep = baseSweep + (fwStyle === 1 ? 0.06 : fwStyle === 2 ? -0.04 : 0);
   const fwDroop = fwStyle === 1 ? 0.032 : fwStyle === 2 ? -0.01 : 0.014;
 
@@ -1203,8 +1237,8 @@ export function createF1Car(
   }
 
   // 8. Curved Cambered Rear Wing + Swan-Neck Pylon + Active DRS Flap + Beam Wing + Exhaust + Rain/ERS Light
-  const rwWidth = spec.id === '2009' ? 0.8 : spec.id === '2004' ? 1.02 : 1.16;
-  const rwHeight = spec.id === '2009' ? 1.0 : spec.id === '2004' ? 0.78 : 0.85;
+  const rwWidth = eraSil.rearWingWidthM;
+  const rwHeight = eraSil.rearWingHeightM;
   const rwZ = rearAxleZ - 0.52;
 
   const swanCurve = new THREE.CatmullRomCurve3([
@@ -1431,34 +1465,60 @@ export function createF1Car(
 
   let lastDashSpeed = -1;
   let lastDashGear = -1;
-  const updateCockpitDisplay = (speedKmh: number, gear: number) => {
+  let lastDashRpmBucket = -1;
+  const updateCockpitDisplay = (
+    speedKmh: number,
+    gear: number,
+    rpmRatio = 0.25,
+    ersEnergy = 100,
+    drsOpen = false,
+    drsAvailable = false
+  ) => {
     if (isGhost) return;
     const roundedSpeed = Math.round(speedKmh);
-    if (roundedSpeed === lastDashSpeed && gear === lastDashGear) return;
+    const rpmBucket = Math.max(0, Math.min(10, Math.round(rpmRatio * 10)));
+    const drsTag = drsOpen ? 2 : drsAvailable ? 1 : 0;
+    const combinedKey = gear * 100 + rpmBucket * 4 + drsTag;
+    if (roundedSpeed === lastDashSpeed && combinedKey === lastDashGear) return;
     lastDashSpeed = roundedSpeed;
-    lastDashGear = gear;
+    lastDashGear = combinedKey;
+    lastDashRpmBucket = rpmBucket;
+    void lastDashRpmBucket;
 
-    dashCtx.fillStyle = '#0f172a';
+    dashCtx.fillStyle = '#090e1a';
     dashCtx.fillRect(0, 0, 256, 128);
     for (let i = 0; i < 10; i++) {
-      dashCtx.fillStyle = i < 4 ? '#22c55e' : i < 8 ? '#ef4444' : '#3b82f6';
+      const lit = i < rpmBucket;
+      dashCtx.fillStyle = lit
+        ? i < 4
+          ? '#22c55e'
+          : i < 8
+            ? '#ef4444'
+            : '#38bdf8'
+        : '#1e293b';
       dashCtx.fillRect(18 + i * 22, 8, 16, 10);
     }
     dashCtx.fillStyle = '#f8fafc';
-    dashCtx.font = '700 54px "JetBrains Mono", monospace';
+    dashCtx.font = '700 50px "JetBrains Mono", monospace';
     dashCtx.textAlign = 'center';
-    dashCtx.fillText(gear === 0 ? 'N' : String(gear), 76, 86);
+    dashCtx.fillText(gear === 0 ? 'N' : String(gear), 64, 84);
 
     dashCtx.fillStyle = '#38bdf8';
-    dashCtx.font = '600 38px "JetBrains Mono", monospace';
-    dashCtx.fillText(String(roundedSpeed), 182, 78);
+    dashCtx.font = '600 34px "JetBrains Mono", monospace';
+    dashCtx.fillText(String(roundedSpeed), 160, 74);
     dashCtx.fillStyle = '#94a3b8';
-    dashCtx.font = '500 16px "Plus Jakarta Sans", sans-serif';
-    dashCtx.fillText('KM/H', 182, 106);
+    dashCtx.font = '500 13px "Plus Jakarta Sans", sans-serif';
+    dashCtx.fillText('KM/H', 160, 100);
+
+    dashCtx.fillStyle = '#facc15';
+    dashCtx.font = '700 13px "JetBrains Mono", monospace';
+    dashCtx.fillText(`E${Math.round(ersEnergy)}`, 222, 60);
+    dashCtx.fillStyle = drsOpen ? '#22c55e' : drsAvailable ? '#facc15' : '#475569';
+    dashCtx.fillText('DRS', 222, 88);
 
     dashTex.needsUpdate = true;
   };
-  updateCockpitDisplay(0, 0);
+  updateCockpitDisplay(0, 0, 0.25, 100, false, false);
 
   // 11. Lathe-Contoured Tires, Stepped Deep-Dish Rims, 3D Forged Spokes / Aero Wheel Covers, Drilled Discs & Calipers
   const wheelMeshes: THREE.Mesh[] = [];
@@ -1624,41 +1684,95 @@ export function createF1Car(
   };
 
   const frontLeftSteer = new THREE.Group();
+  frontLeftSteer.name = CAR_ASSET_CONTRACT.wheels.FL.steerPivot!;
   frontLeftSteer.position.set(spec.trackWidth, spec.wheelRadiusFront, frontAxleZ);
   const flWheel = createWheel(spec.wheelRadiusFront, spec.wheelWidthFront, true, 1);
+  flWheel.name = CAR_ASSET_CONTRACT.wheels.FL.spinGroup;
   frontLeftSteer.add(flWheel);
   if (flWheel.userData.browMesh) frontLeftSteer.add(flWheel.userData.browMesh);
   if (flWheel.userData.calMesh) frontLeftSteer.add(flWheel.userData.calMesh);
   if (flWheel.userData.ductMesh) frontLeftSteer.add(flWheel.userData.ductMesh);
-  group.add(frontLeftSteer);
+  nearMount.add(frontLeftSteer);
 
   const frontRightSteer = new THREE.Group();
+  frontRightSteer.name = CAR_ASSET_CONTRACT.wheels.FR.steerPivot!;
   frontRightSteer.position.set(-spec.trackWidth, spec.wheelRadiusFront, frontAxleZ);
   const frWheel = createWheel(spec.wheelRadiusFront, spec.wheelWidthFront, true, -1);
+  frWheel.name = CAR_ASSET_CONTRACT.wheels.FR.spinGroup;
   frontRightSteer.add(frWheel);
   if (frWheel.userData.browMesh) frontRightSteer.add(frWheel.userData.browMesh);
   if (frWheel.userData.calMesh) frontRightSteer.add(frWheel.userData.calMesh);
   if (frWheel.userData.ductMesh) frontRightSteer.add(frWheel.userData.ductMesh);
-  group.add(frontRightSteer);
+  nearMount.add(frontRightSteer);
 
+  const rearLeftUpright = new THREE.Group();
+  rearLeftUpright.name = CAR_ASSET_CONTRACT.wheels.RL.uprightGroup;
+  rearLeftUpright.position.set(spec.trackWidth + 0.02, spec.wheelRadiusRear, rearAxleZ);
   const rearLeftWheel = createWheel(spec.wheelRadiusRear, spec.wheelWidthRear, false, 1);
-  rearLeftWheel.position.set(spec.trackWidth + 0.02, spec.wheelRadiusRear, rearAxleZ);
-  group.add(rearLeftWheel);
+  rearLeftWheel.name = CAR_ASSET_CONTRACT.wheels.RL.spinGroup;
+  rearLeftUpright.add(rearLeftWheel);
   for (const rearPart of [rearLeftWheel.userData.calMesh, rearLeftWheel.userData.ductMesh] as (THREE.Object3D | undefined)[]) {
-    if (rearPart) {
-      rearPart.position.add(rearLeftWheel.position);
-      group.add(rearPart);
-    }
+    if (rearPart) rearLeftUpright.add(rearPart);
   }
+  nearMount.add(rearLeftUpright);
 
+  const rearRightUpright = new THREE.Group();
+  rearRightUpright.name = CAR_ASSET_CONTRACT.wheels.RR.uprightGroup;
+  rearRightUpright.position.set(-(spec.trackWidth + 0.02), spec.wheelRadiusRear, rearAxleZ);
   const rearRightWheel = createWheel(spec.wheelRadiusRear, spec.wheelWidthRear, false, -1);
-  rearRightWheel.position.set(-(spec.trackWidth + 0.02), spec.wheelRadiusRear, rearAxleZ);
-  group.add(rearRightWheel);
+  rearRightWheel.name = CAR_ASSET_CONTRACT.wheels.RR.spinGroup;
+  rearRightUpright.add(rearRightWheel);
   for (const rearPart of [rearRightWheel.userData.calMesh, rearRightWheel.userData.ductMesh] as (THREE.Object3D | undefined)[]) {
-    if (rearPart) {
-      rearPart.position.add(rearRightWheel.position);
-      group.add(rearPart);
+    if (rearPart) rearRightUpright.add(rearPart);
+  }
+  nearMount.add(rearRightUpright);
+
+  // Canonical node names for articulated parts
+  rwDrs.name = CAR_ASSET_CONTRACT.drsFlap;
+  fwTopFlap.name = CAR_ASSET_CONTRACT.frontActiveFlap;
+  steeringWheelGroup.name = CAR_ASSET_CONTRACT.steeringWheel;
+  screenMesh.name = CAR_ASSET_CONTRACT.cockpitScreen;
+  ersMesh.name = CAR_ASSET_CONTRACT.rearLight;
+
+  // Build Mid (32m) and Far (95m) LOD distance tiers for non-ghost cars
+  if (!isGhost) {
+    const midHullGeo = trackGeo(new THREE.BoxGeometry(0.62, 0.34, spec.wheelbase + 0.95));
+    const midHull = new THREE.Mesh(midHullGeo, paintMat);
+    midHull.position.set(0, 0.34, 0.08);
+
+    const midPodGeo = trackGeo(new THREE.BoxGeometry(1.42, 0.24, 1.55));
+    const midPods = new THREE.Mesh(midPodGeo, paintMat);
+    midPods.position.set(0, 0.28, -0.15);
+
+    const midFwGeo = trackGeo(new THREE.BoxGeometry(fwWidth, 0.08, 0.38));
+    const midFw = new THREE.Mesh(midFwGeo, carbonMat);
+    midFw.position.set(0, 0.14, fwZ);
+
+    const midRwGeo = trackGeo(new THREE.BoxGeometry(rwWidth, 0.16, 0.34));
+    const midRw = new THREE.Mesh(midRwGeo, paintMat);
+    midRw.position.set(0, rwHeight, rwZ);
+
+    const midTireFGeo = trackGeo(new THREE.CylinderGeometry(spec.wheelRadiusFront, spec.wheelRadiusFront, spec.wheelWidthFront, 10));
+    midTireFGeo.rotateZ(Math.PI / 2);
+    const midTireRGeo = trackGeo(new THREE.CylinderGeometry(spec.wheelRadiusRear, spec.wheelRadiusRear, spec.wheelWidthRear, 10));
+    midTireRGeo.rotateZ(Math.PI / 2);
+
+    midRoot.add(midHull, midPods, midFw, midRw);
+    for (const s of [-1, 1]) {
+      const mfw = new THREE.Mesh(midTireFGeo, tireMat);
+      mfw.position.set(s * spec.trackWidth, spec.wheelRadiusFront, frontAxleZ);
+      const mrw = new THREE.Mesh(midTireRGeo, tireMat);
+      mrw.position.set(s * (spec.trackWidth + 0.02), spec.wheelRadiusRear, rearAxleZ);
+      midRoot.add(mfw, mrw);
     }
+
+    const farBodyGeo = trackGeo(new THREE.BoxGeometry(1.38, 0.42, spec.wheelbase + 0.7));
+    const farBody = new THREE.Mesh(farBodyGeo, paintMat);
+    farBody.position.set(0, 0.32, 0);
+    const farWingGeo = trackGeo(new THREE.BoxGeometry(rwWidth, 0.22, 0.3));
+    const farWing = new THREE.Mesh(farWingGeo, carbonMat);
+    farWing.position.set(0, rwHeight - 0.05, rwZ);
+    farRoot.add(farBody, farWing);
   }
 
   // Merge all static sub-meshes on bodyTiltGroup grouped by material (~80 draw calls -> ~6-7!)
@@ -1666,6 +1780,16 @@ export function createF1Car(
   if (spec.hasActiveFrontWing) dynamicBodySet.add(fwTopFlap);
   if (ersGlowSprite) dynamicBodySet.add(ersGlowSprite);
   mergeStaticChildrenByMaterial(bodyTiltGroup, dynamicBodySet, trackGeo);
+
+  const wheelSquashTargets = [flWheel, frWheel, rearLeftWheel, rearRightWheel];
+  const wheelUprightGroups = [frontLeftSteer, frontRightSteer, rearLeftUpright, rearRightUpright];
+  const wheelBaseUprightY = [
+    spec.wheelRadiusFront,
+    spec.wheelRadiusFront,
+    spec.wheelRadiusRear,
+    spec.wheelRadiusRear,
+  ];
+  const baseBodyY = bodyTiltGroup.position.y;
 
   return {
     group,
@@ -1707,14 +1831,35 @@ export function createF1Car(
       pitch,
       roll,
       drsOpen = false,
-      rainBlink = false
+      rainBlink = false,
+      brakeTempC?: number | readonly number[],
+      wheelLoadsN?: readonly number[],
+      wheelBumpOffsetsM?: readonly number[],
+      rideHeightDeltaM = 0
     ) => {
       frontLeftSteer.rotation.y = steerAngle;
       frontRightSteer.rotation.y = steerAngle;
       steeringWheelGroup.rotation.z = -steerAngle * 2.2;
-      for (const w of wheelMeshes) {
-        w.rotation.x = wheelSpinAngle;
+      for (let i = 0; i < wheelMeshes.length; i++) {
+        wheelMeshes[i].rotation.x = wheelSpinAngle;
       }
+      if (wheelLoadsN && wheelLoadsN.length >= 4) {
+        for (let i = 0; i < 4; i++) {
+          const sy = computeContactSquashScale(wheelLoadsN[i]);
+          wheelSquashTargets[i].scale.set(1, sy, 1);
+        }
+      }
+      if (wheelBumpOffsetsM && wheelBumpOffsetsM.length >= 4) {
+        for (let i = 0; i < 4; i++) {
+          const targetY = wheelBaseUprightY[i] + Math.max(-0.015, Math.min(0.095, wheelBumpOffsetsM[i]));
+          wheelUprightGroups[i].position.y = THREE.MathUtils.lerp(wheelUprightGroups[i].position.y, targetY, 0.38);
+        }
+      }
+      bodyTiltGroup.position.y = THREE.MathUtils.lerp(
+        bodyTiltGroup.position.y,
+        baseBodyY + Math.max(-0.022, Math.min(0.018, rideHeightDeltaM)),
+        0.24
+      );
       bodyTiltGroup.rotation.x = pitch;
       bodyTiltGroup.rotation.z = roll;
 
@@ -1737,9 +1882,16 @@ export function createF1Car(
                 : 0.32
             : 0.08;
         }
-        const targetGlow = braking ? 1.45 : 0.0;
-        for (const dm of brakeDiscMats) {
-          dm.emissiveIntensity = THREE.MathUtils.lerp(dm.emissiveIntensity, targetGlow, 0.2);
+        for (let i = 0; i < brakeDiscMats.length; i++) {
+          const wheelTemp = Array.isArray(brakeTempC)
+            ? brakeTempC[i] ?? brakeTempC[0] ?? (braking ? 740 : 250)
+            : (brakeTempC as number | undefined) ?? (braking ? 740 : 250);
+          const targetGlow = computeBrakeGlowIntensity(wheelTemp, braking);
+          brakeDiscMats[i].emissiveIntensity = THREE.MathUtils.lerp(
+            brakeDiscMats[i].emissiveIntensity,
+            targetGlow,
+            0.22
+          );
         }
       }
     },

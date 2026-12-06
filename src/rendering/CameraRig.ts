@@ -8,15 +8,40 @@ const _camCurrentLook = new THREE.Vector3();
 const _carRight = new THREE.Vector3();
 const _carUp = new THREE.Vector3();
 
+/**
+ * Computes an aspect-compensated vertical FOV (Vert+ hybrid) so portrait phones (~0.46)
+ * and 4:3 tablets retain readable horizontal corner visibility without extreme fisheye
+ * distortion, while preserving exact designer FOV on 16:9+ widescreens.
+ */
+export function computeAspectCompensatedFov(
+  baseDeg: number,
+  aspect: number,
+  maxVfovDeg = 102
+): number {
+  const safeAspect = Math.max(0.42, aspect || 1);
+  const refAspect = 1.45;
+  if (safeAspect >= refAspect) {
+    return THREE.MathUtils.clamp(baseDeg, 40, maxVfovDeg);
+  }
+  const baseRad = THREE.MathUtils.degToRad(baseDeg);
+  const halfTan = Math.tan(baseRad * 0.5);
+  // 72% Vert+ compensation keeps side curbs visible in portrait without shrinking the car too tiny
+  const effectiveScale = THREE.MathUtils.lerp(1, refAspect / safeAspect, 0.72);
+  const vfovDeg = THREE.MathUtils.radToDeg(2 * Math.atan(halfTan * effectiveScale));
+  return THREE.MathUtils.clamp(vfovDeg, baseDeg, maxVfovDeg);
+}
+
 export class CameraRig {
   public initialized = false;
   public shake = 0;
+  private shakePhase = 0;
   private lastFov = 62;
   private smoothLatLag = 0;
 
   public reset(): void {
     this.initialized = false;
     this.shake = 0;
+    this.shakePhase = 0;
     this.smoothLatLag = 0;
   }
 
@@ -37,6 +62,8 @@ export class CameraRig {
     steerAngle: number;
     tuning: CameraTuning;
     track: TrackData | null;
+    onCurb?: boolean;
+    compactTouchHud?: boolean;
   }): void {
     const {
       camera,
@@ -51,6 +78,8 @@ export class CameraRig {
       steerAngle,
       tuning: tune,
       track,
+      onCurb = false,
+      compactTouchHud = false,
     } = params;
 
     _carUp.set(0, 1, 0).applyQuaternion(q);
@@ -58,25 +87,26 @@ export class CameraRig {
 
     const aspect = Math.max(0.42, camera.aspect || 1);
     const isPortrait = aspect < 1.0;
-    const portraitBoost =
-      aspect < 1.15 ? Math.min(28, (1.15 / Math.max(0.45, aspect) - 1) * 18) : 0;
+    const isCompactHeight = compactTouchHud && aspect >= 1.25;
     const portraitDistMul = isPortrait
-      ? THREE.MathUtils.clamp(1.0 + (1.0 - aspect) * 0.65, 1.0, 1.38)
-      : 1.0;
+      ? THREE.MathUtils.clamp(1.0 + (1.0 - aspect) * 0.48, 1.0, 1.28)
+      : isCompactHeight
+        ? 1.04
+        : 1.0;
 
     if (phase === 'home') {
-      const dist = isPortrait ? 6.1 * portraitDistMul : 5.65;
-      const rightBias = isPortrait ? 0 : 0.92;
+      const dist = isPortrait ? 6.25 * portraitDistMul : isCompactHeight ? 5.95 : 5.65;
+      const rightBias = isPortrait ? 0 : isCompactHeight ? 0.52 : 0.92;
       const camX = p.x + Math.sin(homeOrbitAngle) * dist - _carRight.x * rightBias;
       const camZ = p.z + Math.cos(homeOrbitAngle) * dist - _carRight.z * rightBias;
-      _camDesiredPos.set(camX, p.y + (isPortrait ? 1.56 : 1.42), camZ);
+      _camDesiredPos.set(camX, p.y + (isPortrait ? 1.52 : 1.42), camZ);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(_carUp, isPortrait ? 0.42 : 0.45)
-        .addScaledVector(_carRight, isPortrait ? 0 : -0.68);
+        .addScaledVector(_carUp, isPortrait ? 0.36 : 0.45)
+        .addScaledVector(_carRight, isPortrait ? 0 : isCompactHeight ? -0.35 : -0.68);
       _camCurrentPos.copy(_camDesiredPos);
       _camCurrentLook.copy(_camDesiredLook);
-      const homeFov = 44 + portraitBoost * 0.72;
+      const homeFov = computeAspectCompensatedFov(44, aspect, 78);
       if (Math.abs(homeFov - this.lastFov) > 0.02) {
         camera.fov = homeFov;
         this.lastFov = homeFov;
@@ -90,61 +120,66 @@ export class CameraRig {
     const speedKmh = Math.abs(speedMs) * 3.6;
     const speedRatio = THREE.MathUtils.clamp(speedKmh / 335, 0, 1);
 
-    let targetFov = 62 + tune.fovOffset + portraitBoost;
+    let baseFov = 62 + tune.fovOffset;
     let posDamp = 11;
     let lookDamp = 15;
+    let maxVfov = 102;
 
     if (cameraMode === 'Chase') {
-      targetFov = THREE.MathUtils.lerp(60, 78, speedRatio) + tune.fovOffset + portraitBoost;
+      baseFov = THREE.MathUtils.lerp(60, 76, speedRatio) + tune.fovOffset;
       const targetLatLag = -steerAngle * 1.15;
       this.smoothLatLag = THREE.MathUtils.damp(this.smoothLatLag, targetLatLag, 7.5, dt);
+      // On mobile/touch viewports, aim slightly lower down the track so the car rises clear of bottom controls
+      const lookVertOffset = compactTouchHud ? 0.32 : 0.75;
+      const camHeightMul = isPortrait ? 1.04 : isCompactHeight ? 0.96 : 1.0;
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, (-6.9 - speedRatio * 0.75) * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, 2.35 * tune.heightScale * (isPortrait ? 1.08 : 1))
+        .addScaledVector(f, (-6.9 - speedRatio * 0.72) * tune.distanceScale * portraitDistMul)
+        .addScaledVector(_carUp, 2.32 * tune.heightScale * camHeightMul)
         .addScaledVector(_carRight, this.smoothLatLag);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, 11 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.75);
+        .addScaledVector(f, (compactTouchHud ? 12.2 : 11) * tune.lookAheadScale)
+        .addScaledVector(_carUp, lookVertOffset);
       posDamp = 10;
       lookDamp = 14;
     } else if (cameraMode === 'T-cam') {
-      targetFov = THREE.MathUtils.lerp(66, 76, speedRatio) + tune.fovOffset + portraitBoost * 0.78;
+      baseFov = THREE.MathUtils.lerp(66, 75, speedRatio) + tune.fovOffset;
       _camDesiredPos.copy(p).addScaledVector(f, -0.22).addScaledVector(_carUp, 1.3);
       _camDesiredLook
         .copy(p)
         .addScaledVector(f, 24 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.86);
+        .addScaledVector(_carUp, compactTouchHud ? 0.62 : 0.86);
       posDamp = 60;
       lookDamp = 45;
     } else if (cameraMode === 'Cockpit') {
-      targetFov = THREE.MathUtils.lerp(68, 76, speedRatio) + tune.fovOffset + portraitBoost * 0.78;
+      baseFov = THREE.MathUtils.lerp(68, 76, speedRatio) + tune.fovOffset;
       _camDesiredPos.copy(p).addScaledVector(f, 0.04).addScaledVector(_carUp, 0.82);
       _camDesiredLook
         .copy(p)
         .addScaledVector(f, 22 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.7);
+        .addScaledVector(_carUp, compactTouchHud ? 0.56 : 0.7);
       posDamp = 60;
       lookDamp = 50;
     } else if (cameraMode === 'Hood') {
-      targetFov = THREE.MathUtils.lerp(70, 82, speedRatio) + tune.fovOffset + portraitBoost * 0.75;
+      baseFov = THREE.MathUtils.lerp(70, 80, speedRatio) + tune.fovOffset;
       _camDesiredPos.copy(p).addScaledVector(f, 1.45).addScaledVector(_carUp, 0.56);
-      _camDesiredLook.copy(p).addScaledVector(f, 26).addScaledVector(_carUp, 0.42);
+      _camDesiredLook.copy(p).addScaledVector(f, 26).addScaledVector(_carUp, 0.36);
       posDamp = 60;
       lookDamp = 55;
     } else if (cameraMode === 'TV Pod') {
-      targetFov = 54 + tune.fovOffset + portraitBoost;
+      baseFov = 54 + tune.fovOffset;
       _camDesiredPos
         .copy(p)
         .addScaledVector(f, -10.5 * tune.distanceScale * portraitDistMul)
         .addScaledVector(_carUp, 4.2 * tune.heightScale)
-        .addScaledVector(_carRight, isPortrait ? 2.4 : 3.8);
-      _camDesiredLook.copy(p).addScaledVector(f, 6).addScaledVector(_carUp, 0.5);
+        .addScaledVector(_carRight, isPortrait ? 2.1 : 3.8);
+      _camDesiredLook.copy(p).addScaledVector(f, 6).addScaledVector(_carUp, 0.35);
       posDamp = 7;
       lookDamp = 12;
     } else if (cameraMode === 'Top') {
-      targetFov = 54 + tune.fovOffset + portraitBoost * 0.65;
+      baseFov = 54 + tune.fovOffset;
+      maxVfov = 86;
       _camDesiredPos
         .copy(p)
         .addScaledVector(f, -19 * tune.distanceScale * portraitDistMul)
@@ -153,7 +188,8 @@ export class CameraRig {
       posDamp = 8;
       lookDamp = 10;
     } else {
-      targetFov = 50 + portraitBoost * 0.5;
+      baseFov = 50;
+      maxVfov = 80;
       if (track) {
         const b = track.bounds;
         const alt = Math.max(420, b.radius * 2.35) * portraitDistMul;
@@ -166,6 +202,8 @@ export class CameraRig {
       posDamp = 6;
       lookDamp = 8;
     }
+
+    const targetFov = computeAspectCompensatedFov(baseFov, aspect, maxVfov);
 
     if (
       !this.initialized ||
@@ -190,9 +228,14 @@ export class CameraRig {
       camera.updateProjectionMatrix();
     }
 
-    if (this.shake > 0.001) {
-      const sx = (Math.random() - 0.5) * this.shake;
-      const sy = (Math.random() - 0.5) * this.shake;
+    const curbRumbleAmp = onCurb && Math.abs(speedMs) > 16 ? Math.min(0.032, Math.abs(speedMs) * 0.00042) : 0;
+    const totalShake = Math.max(this.shake, curbRumbleAmp);
+    if (totalShake > 0.001) {
+      this.shakePhase += dt;
+      const sx =
+        (Math.sin(this.shakePhase * 37.0) + 0.55 * Math.cos(this.shakePhase * 61.3)) * 0.45 * totalShake;
+      const sy =
+        (Math.cos(this.shakePhase * 43.7) + 0.5 * Math.sin(this.shakePhase * 73.1)) * 0.45 * totalShake;
       camera.position.set(_camCurrentPos.x + sx, _camCurrentPos.y + sy, _camCurrentPos.z);
       this.shake = THREE.MathUtils.damp(this.shake, 0, 12, dt);
     } else {

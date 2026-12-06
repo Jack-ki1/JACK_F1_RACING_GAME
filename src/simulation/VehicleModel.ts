@@ -7,6 +7,7 @@ import {
   VehicleAuthoritativeState,
 } from '../domain/vehicleState';
 import { interpolateTrackSample, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
+import { getDesignSampleAtS } from '../track/TrackDesign';
 import { TrackProjectionResult, TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
   AssistLevel,
@@ -21,7 +22,13 @@ import { evaluateAero } from './AeroModel';
 import { CollisionEvent, resolveBarrierCollision } from './CollisionWorld';
 import { stepPowertrain } from './Powertrain';
 import { evaluateTirePatch } from './TireModel';
-import { classifyWheelSurface, updateFourWheelLoads } from './WheelContact';
+import {
+  classifyWheelSurface,
+  evaluateWheelCornerSurface,
+  resolvePitCorridorEnvelope,
+  updateFourWheelLoads,
+  WheelCornerSampleResult,
+} from './WheelContact';
 
 export interface VehicleStepContext {
   track: TrackData;
@@ -52,6 +59,11 @@ const _proj: TrackProjectionResult = {
   verticalDeltaM: 0,
   distSqXZ: 0,
   surfaceY: 0,
+};
+const _wheelCornerScratch: WheelCornerSampleResult = {
+  surface: 'asphalt',
+  curbLiftM: 0,
+  inPitCorridor: false,
 };
 
 function normalizeAngle(rad: number): number {
@@ -124,6 +136,10 @@ export function createVehicleState(params: {
     dirtyAirLossPct: 0,
     slipstreamGainKmh: 0,
     rideHeightMm: 28,
+    aeroBalancePct: 41.5,
+    floorStallFactor: 0,
+    peakBrakeTempC: 260,
+    normLoadVariance: 0,
     damage: createInitialDamage(),
     pitting: false,
     inPitLane: false,
@@ -158,19 +174,12 @@ export function stepVehicleDynamics(
   const eraSpec = getCarEraSpec(car.eraId);
   const setup = ctx.setup;
 
-  // Before race start lights go out, hold cars on grid with slight clutch creep only if jump-started
   const effectiveThrottle = Math.max(0, Math.min(1, cmd.throttle));
   const effectiveBrake = Math.max(0, Math.min(1, cmd.brake));
   const steerInput = Math.max(-1, Math.min(1, cmd.steer));
 
   // Track frame at current s
   const curv = interpolateTrackSample(ctx.track, car.s, _pos, _tan, _right);
-  const trackCenterX = _pos.x;
-  const trackCenterZ = _pos.z;
-  const rightX = _right.x;
-  const rightZ = _right.z;
-  const tanX = _tan.x;
-  const tanZ = _tan.z;
   const grade = _tan.y;
 
   // If pitting in box, hold car stationary at pit slot while pit crew timer runs
@@ -216,11 +225,14 @@ export function stepVehicleDynamics(
     frontWingDamageLoss: car.damage.frontWingLoss,
     floorDamageLoss: car.damage.floorLoss,
     downforceBias: ctx.downforceBias,
+    prevFloorStallFactor: car.floorStallFactor,
   });
 
   car.dirtyAirLossPct = aero.dirtyAirLossPct;
   car.slipstreamGainKmh = aero.slipstreamGainKmh;
   car.rideHeightMm = aero.effectiveRideHeightMm;
+  car.aeroBalancePct = aero.aeroBalancePct;
+  car.floorStallFactor = aero.floorStallFactor;
 
   // Flag / Pit speed limit cap
   let speedCapMs = (rules.maxSpeedKmh + (ctx.speedBonusKmh ?? 0)) / 3.6;
@@ -270,11 +282,22 @@ export function stepVehicleDynamics(
     antiRollStiffness: setup.antiRollStiffness,
   });
 
-  // Classify surface per axle & evaluate 4 contact patches
-  const surface = classifyWheelSurface(car.lateralOffsetM, ctx.weather, curv, car.s);
-  car.surface = surface;
-  car.onCurb = surface === 'curb';
-  car.offTrack = Math.abs(car.lateralOffsetM) > TRACK_HALF_WIDTH_M + 0.65 && !car.inPitLane;
+  // Classify surface & profiled curb lift independently for each of the 4 wheel contact patches [FL, FR, RL, RR]
+  const designSample = ctx.track.design ? getDesignSampleAtS(ctx.track, car.s) : undefined;
+  const centerSurface = classifyWheelSurface(car.lateralOffsetM, ctx.weather, curv, car.s, designSample);
+  const trackHeading = Math.atan2(_tan.x, _tan.z);
+  const headingErrRad = normalizeAngle(car.heading - trackHeading);
+  const halfWb = rules.wheelbaseM * 0.5;
+  const halfTrack = rules.trackWidthM * 0.5;
+
+  let anyWheelOnCurb = false;
+  let offTrackWheelCount = 0;
+  let pitCorridorWheels = 0;
+  let totalCurbLiftM = 0;
+  let leftCurbLiftM = 0;
+  let rightCurbLiftM = 0;
+  let frontCurbLiftM = 0;
+  let rearCurbLiftM = 0;
 
   // Speed-sensitive front lock keeps straights calm and medium corners linear while delivering full high-speed authority
   const sNorm = Math.abs(vLong) / 36;
@@ -282,7 +305,6 @@ export function stepVehicleDynamics(
   const steerAngleRad =
     (steerInput * 0.34 * rules.steerGain * speedSteerTaper) + car.damage.suspensionBend;
 
-  const halfWb = rules.wheelbaseM * 0.5;
   const absSpeed = Math.max(2.5, Math.abs(vLong));
   const frontSlipAngle =
     steerAngleRad - Math.atan2(vLat + car.yawRateRadS * halfWb, absSpeed);
@@ -301,23 +323,57 @@ export function stepVehicleDynamics(
     driveSlipDemand - effectiveBrake * (1 - brakeBiasFront) * 0.52 - (cmd.handbrake ? 0.55 : 0);
 
   let totalFx = 0;
+  let totalBrakeFxN = 0;
   let totalFyFront = 0;
   let totalFyRear = 0;
   let avgTemp = 0;
   let wearAccum = 0;
+  let peakBrakeTempC = 0;
+  let brakeEffAccum = 0;
+  let loadSum = 0;
 
   for (let w = 0; w < 4; w++) {
     const wp = car.wheels[w];
     const isFront = w < 2;
-    wp.surface = surface;
+    const isRight = w === 1 || w === 3;
+    evaluateWheelCornerSurface({
+      track: ctx.track,
+      carS: car.s,
+      carLateralOffsetM: car.lateralOffsetM,
+      headingErrRad,
+      localOffsetForwardM: isFront ? halfWb : -halfWb,
+      localOffsetRightM: isRight ? halfTrack : -halfTrack,
+      weather: ctx.weather,
+      curvature: curv,
+      out: _wheelCornerScratch,
+    });
+
+    wp.surface = _wheelCornerScratch.surface;
+    wp.bumpOffsetM = _wheelCornerScratch.curbLiftM;
+    totalCurbLiftM += _wheelCornerScratch.curbLiftM;
+    if (isRight) rightCurbLiftM += _wheelCornerScratch.curbLiftM * 0.5;
+    else leftCurbLiftM += _wheelCornerScratch.curbLiftM * 0.5;
+    if (isFront) frontCurbLiftM += _wheelCornerScratch.curbLiftM * 0.5;
+    else rearCurbLiftM += _wheelCornerScratch.curbLiftM * 0.5;
+
+    if (wp.surface === 'curb') anyWheelOnCurb = true;
+    if (wp.surface === 'gravel' || wp.surface === 'grass' || wp.surface === 'runoff') {
+      offTrackWheelCount++;
+    }
+    if (_wheelCornerScratch.inPitCorridor) pitCorridorWheels++;
+
     wp.slipAngleRad = isFront ? frontSlipAngle : rearSlipAngle;
     wp.slipRatio = isFront ? frontLongCmd : rearLongCmd;
+    const wheelBrakeCmd =
+      effectiveBrake > 0.01
+        ? effectiveBrake * (isFront ? brakeBiasFront * 1.45 : (1 - brakeBiasFront) * 1.45)
+        : 0;
 
     const tireRes = evaluateTirePatch(
       car.tireCompound,
       car.eraId,
       ctx.weather,
-      surface,
+      wp.surface,
       car.tireTempC,
       car.tireWear,
       wp.normalLoadN,
@@ -326,16 +382,31 @@ export function stepVehicleDynamics(
       Math.abs(vLong),
       ctx.trackRubberLevel,
       !isFront && car.damage.punctureActive,
-      dt
+      dt,
+      {
+        relaxedSlipAngleRad: wp.relaxedSlipAngleRad,
+        relaxedSlipRatio: wp.relaxedSlipRatio,
+        brakeTempC: wp.brakeTempC,
+        brakeCmd: wheelBrakeCmd,
+      }
     );
 
     wp.tempC = tireRes.nextTempC;
+    wp.relaxedSlipAngleRad = tireRes.relaxedSlipAngleRad;
+    wp.relaxedSlipRatio = tireRes.relaxedSlipRatio;
+    wp.brakeTempC = tireRes.nextBrakeTempC;
     wp.lateralForceN = tireRes.combinedFyN;
     wp.longitudinalForceN = tireRes.combinedFxN;
     wp.wheelOmega = vLong / Math.max(0.28, isFront ? eraSpec.wheelRadiusFront : eraSpec.wheelRadiusRear);
 
+    if (wp.brakeTempC > peakBrakeTempC) peakBrakeTempC = wp.brakeTempC;
+    brakeEffAccum += tireRes.brakeEfficiency * 0.25;
+    loadSum += wp.normalLoadN;
     avgTemp += tireRes.nextTempC * 0.25;
     wearAccum += tireRes.wearDelta * 0.25;
+    if (wp.longitudinalForceN < 0) {
+      totalBrakeFxN += -wp.longitudinalForceN;
+    }
     if (isFront) {
       totalFyFront += wp.lateralForceN;
     } else {
@@ -344,17 +415,43 @@ export function stepVehicleDynamics(
     }
   }
 
+  car.surface = pitCorridorWheels >= 2 ? 'asphalt' : centerSurface;
+  car.onCurb = anyWheelOnCurb || centerSurface === 'curb';
+  const offEdgeBound = designSample
+    ? (car.lateralOffsetM < 0 ? designSample.halfWidthLeftM : designSample.halfWidthRightM) + 0.65
+    : TRACK_HALF_WIDTH_M + 0.65;
+  car.offTrack =
+    !car.inPitLane &&
+    pitCorridorWheels < 2 &&
+    (Math.abs(car.lateralOffsetM) > offEdgeBound || offTrackWheelCount >= 3);
+
+  const meanLoad = Math.max(1, loadSum * 0.25);
+  let loadSqDiff = 0;
+  for (let w = 0; w < 4; w++) {
+    const diff = car.wheels[w].normalLoadN - meanLoad;
+    loadSqDiff += diff * diff;
+  }
+  car.normLoadVariance = Math.round((Math.sqrt(loadSqDiff * 0.25) / meanLoad) * 1000) / 10;
+  car.peakBrakeTempC = Math.round(peakBrakeTempC);
   car.tireTempC = avgTemp;
   car.tireWear = Math.max(0.05, car.tireWear - wearAccum);
 
-  // Combine drivetrain + brake + aero drag + rolling resistance along chassis longitudinal axis
+  // Combine drivetrain + wheel-grip-limited carbon braking + aero drag + rolling resistance
+  const caliperTorqueCapN = effectiveBrake * 26500 * brakeEffAccum;
   const brakeForceN =
     vLong > 0.3
-      ? effectiveBrake * 19800 * (ctx.weather === 'Wet' ? 0.84 : 1.0)
+      ? Math.min(caliperTorqueCapN, totalBrakeFxN * brakeEffAccum)
       : vLong < -0.3
         ? -effectiveThrottle * 11000
         : 0;
-  const rollingResistN = vLong * 18 + Math.sign(vLong) * (surface === 'gravel' ? 2800 : surface === 'grass' ? 1400 : 140);
+  const worstOffSurface =
+    car.wheels[0].surface === 'gravel' || car.wheels[2].surface === 'gravel'
+      ? 'gravel'
+      : car.wheels[0].surface === 'grass' || car.wheels[2].surface === 'grass'
+        ? 'grass'
+        : car.surface;
+  const rollingResistN =
+    vLong * 18 + Math.sign(vLong) * (worstOffSurface === 'gravel' ? 2500 : worstOffSurface === 'grass' ? 1250 : 140);
   const gradeGravityN = -rules.massKg * 9.81 * grade * 0.9;
 
   // Traction-clamped drive force respects rear tire grip ceiling without bogging out of corners
@@ -413,7 +510,8 @@ export function stepVehicleDynamics(
   car.s = _proj.s;
   car.progressT = _proj.progressT;
   car.lateralOffsetM = _proj.lateralOffsetM;
-  car.y = _proj.surfaceY;
+  const avgCurbLiftM = totalCurbLiftM * 0.25;
+  car.y = _proj.surfaceY + avgCurbLiftM * 0.45;
 
   // Track cumulative forward distance deterministically
   let ds = car.s - prevS;
@@ -421,12 +519,35 @@ export function stepVehicleDynamics(
   if (ds > ctx.track.totalLength * 0.5) ds -= ctx.track.totalLength;
   car.totalDistance += ds;
 
-  // Chassis visual pitch & roll clamped safely so front wing and floor never dip into asphalt
-  car.pitch = car.pitch + (Math.max(-0.022, Math.min(0.022, -estLongAccel * 0.0009)) - car.pitch) * Math.min(1, dt * 14);
-  car.roll = car.roll + (Math.max(-0.032, Math.min(0.032, estLatAccel * 0.0011)) - car.roll) * Math.min(1, dt * 14);
+  // Chassis visual pitch & roll combine inertial load transfer + asymmetrical kerb ride-over angle
+  const curbPitch = (rearCurbLiftM - frontCurbLiftM) * 0.16;
+  const curbRoll = (rightCurbLiftM - leftCurbLiftM) * 0.22;
+  const targetPitch = Math.max(-0.028, Math.min(0.028, -estLongAccel * 0.0009 + curbPitch));
+  const targetRoll = Math.max(-0.042, Math.min(0.042, estLatAccel * 0.0011 + curbRoll));
+  car.pitch = car.pitch + (targetPitch - car.pitch) * Math.min(1, dt * 14);
+  car.roll = car.roll + (targetRoll - car.roll) * Math.min(1, dt * 14);
 
-  // Resolve barrier collisions using the post-step track frame so car never clips past outer edge
+  // Resolve barrier collisions using the post-step track frame & TrackDesign barrier offset + pit-lane corridor widening
   const postCurv = interpolateTrackSample(ctx.track, car.s, _pos, _tan, _right);
+  const postDesign = ctx.track.design ? getDesignSampleAtS(ctx.track, car.s) : undefined;
+  let barrierLimit = postDesign
+    ? car.lateralOffsetM < 0
+      ? postDesign.barrierLeftOffsetM
+      : postDesign.barrierRightOffsetM
+    : undefined;
+
+  if (ctx.track.design) {
+    const pitEnv = resolvePitCorridorEnvelope(
+      ctx.track.design,
+      car.s,
+      ctx.track.totalLength,
+      car.lateralOffsetM
+    );
+    if (pitEnv.inPitWindow && car.lateralOffsetM * ctx.track.design.pitSide > 0) {
+      barrierLimit = Math.max(barrierLimit ?? 12, pitEnv.pitOuterBarrierOffsetM);
+    }
+  }
+
   const collision = resolveBarrierCollision(
     car,
     _right.x,
@@ -435,10 +556,11 @@ export function stepVehicleDynamics(
     _pos.z,
     postCurv,
     _tan.x,
-    _tan.z
+    _tan.z,
+    barrierLimit
   );
   if (collision !== null) {
-    car.y = _pos.y + car.lateralOffsetM * _right.y;
+    car.y = _pos.y + car.lateralOffsetM * _right.y + avgCurbLiftM * 0.45;
   }
   return collision;
 }

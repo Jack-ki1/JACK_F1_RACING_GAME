@@ -1,5 +1,10 @@
 import { TRACK_ASSET_SCHEMA_VERSION } from '../domain/trackAsset';
 import { TrackSample, TrackValidationIssue, TrackValidationReport } from '../types/racing';
+import {
+  TrackDesignCriticCheck,
+  TrackDesignCriticReport,
+  TrackDesignData,
+} from './TrackDesign';
 
 export interface ValidateTrackOptions {
   seed?: number;
@@ -190,3 +195,174 @@ export function validateTrackSamples(
     issues,
   };
 }
+
+/**
+ * Offline Track Design Critic auditing circuit playability, safety, overtake geometry,
+ * camber/grade continuity, braking margins, pit merge clearance, and sector balance.
+ */
+export function auditTrackDesign(
+  samples: TrackSample[],
+  totalLength: number,
+  design: TrackDesignData
+): TrackDesignCriticReport {
+  const checks: TrackDesignCriticCheck[] = [];
+  const n = Math.min(samples.length, design.samples.length);
+  if (n < 12) {
+    return {
+      score: 0,
+      passed: false,
+      source: design.source,
+      isFallbackPit: design.isFallbackPit,
+      summary: 'Insufficient design samples for Track Critic audit.',
+      checks: [
+        {
+          id: 'samples',
+          label: 'Sample Integrity',
+          passed: false,
+          severity: 'error',
+          detail: `Only ${n} design samples present.`,
+        },
+      ],
+    };
+  }
+
+  // 1. First-corner launch & braking approach
+  const gridSpan = Math.max(4, Math.floor(n * 0.02));
+  let launchCurvPeak = 0;
+  for (let i = 0; i < gridSpan; i++) {
+    launchCurvPeak = Math.max(launchCurvPeak, Math.abs(samples[i].curvature));
+  }
+  const t1Clear = launchCurvPeak < 0.018;
+  checks.push({
+    id: 't1_approach',
+    label: 'Turn 1 Approach & Launch',
+    passed: t1Clear,
+    severity: t1Clear ? 'pass' : 'warning',
+    detail: t1Clear
+      ? 'Clean launch corridor before initial braking phase.'
+      : `Sharp turn immediately off launch (curv=${launchCurvPeak.toFixed(4)}).`,
+  });
+
+  // 2. Braking distance vs corner speed drop
+  let badBraking = 0;
+  for (const c of design.corners) {
+    const dv = Math.max(0, c.targetEntryKmh - c.targetApexKmh);
+    if (dv > 95 && (c.brakingDistM ?? 0) < 55) badBraking++;
+  }
+  checks.push({
+    id: 'braking_zones',
+    label: 'Braking Distance Calibration',
+    passed: badBraking === 0,
+    severity: badBraking === 0 ? 'pass' : 'warning',
+    detail:
+      badBraking === 0
+        ? 'All heavy braking corners allocate realistic stopping runway.'
+        : `${badBraking} heavy deceleration zone(s) need longer braking runway.`,
+  });
+
+  // 3. Elevation gradient & crossfall camber continuity
+  let maxGrade = 0;
+  let maxCamberRad = 0;
+  let maxCamberJump = 0;
+  for (let i = 0; i < n; i++) {
+    maxGrade = Math.max(maxGrade, Math.abs(samples[i].grade) * 100);
+    maxCamberRad = Math.max(maxCamberRad, Math.abs(design.samples[i].camberRad));
+    const prev = design.samples[(i - 1 + n) % n];
+    maxCamberJump = Math.max(maxCamberJump, Math.abs(design.samples[i].camberRad - prev.camberRad));
+  }
+  const gradeCamberOk = maxGrade <= 20.5 && maxCamberRad <= 0.145 && maxCamberJump <= 0.035;
+  checks.push({
+    id: 'grade_camber',
+    label: 'Grade & Crossfall Continuity',
+    passed: gradeCamberOk,
+    severity: gradeCamberOk ? 'pass' : 'warning',
+    detail: `Peak grade ${maxGrade.toFixed(1)}%, camber ${(maxCamberRad * 57.3).toFixed(1)}°, step Δ ${(maxCamberJump * 57.3).toFixed(2)}°.`,
+  });
+
+  // 4. Side-by-side overtaking width
+  let minOvertakeWidth = Infinity;
+  let overtakeSamples = 0;
+  for (let i = 0; i < n; i++) {
+    const d = design.samples[i];
+    if (d.cornerPhase === 'straight' || Math.abs(samples[i].curvature) < 0.0024) {
+      overtakeSamples++;
+      if (d.overtakingWidthM < minOvertakeWidth) minOvertakeWidth = d.overtakingWidthM;
+    }
+  }
+  if (!Number.isFinite(minOvertakeWidth)) minOvertakeWidth = design.samples[0].overtakingWidthM;
+  const widthOk = minOvertakeWidth >= 10.5 && overtakeSamples > 20;
+  checks.push({
+    id: 'overtaking_width',
+    label: 'Side-by-Side Overtaking Corridor',
+    passed: widthOk,
+    severity: widthOk ? 'pass' : 'warning',
+    detail: `Min straight width ${minOvertakeWidth.toFixed(1)}m across ${overtakeSamples} corridor samples.`,
+  });
+
+  // 5. Runoff & barrier clearance vs apex speed
+  let tightRunoffCount = 0;
+  for (let i = 0; i < n; i++) {
+    const d = design.samples[i];
+    const minWallOffset = Math.min(
+      d.barrierLeftOffsetM - d.halfWidthLeftM,
+      d.barrierRightOffsetM - d.halfWidthRightM
+    );
+    if (minWallOffset < 0.9) tightRunoffCount++;
+  }
+  const runoffOk = tightRunoffCount === 0;
+  checks.push({
+    id: 'runoff_barrier',
+    label: 'Barrier & Runoff Envelope',
+    passed: runoffOk,
+    severity: runoffOk ? 'pass' : 'error',
+    detail: runoffOk
+      ? 'All barrier envelopes maintain safe lateral clearance beyond road edge.'
+      : `${tightRunoffCount} samples intrude inside 0.9m barrier margin.`,
+  });
+
+  // 6. Pit lane merge & box geometry
+  const hasPit = design.pitPath.length >= 4 && design.pitPath.some((p) => p.isBox);
+  checks.push({
+    id: 'pit_geometry',
+    label: 'Pit Lane & Merge Geometry',
+    passed: hasPit && !design.isFallbackPit,
+    severity: !hasPit ? 'error' : design.isFallbackPit ? 'warning' : 'pass',
+    detail: !hasPit
+      ? 'Pit path spline incomplete.'
+      : design.isFallbackPit
+        ? `Curvature-derived fallback pit path (${design.pitPath.length} nodes).`
+        : `Authored parallel pit ribbon (${design.pitPath.length} spline nodes).`,
+  });
+
+  // 7. Sector balance
+  const s1Len = design.sectorSplitsT[0];
+  const s2Len = design.sectorSplitsT[1] - design.sectorSplitsT[0];
+  const s3Len = 1 - design.sectorSplitsT[1];
+  const sectorOk =
+    s1Len >= 0.22 && s1Len <= 0.46 && s2Len >= 0.22 && s2Len <= 0.46 && s3Len >= 0.22 && s3Len <= 0.46;
+  checks.push({
+    id: 'sector_balance',
+    label: 'Sector Length Balance',
+    passed: sectorOk,
+    severity: sectorOk ? 'pass' : 'warning',
+    detail: `S1 ${(s1Len * 100).toFixed(0)}% / S2 ${(s2Len * 100).toFixed(0)}% / S3 ${(s3Len * 100).toFixed(0)}% (${Math.round(totalLength)}m).`,
+  });
+
+  const errorCount = checks.filter((c) => c.severity === 'error').length;
+  const warnCount = checks.filter((c) => c.severity === 'warning').length;
+  const rawScore = 100 - errorCount * 28 - warnCount * 7 + (design.source === 'authored' ? 0 : -4);
+  const score = Math.max(0, Math.min(100, rawScore));
+
+  return {
+    score,
+    passed: errorCount === 0 && score >= 70,
+    source: design.source,
+    isFallbackPit: design.isFallbackPit,
+    summary:
+      design.source === 'authored'
+        ? `Authored design (${design.corners.length} named corners, ${checks.filter((c) => c.passed).length}/${checks.length} checks passed)`
+        : `Derived curvature profile (${checks.filter((c) => c.passed).length}/${checks.length} checks passed)`,
+    checks,
+  };
+}
+

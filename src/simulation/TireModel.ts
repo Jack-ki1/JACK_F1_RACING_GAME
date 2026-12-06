@@ -62,6 +62,13 @@ export function getSurfaceBaseFriction(surface: SurfaceMaterial, weather: Weathe
   }
 }
 
+export interface TireEvalOptions {
+  relaxedSlipAngleRad?: number;
+  relaxedSlipRatio?: number;
+  brakeTempC?: number;
+  brakeCmd?: number;
+}
+
 export interface TireEvalResult {
   gripMult: number;
   peakWindowPct: number;
@@ -69,11 +76,71 @@ export interface TireEvalResult {
   nextTempC: number;
   combinedFxN: number;
   combinedFyN: number;
+  relaxedSlipAngleRad: number;
+  relaxedSlipRatio: number;
+  nextBrakeTempC: number;
+  brakeEfficiency: number;
 }
 
 /**
- * Evaluates thermal window, 32% wear cliff, weather crossover, and stable
- * combined-slip longitudinal/lateral tire forces.
+ * First-order tire carcass relaxation length filter (L_relax ≈ 0.24 m).
+ */
+export function stepRelaxedSlip(
+  prevSlip: number,
+  targetSlip: number,
+  speedMs: number,
+  dt: number,
+  relaxLengthM = 0.24
+): number {
+  const effectiveSpeed = Math.max(6.0, Math.abs(speedMs));
+  const tau = relaxLengthM / effectiveSpeed;
+  const alpha = 1 - Math.exp(-Math.max(0, dt) / Math.max(0.001, tau));
+  return prevSlip + (targetSlip - prevSlip) * alpha;
+}
+
+/**
+ * Sublinear normal-load sensitivity: doubling load increases force less than 2x.
+ */
+export function computeLoadSensitiveFactor(normalLoadN: number): number {
+  const safeLoad = Math.max(250, normalLoadN);
+  const ratio = safeLoad / 3200;
+  return Math.max(0.8, Math.min(1.24, Math.pow(ratio, -0.115)));
+}
+
+/**
+ * Normalized Pacejka-like lateral force curve: peaks near 7.5–8.5 deg (0.135 rad)
+ * with smooth progressive falloff past peak so over-slip feels communicative rather than snapping.
+ */
+export function pacejkaLatNorm(slipAngleRad: number): number {
+  const absA = Math.abs(slipAngleRad);
+  if (absA < 1e-5) return 0;
+  const B = 13.8;
+  const C = 1.48;
+  const E = -0.35;
+  const x = B * absA;
+  const phi = x - E * (x - Math.atan(x));
+  const val = Math.sin(C * Math.atan(phi));
+  return Math.sign(slipAngleRad) * Math.max(0, Math.min(1.0, val * 1.02));
+}
+
+/**
+ * Normalized longitudinal force curve peaking near 12–15% slip ratio.
+ */
+export function pacejkaLongNorm(slipRatio: number): number {
+  const absK = Math.abs(slipRatio);
+  if (absK < 1e-5) return 0;
+  const B = 12.2;
+  const C = 1.52;
+  const E = -0.2;
+  const x = B * absK;
+  const phi = x - E * (x - Math.atan(x));
+  const val = Math.sin(C * Math.atan(phi));
+  return Math.sign(slipRatio) * Math.max(0, Math.min(1.0, val * 1.02));
+}
+
+/**
+ * Evaluates thermal window, 32% wear cliff, sublinear load sensitivity,
+ * carcass relaxation, brake rotor temperatures, and combined-slip forces.
  */
 export function evaluateTirePatch(
   compound: TireCompound,
@@ -88,18 +155,45 @@ export function evaluateTirePatch(
   speedMs: number,
   trackRubberLevel: number,
   punctureActive: boolean,
-  dt: number
+  dt: number,
+  options?: TireEvalOptions
 ): TireEvalResult {
   const spec = COMPOUND_SPECS[compound];
   const rules = getEraRuleset(eraId);
   const ambientC = weather === 'Wet' ? 24 : weather === 'Overcast' ? 30 : 36;
 
+  // Apply tire carcass relaxation length when persistent wheel state is provided
+  const relaxedSlipAngleRad =
+    options?.relaxedSlipAngleRad !== undefined
+      ? stepRelaxedSlip(options.relaxedSlipAngleRad, slipAngleRad, speedMs, dt, 0.24)
+      : slipAngleRad;
+  const relaxedSlipRatio =
+    options?.relaxedSlipRatio !== undefined
+      ? stepRelaxedSlip(options.relaxedSlipRatio, slipRatio, speedMs, dt, 0.16)
+      : slipRatio;
+
   // Slip energy heats tread; airflow and standing moisture cool it
   const slipWork =
-    (Math.abs(slipAngleRad) * 95 + Math.abs(slipRatio) * 140) * Math.min(1, speedMs / 25);
+    (Math.abs(relaxedSlipAngleRad) * 95 + Math.abs(relaxedSlipRatio) * 140) * Math.min(1, speedMs / 25);
   const coolRate = (0.34 + speedMs * 0.014) * (weather === 'Wet' || surface === 'puddle' ? 1.8 : 1.0);
   const dTemp = (slipWork - coolRate * (currentTempC - ambientC) * 0.145) * dt;
   const nextTempC = Math.max(ambientC, Math.min(134, currentTempC + dTemp));
+
+  // Carbon-carbon brake disc thermal dynamics (350–850°C optimal window, fade > 950°C)
+  const brakeTempPrev = options?.brakeTempC ?? 340;
+  const brakeCmd = Math.max(0, Math.min(1, options?.brakeCmd ?? 0));
+  const brakeHeatPower = brakeCmd * Math.min(1.4, Math.abs(speedMs) / 55) * 320;
+  const brakeCoolRate = (0.38 + Math.abs(speedMs) * 0.022) * (weather === 'Wet' ? 1.35 : 1.0);
+  const nextBrakeTempC = Math.max(
+    ambientC + 25,
+    Math.min(1150, brakeTempPrev + (brakeHeatPower - brakeCoolRate * (brakeTempPrev - (ambientC + 40)) * 0.22) * dt)
+  );
+  const brakeEfficiency =
+    nextBrakeTempC < 240
+      ? 0.88 + ((nextBrakeTempC - ambientC) / Math.max(1, 240 - ambientC)) * 0.12
+      : nextBrakeTempC > 950
+        ? Math.max(0.76, 1.0 - (nextBrakeTempC - 950) / 850)
+        : 1.0;
 
   const tempDiff = nextTempC - spec.peakTempC;
   const halfSpan = (spec.maxTempC - spec.minTempC) * 0.5;
@@ -141,13 +235,21 @@ export function evaluateTirePatch(
   const surfaceMu = getSurfaceBaseFriction(surface, weather) + grooveRubberBonus;
   const groovedEraTrim = rules.hasGroovedTires ? 0.96 : 1.0;
   const punctureMult = punctureActive ? 0.42 : 1.0;
+  const loadSensitivityMult = computeLoadSensitiveFactor(normalLoadN);
 
   const effectiveMu =
-    spec.baseGripMult * thermalGrip * wearGrip * weatherMult * surfaceMu * groovedEraTrim * punctureMult;
+    spec.baseGripMult *
+    thermalGrip *
+    wearGrip *
+    weatherMult *
+    surfaceMu *
+    groovedEraTrim *
+    punctureMult *
+    loadSensitivityMult;
 
   // Wear accumulation accelerates on curbs, gravel, lockups, and overheating
   const overTempPenalty = nextTempC > spec.maxTempC ? 1 + (nextTempC - spec.maxTempC) * 0.03 : 1.0;
-  const slipStress = 1 + Math.min(2.6, (Math.abs(slipAngleRad) * 4.5 + Math.abs(slipRatio) * 5.0));
+  const slipStress = 1 + Math.min(2.6, (Math.abs(relaxedSlipAngleRad) * 4.5 + Math.abs(relaxedSlipRatio) * 5.0));
   const surfaceWearMult =
     surface === 'curb' ? 1.35 : surface === 'gravel' ? 2.4 : surface === 'grass' ? 1.45 : 1.0;
   const speedRatio = Math.min(1.25, speedMs / 65);
@@ -160,11 +262,11 @@ export function evaluateTirePatch(
     speedRatio *
     dt;
 
-  // Progressive combined-slip force curve calibrated for F1 slip-angle peak (~6-8 deg)
-  const peakForceN = Math.max(0, normalLoadN) * effectiveMu * 1.58;
-  const rawFxRatio = Math.tanh(slipRatio * 7.6);
-  const rawFyRatio = Math.tanh(slipAngleRad * 11.2);
-  const combMag = Math.hypot(rawFxRatio * 0.72, rawFyRatio);
+  // Pacejka combined-slip friction ellipse calibrated for F1 peak ~7.5–8.5 deg slip angle
+  const peakForceN = Math.max(0, normalLoadN) * effectiveMu * 1.56;
+  const rawFxRatio = pacejkaLongNorm(relaxedSlipRatio);
+  const rawFyRatio = pacejkaLatNorm(relaxedSlipAngleRad);
+  const combMag = Math.hypot(rawFxRatio * 0.78, rawFyRatio);
   const scale = combMag > 1 ? 1 / combMag : 1;
 
   const combinedFxN = peakForceN * rawFxRatio * scale;
@@ -180,5 +282,10 @@ export function evaluateTirePatch(
     nextTempC,
     combinedFxN,
     combinedFyN,
+    relaxedSlipAngleRad,
+    relaxedSlipRatio,
+    nextBrakeTempC,
+    brakeEfficiency,
   };
 }
+

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SpeedUnit } from '../types/racing';
+import { useDeviceProfile } from '../ui/useDeviceProfile';
 
 interface OnScreenSteeringWheelProps {
   maxAngleDeg: number;
@@ -41,9 +42,16 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
   liveryColor,
   onAnalogChange,
 }) => {
+  const device = useDeviceProfile();
+  const compactLandscape = device.isCompactHeight;
   const wheelRef = useRef<HTMLDivElement | null>(null);
   const degLabelRef = useRef<HTMLSpanElement | null>(null);
-  const draggingRef = useRef(false);
+  const activeWheelPointerIdRef = useRef<number | null>(null);
+  const brakePointerIdRef = useRef<number | null>(null);
+  const gasPointerIdRef = useRef<number | null>(null);
+  const ersPointerIdRef = useRef<number | null>(null);
+  const drsPointerIdRef = useRef<number | null>(null);
+
   const startAngleRef = useRef(0);
   const currentDegRef = useRef(0);
   const [throttleDown, setThrottleDown] = useState(false);
@@ -87,7 +95,7 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
   const startSpring = useCallback(() => {
     if (rafRef.current) return;
     const step = () => {
-      if (draggingRef.current) {
+      if (activeWheelPointerIdRef.current !== null) {
         rafRef.current = 0;
         return;
       }
@@ -109,14 +117,19 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (activeWheelPointerIdRef.current !== null) return;
+    activeWheelPointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
     stopSpring();
-    draggingRef.current = true;
     startAngleRef.current = getPointerAngle(e.clientX, e.clientY) - currentDegRef.current;
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingRef.current) return;
+    if (activeWheelPointerIdRef.current !== e.pointerId) return;
     let delta = getPointerAngle(e.clientX, e.clientY) - startAngleRef.current;
     while (delta > 180) delta -= 360;
     while (delta < -180) delta += 360;
@@ -124,27 +137,45 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-      e.currentTarget.releasePointerCapture(e.pointerId);
+    if (activeWheelPointerIdRef.current !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
     }
-    draggingRef.current = false;
+    activeWheelPointerIdRef.current = null;
     startSpring();
   };
 
-  const handleLostCapture = () => {
-    draggingRef.current = false;
+  const handleLostCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activeWheelPointerIdRef.current !== e.pointerId) return;
+    activeWheelPointerIdRef.current = null;
     startSpring();
   };
 
   const displaySpeed = speedUnit === 'mph' ? Math.round(speedKmh * 0.621371) : speedKmh;
 
+  const wheelSizeCls = compactLandscape
+    ? 'w-[108px] h-[108px]'
+    : 'w-[128px] h-[128px] sm:w-[158px] sm:h-[158px] md:w-[180px] md:h-[180px]';
+
+  const brakeSizeCls = compactLandscape
+    ? 'w-[60px] h-[70px]'
+    : 'w-[64px] h-[88px] sm:w-[72px] sm:h-[112px]';
+
+  const gasSizeCls = compactLandscape
+    ? 'w-[66px] h-[82px]'
+    : 'w-[70px] h-[104px] sm:w-[78px] sm:h-[130px]';
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed inset-x-0 bottom-0 z-20 px-3 sm:px-6 md:px-8 pb-[max(12px,env(safe-area-inset-bottom))] flex items-end justify-between pointer-events-none select-none"
+      className="fixed inset-x-0 bottom-0 z-20 px-[max(12px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] sm:px-6 pb-[max(10px,env(safe-area-inset-bottom))] flex items-end justify-between pointer-events-none select-none"
     >
-      {/* Left: Rotary Interactive Steering Wheel */}
-      <div className="pointer-events-auto flex flex-col items-center gap-1">
+      {/* Left: Multi-Touch Captured Rotary Steering Wheel */}
+      <div className="pointer-events-auto flex flex-col items-center gap-0.5">
         <div
           ref={wheelRef}
           role="slider"
@@ -157,7 +188,7 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onLostPointerCapture={handleLostCapture}
-          className="relative w-[132px] h-[132px] sm:w-[164px] sm:h-[164px] md:w-[186px] md:h-[186px] touch-none cursor-grab active:cursor-grabbing flex items-center justify-center will-change-transform"
+          className={`relative ${wheelSizeCls} touch-none cursor-grab active:cursor-grabbing flex items-center justify-center will-change-transform`}
         >
           <svg viewBox="0 0 200 200" className="w-full h-full">
             <circle cx="100" cy="100" r="84" fill="none" stroke="#1a1d22" strokeWidth="22" />
@@ -182,37 +213,50 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
         </div>
         <span
           ref={degLabelRef}
-          className="text-[10.5px] font-medium px-2.5 py-0.5 rounded-full bg-black/55 text-white/90 font-mono-tabular"
+          className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-black/55 text-white/90 font-mono-tabular"
         >
           0°
         </span>
       </div>
 
-      {/* Right: Era-Gated ERS/DRS Row + Pedals (>=44px hit targets) */}
-      <div className="pointer-events-auto flex flex-col items-end gap-1.5 sm:gap-2">
+      {/* Right: Multi-Touch Captured Era-Gated ERS/DRS + Pedals */}
+      <div className="pointer-events-auto flex flex-col items-end gap-1.5">
         {(ersAllowed || drsAllowed) && (
           <div className="flex items-center gap-1.5">
             {ersAllowed && (
               <button
                 type="button"
                 aria-pressed={ersDown || ersActive}
-                onPointerDown={() => {
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  ersPointerIdRef.current = e.pointerId;
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // ignore
+                  }
                   setErsDown(true);
                   onAnalogChange({ active: true, ersBoost: true });
                 }}
-                onPointerUp={() => {
+                onPointerUp={(e) => {
+                  if (ersPointerIdRef.current !== e.pointerId) return;
+                  ersPointerIdRef.current = null;
                   setErsDown(false);
                   onAnalogChange({ ersBoost: false });
                 }}
-                onPointerLeave={() => {
+                onPointerCancel={(e) => {
+                  if (ersPointerIdRef.current !== e.pointerId) return;
+                  ersPointerIdRef.current = null;
                   setErsDown(false);
                   onAnalogChange({ ersBoost: false });
                 }}
-                onPointerCancel={() => {
+                onLostPointerCapture={(e) => {
+                  if (ersPointerIdRef.current !== e.pointerId) return;
+                  ersPointerIdRef.current = null;
                   setErsDown(false);
                   onAnalogChange({ ersBoost: false });
                 }}
-                className={`min-h-[44px] min-w-[68px] px-3 py-1.5 rounded-xl text-[11px] sm:text-[12px] font-semibold tracking-wide transition-colors cursor-pointer touch-none ${
+                className={`min-h-[44px] min-w-[66px] px-3 py-1.5 rounded-xl text-[11px] font-semibold tracking-wide transition-colors cursor-pointer touch-none ${
                   ersDown || ersActive
                     ? 'bg-amber-400 text-[#111827]'
                     : 'bg-black/75 text-white border border-white/25'
@@ -226,10 +270,32 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
               <button
                 type="button"
                 aria-pressed={drsOpen}
-                onPointerDown={() => onAnalogChange({ active: true, drsToggle: true })}
-                onPointerUp={() => onAnalogChange({ drsToggle: false })}
-                onPointerCancel={() => onAnalogChange({ drsToggle: false })}
-                className={`min-h-[44px] min-w-[56px] px-3 py-1.5 rounded-xl text-[11px] sm:text-[12px] font-semibold tracking-wide transition-colors cursor-pointer touch-none ${
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  drsPointerIdRef.current = e.pointerId;
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // ignore
+                  }
+                  onAnalogChange({ active: true, drsToggle: true });
+                }}
+                onPointerUp={(e) => {
+                  if (drsPointerIdRef.current !== e.pointerId) return;
+                  drsPointerIdRef.current = null;
+                  onAnalogChange({ drsToggle: false });
+                }}
+                onPointerCancel={(e) => {
+                  if (drsPointerIdRef.current !== e.pointerId) return;
+                  drsPointerIdRef.current = null;
+                  onAnalogChange({ drsToggle: false });
+                }}
+                onLostPointerCapture={(e) => {
+                  if (drsPointerIdRef.current !== e.pointerId) return;
+                  drsPointerIdRef.current = null;
+                  onAnalogChange({ drsToggle: false });
+                }}
+                className={`min-h-[44px] min-w-[54px] px-3 py-1.5 rounded-xl text-[11px] font-semibold tracking-wide transition-colors cursor-pointer touch-none ${
                   drsOpen
                     ? 'bg-emerald-500 text-white'
                     : drsAvailable
@@ -247,23 +313,36 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
           <button
             type="button"
             aria-pressed={brakeDown}
-            onPointerDown={() => {
+            onPointerDown={(e) => {
+              e.preventDefault();
+              brakePointerIdRef.current = e.pointerId;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore
+              }
               setBrakeDown(true);
               onAnalogChange({ active: true, brake: 1 });
             }}
-            onPointerUp={() => {
+            onPointerUp={(e) => {
+              if (brakePointerIdRef.current !== e.pointerId) return;
+              brakePointerIdRef.current = null;
               setBrakeDown(false);
               onAnalogChange({ brake: 0 });
             }}
-            onPointerLeave={() => {
+            onPointerCancel={(e) => {
+              if (brakePointerIdRef.current !== e.pointerId) return;
+              brakePointerIdRef.current = null;
               setBrakeDown(false);
               onAnalogChange({ brake: 0 });
             }}
-            onPointerCancel={() => {
+            onLostPointerCapture={(e) => {
+              if (brakePointerIdRef.current !== e.pointerId) return;
+              brakePointerIdRef.current = null;
               setBrakeDown(false);
               onAnalogChange({ brake: 0 });
             }}
-            className={`w-[64px] h-[88px] sm:w-[70px] sm:h-[112px] rounded-2xl text-[11.5px] sm:text-[12px] font-semibold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 sm:pb-3 border ${
+            className={`${brakeSizeCls} rounded-2xl text-[11.5px] font-semibold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 border ${
               brakeDown
                 ? 'bg-red-600 text-white border-red-400 scale-95'
                 : 'bg-black/75 text-white/95 border-white/25'
@@ -275,23 +354,36 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
           <button
             type="button"
             aria-pressed={throttleDown}
-            onPointerDown={() => {
+            onPointerDown={(e) => {
+              e.preventDefault();
+              gasPointerIdRef.current = e.pointerId;
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore
+              }
               setThrottleDown(true);
               onAnalogChange({ active: true, throttle: 1 });
             }}
-            onPointerUp={() => {
+            onPointerUp={(e) => {
+              if (gasPointerIdRef.current !== e.pointerId) return;
+              gasPointerIdRef.current = null;
               setThrottleDown(false);
               onAnalogChange({ throttle: 0 });
             }}
-            onPointerLeave={() => {
+            onPointerCancel={(e) => {
+              if (gasPointerIdRef.current !== e.pointerId) return;
+              gasPointerIdRef.current = null;
               setThrottleDown(false);
               onAnalogChange({ throttle: 0 });
             }}
-            onPointerCancel={() => {
+            onLostPointerCapture={(e) => {
+              if (gasPointerIdRef.current !== e.pointerId) return;
+              gasPointerIdRef.current = null;
               setThrottleDown(false);
               onAnalogChange({ throttle: 0 });
             }}
-            className={`w-[70px] h-[106px] sm:w-[78px] sm:h-[132px] rounded-2xl text-[11.5px] sm:text-[12px] font-semibold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 sm:pb-3 border ${
+            className={`${gasSizeCls} rounded-2xl text-[11.5px] font-semibold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 border ${
               throttleDown
                 ? 'bg-emerald-500 text-white border-emerald-300 scale-95'
                 : 'bg-[#1a1d20]/95 text-white border-white/25'

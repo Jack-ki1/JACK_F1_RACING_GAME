@@ -90,6 +90,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   reducedMotion: false,
   highContrastHud: false,
   showAiDebugOverlay: false,
+  showTrackDebugOverlay: false,
   carSetup: { ...DEFAULT_CAR_SETUP },
   aiTuning: { ...DEFAULT_AI_TUNING },
   autoApplyAiRecommendations: false,
@@ -136,6 +137,7 @@ export function migrateSettings(raw: unknown): GameSettings {
     reducedMotion: Boolean(payload.reducedMotion),
     highContrastHud: Boolean(payload.highContrastHud),
     showAiDebugOverlay: Boolean(payload.showAiDebugOverlay),
+    showTrackDebugOverlay: Boolean(payload.showTrackDebugOverlay),
     keyBindings: {
       ...base.keyBindings,
       ...(payload.keyBindings ?? {}),

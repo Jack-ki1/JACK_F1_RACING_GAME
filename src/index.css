@@ -22,6 +22,23 @@
     outline: 2px solid #1a1d20;
     outline-offset: 2px;
   }
+
+  /* Touch-friendly range sliders (>=40px interactive target height on touchscreens) */
+  input[type="range"] {
+    min-height: 32px;
+    touch-action: pan-y;
+  }
+
+  @media (pointer: coarse) {
+    input[type="range"] {
+      min-height: 44px;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      width: 24px;
+      height: 24px;
+    }
+  }
 }
 
 .font-mono-tabular {
