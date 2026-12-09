@@ -29,7 +29,7 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
             jack race
           </h1>
           <p className="mt-1.5 text-[12px] leading-[1.4] text-[#4c5258]">
-            Choose a circuit, era ruleset, and session format — or hit Drive immediately.
+            Choose a circuit, car, and session format — or hit Drive immediately.
           </p>
         </div>
         <button

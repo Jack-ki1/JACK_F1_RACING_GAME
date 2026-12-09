@@ -1,24 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FastForward, Flag, Pause, Play, Rewind } from 'lucide-react';
 import {
+  exportLapTraceCsv,
   exportProfileBundle,
   exportReplayBundle,
+  triggerCsvDownload,
   triggerJsonDownload,
 } from '../persistence/exportImport';
-import { formatLapTime, formatSectorTime } from '../persistence/lapStore';
+import { formatLapTime } from '../persistence/lapStore';
 import {
   ReplayBookmark,
   ReplayFrame,
   ReplayIncidentMarker,
   ReplayMetadata,
 } from '../simulation/ReplayRecorder';
-import { CircuitMeta, GameMode, RaceResultsSummary, TrackData } from '../types/racing';
+import { CarEraId, CircuitMeta, GameMode, LapTracePoint, RaceResultsSummary, TrackData } from '../types/racing';
 import { ModalShell } from '../ui/ModalShell';
 
 interface RaceResultsModalProps {
   circuit: CircuitMeta;
   loadedTrack?: TrackData | null;
   mode: GameMode;
+  carEra?: CarEraId;
   summary: RaceResultsSummary;
   bestLapMs: number | null;
   replayFrames?: ReplayFrame[];
@@ -31,11 +34,14 @@ interface RaceResultsModalProps {
 
 const REPLAY_MAP_W = 640;
 const REPLAY_MAP_H = 210;
+const TRACE_CHART_W = 640;
+const TRACE_CHART_H = 192;
 
 export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
   circuit,
   loadedTrack = null,
   mode,
+  carEra = '2026',
   summary,
   bestLapMs,
   replayFrames = [],
@@ -106,6 +112,94 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
     },
     [replayFrames]
   );
+
+  const traceCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const jumpToProgressT = useCallback(
+    (targetT: number) => {
+      if (replayFrames.length === 0) return;
+      let bestI = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < replayFrames.length; i++) {
+        const pCar = replayFrames[i].cars.find((c) => c.id === 'player');
+        if (!pCar || typeof pCar.progressT !== 'number') continue;
+        const diff = Math.abs(pCar.progressT - targetT);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestI = i;
+        }
+      }
+      setReplayIdx(bestI);
+      setPlaying(false);
+    },
+    [replayFrames]
+  );
+
+  const primaryTrace = useMemo<LapTracePoint[]>(() => {
+    if (summary.lastLapTrace && summary.lastLapTrace.length >= 4) {
+      return summary.lastLapTrace;
+    }
+    if (summary.bestLapTrace && summary.bestLapTrace.length >= 4) {
+      return summary.bestLapTrace;
+    }
+    if (replayFrames.length >= 6) {
+      const pts: LapTracePoint[] = [];
+      const stride = Math.max(1, Math.floor(replayFrames.length / 100));
+      for (let i = 0; i < replayFrames.length; i += stride) {
+        const pCar = replayFrames[i].cars.find((c) => c.id === 'player');
+        if (!pCar) continue;
+        pts.push({
+          tNorm:
+            typeof pCar.progressT === 'number'
+              ? pCar.progressT
+              : i / Math.max(1, replayFrames.length - 1),
+          elapsedMs: replayFrames[i].simTimeMs,
+          speedKmh: pCar.speedKmh,
+          throttle: pCar.throttle ?? 0,
+          brake: pCar.brake ?? 0,
+          gear: pCar.gear,
+          ersActive: pCar.ersActive,
+          drsOpen: pCar.drsOpen,
+        });
+      }
+      if (pts.length >= 4) return pts;
+    }
+    return [];
+  }, [summary.lastLapTrace, summary.bestLapTrace, replayFrames]);
+
+  const referenceTrace = useMemo<LapTracePoint[] | null>(() => {
+    if (
+      summary.bestLapTrace &&
+      summary.bestLapTrace.length >= 4 &&
+      summary.lastLapTrace &&
+      summary.lastLapTrace.length >= 4 &&
+      summary.bestLapTrace !== summary.lastLapTrace
+    ) {
+      return summary.bestLapTrace;
+    }
+    return null;
+  }, [summary.bestLapTrace, summary.lastLapTrace]);
+
+  const traceStats = useMemo(() => {
+    if (primaryTrace.length === 0) return null;
+    let maxSpeed = 0;
+    let minCorner = Infinity;
+    let fullThrottleCount = 0;
+    let brakingCount = 0;
+    for (let i = 0; i < primaryTrace.length; i++) {
+      const p = primaryTrace[i];
+      if (p.speedKmh > maxSpeed) maxSpeed = p.speedKmh;
+      if (p.speedKmh > 12 && p.speedKmh < minCorner) minCorner = p.speedKmh;
+      if (p.throttle >= 0.92) fullThrottleCount++;
+      if (p.brake >= 0.25) brakingCount++;
+    }
+    return {
+      maxSpeed: Math.round(maxSpeed),
+      minCorner: Number.isFinite(minCorner) ? Math.round(minCorner) : 0,
+      fullThrottlePct: Math.round((fullThrottleCount / primaryTrace.length) * 100),
+      brakingPct: Math.round((brakingCount / primaryTrace.length) * 100),
+    };
+  }, [primaryTrace]);
 
   const sortedReplayCars = useMemo(() => {
     if (!scrubbedFrame) return [];
@@ -286,7 +380,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
       ctx.stroke();
     }
 
-    // AI cars first, player on top
+    // Rival cars first, player on top
     for (let i = 0; i < scrubbedFrame.cars.length; i++) {
       const car = scrubbedFrame.cars[i];
       if (car.id === 'player') continue;
@@ -352,6 +446,151 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    const canvas = traceCanvasRef.current;
+    if (!canvas || primaryTrace.length < 2) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const W = TRACE_CHART_W;
+    const H = TRACE_CHART_H;
+    const padL = 36;
+    const padR = 12;
+    const plotW = W - padL - padR;
+    const speedTop = 14;
+    const speedBot = 114;
+    const pedalTop = 128;
+    const pedalBot = 174;
+    const maxSpeedScale = 360;
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, W, H);
+
+    // Distance & speed grid
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.font = '500 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#64748b';
+    for (const spd of [100, 200, 300]) {
+      const y = speedBot - (spd / maxSpeedScale) * (speedBot - speedTop);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      ctx.fillText(String(spd), 6, y + 3);
+    }
+    for (let q = 0; q <= 4; q++) {
+      const x = padL + (q / 4) * plotW;
+      ctx.beginPath();
+      ctx.moveTo(x, speedTop);
+      ctx.lineTo(x, pedalBot);
+      ctx.stroke();
+      ctx.fillText(`${q * 25}%`, Math.min(W - 26, x - 8), H - 4);
+    }
+
+    const xFor = (i: number, pt: LapTracePoint, total: number): number => {
+      const hasNorm = Number.isFinite(pt.tNorm) && primaryTrace[primaryTrace.length - 1].tNorm > primaryTrace[0].tNorm;
+      const frac = hasNorm ? pt.tNorm : i / Math.max(1, total - 1);
+      return padL + Math.max(0, Math.min(1, frac)) * plotW;
+    };
+
+    // DRS open ribbon along top border
+    ctx.fillStyle = '#06b6d4';
+    for (let i = 0; i < primaryTrace.length - 1; i++) {
+      if (!primaryTrace[i].drsOpen) continue;
+      const x0 = xFor(i, primaryTrace[i], primaryTrace.length);
+      const x1 = xFor(i + 1, primaryTrace[i + 1], primaryTrace.length);
+      ctx.fillRect(x0, 5, Math.max(2, x1 - x0), 3);
+    }
+
+    // Reference best lap speed overlay (dashed emerald)
+    if (referenceTrace && referenceTrace.length >= 2) {
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      for (let i = 0; i < referenceTrace.length; i++) {
+        const pt = referenceTrace[i];
+        const x = padL + Math.max(0, Math.min(1, pt.tNorm)) * plotW;
+        const y = speedBot - Math.min(1, pt.speedKmh / maxSpeedScale) * (speedBot - speedTop);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Primary lap speed trace (sky blue)
+    ctx.beginPath();
+    for (let i = 0; i < primaryTrace.length; i++) {
+      const pt = primaryTrace[i];
+      const x = xFor(i, pt, primaryTrace.length);
+      const y = speedBot - Math.min(1, pt.speedKmh / maxSpeedScale) * (speedBot - speedTop);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Throttle trace (green)
+    ctx.beginPath();
+    for (let i = 0; i < primaryTrace.length; i++) {
+      const pt = primaryTrace[i];
+      const x = xFor(i, pt, primaryTrace.length);
+      const y = pedalBot - Math.max(0, Math.min(1, pt.throttle)) * (pedalBot - pedalTop);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    // Brake trace (red)
+    ctx.beginPath();
+    for (let i = 0; i < primaryTrace.length; i++) {
+      const pt = primaryTrace[i];
+      const x = xFor(i, pt, primaryTrace.length);
+      const y = pedalBot - Math.max(0, Math.min(1, pt.brake)) * (pedalBot - pedalTop);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+
+    // Pedal labels
+    ctx.fillStyle = '#22c55e';
+    ctx.fillText('THR', 6, pedalTop + 10);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillText('BRK', 6, pedalBot - 2);
+
+    // Sync cursor from scrubbed replay frame
+    const pCar = scrubbedFrame?.cars.find((c) => c.id === 'player');
+    if (pCar && typeof pCar.progressT === 'number') {
+      const cx = padL + Math.max(0, Math.min(1, pCar.progressT)) * plotW;
+      ctx.beginPath();
+      ctx.moveTo(cx, speedTop - 4);
+      ctx.lineTo(cx, pedalBot + 2);
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }, [primaryTrace, referenceTrace, scrubbedFrame]);
+
+  const handleTraceCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = traceCanvasRef.current;
+    if (!canvas || replayFrames.length === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const clickX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * TRACE_CHART_W;
+    const padL = 36;
+    const padR = 12;
+    const frac = Math.max(0, Math.min(1, (clickX - padL) / (TRACE_CHART_W - padL - padR)));
+    jumpToProgressT(frac);
+  };
+
   return (
     <ModalShell
       titleId="results-modal-title"
@@ -363,14 +602,21 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
         <div className="flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
             <div className="text-[10px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
-              {circuit.gpName} · {mode === 'qualifying' ? 'QUALIFYING RESULT' : 'CHECKERED FLAG — RACE END'}
+              {circuit.gpName} ·{' '}
+              {mode === 'free'
+                ? 'FREE MODE SESSION'
+                : mode === 'timetrial'
+                  ? 'TIME TRIAL RESULT'
+                  : 'CHECKERED FLAG — RACE END'}
             </div>
             <h2 id="results-modal-title" className="mt-1 text-[24px] sm:text-[36px] font-light tracking-[-0.02em] leading-tight">
-              {mode === 'qualifying'
-                ? `Qualified P${pos}`
-                : pos === 1
-                  ? 'Grand Prix Winner'
-                  : `Finished P${pos}`}
+              {mode === 'free'
+                ? 'Free Practice Complete'
+                : mode === 'timetrial'
+                  ? 'Time Trial Complete'
+                  : pos === 1
+                    ? 'Grand Prix Winner'
+                    : `Finished P${pos}`}
             </h2>
             <p className="mt-1 text-[13px] text-[#4c5258]">
               {circuit.name} · {circuit.country} · {circuit.lengthKm.toFixed(2)} km
@@ -389,7 +635,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
         </div>
 
         {/* Session Telemetry Breakdown */}
-        <div className="mt-5 grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+        <div className="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           <div className="rounded-[14px] bg-white/60 p-3">
             <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Top Speed</div>
             <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
@@ -420,12 +666,6 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
               +{summary.penaltySeconds ?? 0}s
             </div>
           </div>
-          <div className="rounded-[14px] bg-white/60 p-3">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Skill Score</div>
-            <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
-              {summary.driverSkillScore}/100
-            </div>
-          </div>
         </div>
 
         {/* Reaction, Limits & Theoretical Best Row */}
@@ -449,20 +689,48 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
           )}
         </div>
 
-        {/* Best Sectors + Engineer Debrief */}
-        <div className="mt-3.5 rounded-[14px] bg-white/55 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-[12px] text-[#3c4147] leading-snug">
-            <span className="font-semibold text-[#1a1d20]">Race Engineer Debrief: </span>
-            {summary.engineerDebrief}
+        {/* Fast-F1 Style Distance Telemetry Trace */}
+        {primaryTrace.length >= 4 && traceStats && (
+          <div className="mt-4 rounded-[14px] bg-white/60 p-3.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] font-semibold">Lap Distance Telemetry</span>
+                <span className="text-[10.5px] font-mono-tabular text-[#5b6269]">
+                  Max {traceStats.maxSpeed} km/h · Min {traceStats.minCorner} km/h · Full Thr {traceStats.fullThrottlePct}% · Brake {traceStats.brakingPct}%
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-mono-tabular text-[#4c5258]">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-0.5 bg-[#38bdf8] inline-block" /> Speed
+                </span>
+                {referenceTrace && (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-0.5 bg-[#34d399] inline-block" /> Best Ref
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-0.5 bg-[#22c55e] inline-block" /> Throttle
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-0.5 bg-[#ef4444] inline-block" /> Brake
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-2.5 h-0.5 bg-[#06b6d4] inline-block" /> DRS
+                </span>
+              </div>
+            </div>
+            <div className="rounded-xl overflow-hidden border border-black/10 bg-[#0f172a]">
+              <canvas
+                ref={traceCanvasRef}
+                width={TRACE_CHART_W}
+                height={TRACE_CHART_H}
+                onClick={handleTraceCanvasClick}
+                aria-label="Distance-indexed Lap Telemetry Chart"
+                className="w-full h-[155px] sm:h-[185px] block cursor-pointer"
+              />
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0 font-mono-tabular text-[11px]">
-            {summary.bestSectorsMs.map((ms, idx) => (
-              <span key={idx} className="px-2 py-1 rounded-lg bg-black/[0.07]">
-                S{idx + 1} {ms ? formatSectorTime(ms) : '–'}
-              </span>
-            ))}
-          </div>
-        </div>
+        )}
 
         {/* Replay Telemetry Scrubber & Export */}
         {replayFrames.length > 0 && scrubbedFrame && (
@@ -552,6 +820,13 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   }`}
                 >
                   {car.id === 'player' ? 'YOU' : car.id.toUpperCase()} · {car.speedKmh} km/h · G{car.gear}
+                  {car.id === 'player' && typeof car.throttle === 'number'
+                    ? ` · THR ${Math.round(car.throttle * 100)}%`
+                    : ''}
+                  {car.id === 'player' && typeof car.brake === 'number' && car.brake > 0.04
+                    ? ` · BRK ${Math.round(car.brake * 100)}%`
+                    : ''}
+                  {car.drsOpen ? ' · DRS' : ''}
                 </span>
               ))}
             </div>
@@ -617,6 +892,25 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
+            {primaryTrace.length >= 2 && (
+              <button
+                type="button"
+                onClick={() =>
+                  triggerCsvDownload(
+                    `jack-race-telemetry-${circuit.id}.csv`,
+                    exportLapTraceCsv(
+                      circuit.id,
+                      carEra,
+                      primaryTrace
+                    )
+                  )
+                }
+                className="px-4 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </button>
+            )}
             {replayFrames.length > 0 && replayMetadata && (
               <button
                 type="button"
@@ -657,7 +951,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
               onClick={onRaceAgain}
               className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
             >
-              {mode === 'qualifying' ? 'Start Grand Prix ↵' : 'Race Again ↵'}
+              Race Again ↵
             </button>
           </div>
         </div>

@@ -194,7 +194,7 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
               }}
             />
             <span>{Math.round(telemetry.tireWear)}%</span>
-            <span className="text-white/65">{telemetry.aiTelemetry.tireTempC}°C</span>
+            <span className="text-white/65">{telemetry.liveTelemetry.tireTempC}°C</span>
           </div>
 
           {/* Era-Gated ERS / KERS + DRS */}

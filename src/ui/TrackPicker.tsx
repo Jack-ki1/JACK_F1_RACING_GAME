@@ -2,18 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Cpu,
-  HardDrive,
   RefreshCw,
-  Shuffle,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { CIRCUITS, SEASONS_LIST } from '../data/circuits';
 import { getCircuitSvgOutline } from '../data/fallbackOutlines';
-import { generateAiCircuit } from '../engine/ai/proceduralCircuitGen';
 import {
   CircuitMeta,
-  CustomTrackTheme,
   TrackData,
   TrackSourceStatus,
 } from '../types/racing';
@@ -25,7 +21,6 @@ interface TrackPickerProps {
   trackError: string | null;
   onSelectCircuit: (circuit: CircuitMeta) => void;
   onRetryTrack: () => void;
-  onOpenTuneAi: () => void;
 }
 
 const CIRCUIT_OUTLINES = new Map(
@@ -49,13 +44,6 @@ function getStatusBadge(status: TrackSourceStatus | undefined, loading: boolean)
         cls: 'text-emerald-900 bg-emerald-100 border-emerald-300',
         spin: false,
       };
-    case 'cached':
-      return {
-        icon: HardDrive,
-        label: 'Offline Cached Outline',
-        cls: 'text-slate-800 bg-slate-200/80 border-slate-300',
-        spin: false,
-      };
     case 'procedural':
       return {
         icon: Cpu,
@@ -72,7 +60,7 @@ function getStatusBadge(status: TrackSourceStatus | undefined, loading: boolean)
       };
     default:
       return {
-        icon: HardDrive,
+        icon: Clock,
         label: 'Preparing…',
         cls: 'text-slate-800 bg-slate-100 border-slate-300',
         spin: false,
@@ -133,22 +121,14 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
   trackError,
   onSelectCircuit,
   onRetryTrack,
-  onOpenTuneAi,
 }) => {
   const [seasonFilter, setSeasonFilter] = useState<number | 'All' | 'Custom'>('All');
-  const [customSeedInput, setCustomSeedInput] = useState<string>('2026');
-  const [generatedCustomList, setGeneratedCustomList] = useState<CircuitMeta[]>([]);
-
-  const allCircuits = useMemo(
-    () => [...CIRCUITS, ...generatedCustomList],
-    [generatedCustomList]
-  );
 
   const filteredCircuits = useMemo(() => {
-    if (seasonFilter === 'All') return allCircuits;
-    if (seasonFilter === 'Custom') return allCircuits.filter((c) => c.isCustom);
-    return allCircuits.filter((c) => c.seasons.includes(seasonFilter));
-  }, [seasonFilter, allCircuits]);
+    if (seasonFilter === 'All') return CIRCUITS;
+    if (seasonFilter === 'Custom') return CIRCUITS.filter((c) => c.isCustom);
+    return CIRCUITS.filter((c) => c.seasons.includes(seasonFilter));
+  }, [seasonFilter]);
 
   const activeStatus: TrackSourceStatus | undefined = trackError
     ? 'unavailable'
@@ -160,19 +140,6 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
   const BadgeIcon = badge.icon;
   const validation =
     loadedTrack && loadedTrack.circuit.id === selectedCircuit.id ? loadedTrack.validation : undefined;
-
-  const handleGenerateCustom = () => {
-    const parsedSeed = Number.parseInt(customSeedInput, 10);
-    const seed = Number.isFinite(parsedSeed) && parsedSeed > 0 ? parsedSeed : Date.now() & 0xffffff;
-    const themes: CustomTrackTheme[] = ['orbital', 'caldera', 'canyon', 'glacier', 'quantum'];
-    const gen = generateAiCircuit(seed, themes[seed % themes.length]);
-    setGeneratedCustomList((prev) => {
-      const next = [gen, ...prev.filter((c) => c.id !== gen.id)].slice(0, 4);
-      return next;
-    });
-    setSeasonFilter('Custom');
-    onSelectCircuit(gen);
-  };
 
   return (
     <section className="gorace-glass rounded-[22px] p-3.5 sm:p-5 md:p-6 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
@@ -217,14 +184,6 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
           >
             Custom
           </button>
-          <button
-            type="button"
-            onClick={onOpenTuneAi}
-            className="min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium bg-[#1a1d20] hover:bg-black text-white inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>AI Strategy</span>
-          </button>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -266,31 +225,6 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
           >
             Retry Load
           </button>
-        </div>
-      )}
-
-      {seasonFilter === 'Custom' && (
-        <div className="mb-3 rounded-xl bg-black/[0.045] px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="text-[11.5px] text-[#3c4147]">
-            Procedural Circuit Seed: generate validated figure-8 or GP loops deterministically.
-          </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              aria-label="Procedural circuit seed"
-              value={customSeedInput}
-              onChange={(e) => setCustomSeedInput(e.target.value)}
-              className="w-[88px] px-2.5 py-1 rounded-lg bg-white border border-black/15 text-[12px] font-mono-tabular"
-            />
-            <button
-              type="button"
-              onClick={handleGenerateCustom}
-              className="min-h-[34px] px-3 py-1 rounded-lg bg-[#1a1d20] hover:bg-black text-white text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Shuffle className="w-3.5 h-3.5" />
-              <span>Generate</span>
-            </button>
-          </div>
         </div>
       )}
 

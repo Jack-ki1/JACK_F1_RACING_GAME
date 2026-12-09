@@ -2,10 +2,8 @@ import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehic
 import { getEraRuleset } from '../domain/rulesets';
 import { interpolateTrackSample, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
 import {
-  AiDebugCarOverlay,
-  AiDifficulty,
-  AiTuningCapabilities,
   RaceFlagState,
+  RivalDifficulty,
   TrackData,
   WeatherMode,
 } from '../types/racing';
@@ -24,15 +22,14 @@ function normalizeAngle(rad: number): number {
   return a;
 }
 
-export interface AiControllerMemory {
+export interface RivalControllerMemory {
   mistakeTimerSec: number;
   mistakeCooldownSec: number;
   lastDecisionStep: number;
   cachedCmd: DriverControlCommand;
-  debug: AiDebugCarOverlay;
 }
 
-export function createAiControllerMemory(car: VehicleAuthoritativeState): AiControllerMemory {
+export function createRivalControllerMemory(): RivalControllerMemory {
   return {
     mistakeTimerSec: 0,
     mistakeCooldownSec: 6,
@@ -46,20 +43,6 @@ export function createAiControllerMemory(car: VehicleAuthoritativeState): AiCont
       drsRequest: false,
       pitRequest: false,
     },
-    debug: {
-      id: car.id,
-      name: car.name,
-      x: car.x,
-      y: car.y,
-      z: car.z,
-      targetX: car.x,
-      targetZ: car.z,
-      brakePointX: car.x,
-      brakePointZ: car.z,
-      riskState: 'clear',
-      intentReason: 'Grid hold',
-      speedKmh: 0,
-    },
   };
 }
 
@@ -72,19 +55,18 @@ function deterministicUnitNoise(step: number, salt: number): number {
  * Produces strictly control inputs (steer, throttle, brake, ERS, DRS, pit) for the shared
  * VehicleModel solver. Never moves cars or edits spline progress directly.
  */
-export function computeAiDriverCommand(params: {
+export function computeRivalDriverCommand(params: {
   ego: VehicleAuthoritativeState;
   allCars: readonly VehicleAuthoritativeState[];
-  memory: AiControllerMemory;
+  memory: RivalControllerMemory;
   track: TrackData;
-  difficulty: AiDifficulty;
+  difficulty: RivalDifficulty;
   weather: WeatherMode;
-  tuning: AiTuningCapabilities;
   flagState: RaceFlagState;
   raceStarted: boolean;
   totalLaps: number;
   stepIndex: number;
-  agentPaceOffset: number; // small per-driver skill variance 0.96..1.02
+  agentPaceOffset: number; // small per-driver skill variance 0.92..1.02
   dt: number;
 }): DriverControlCommand {
   const {
@@ -94,7 +76,6 @@ export function computeAiDriverCommand(params: {
     track,
     difficulty,
     weather,
-    tuning,
     flagState,
     raceStarted,
     totalLaps,
@@ -115,7 +96,6 @@ export function computeAiDriverCommand(params: {
 
   const profile = getDifficultyProfile(difficulty);
 
-  // Respect reaction cadence of difficulty tier
   if (stepIndex - memory.lastDecisionStep < Math.max(1, Math.floor(profile.reactionDelaySteps * 0.5))) {
     return memory.cachedCmd;
   }
@@ -134,8 +114,17 @@ export function computeAiDriverCommand(params: {
     }
   }
 
-  const wetGripFactor = weather === 'Wet' ? 0.85 : weather === 'Overcast' ? 0.96 : 1.0;
-  const paceScale = profile.targetPaceScale * tuning.neuralPaceScale * agentPaceOffset;
+  const wetGripFactor =
+    weather === 'HeavyRain'
+      ? 0.78
+      : weather === 'Wet' || weather === 'Rain'
+        ? 0.85
+        : weather === 'Drizzle' || weather === 'PostRain'
+          ? 0.91
+          : weather === 'Overcast'
+            ? 0.96
+            : 1.0;
+  const paceScale = profile.targetPaceScale * agentPaceOffset;
 
   const line = planRacingLine({
     track,
@@ -145,8 +134,8 @@ export function computeAiDriverCommand(params: {
     tireWear: ego.tireWear,
     wetGripFactor,
     paceScale,
-    brakingSafetyMargin: profile.brakingSafetyMargin / Math.max(0.7, tuning.brakingPrecision),
-    apexAdherence: tuning.apexAdherence,
+    brakingSafetyMargin: profile.brakingSafetyMargin,
+    apexAdherence: 1.0,
   });
 
   const racecraft = evaluateRacecraft({
@@ -155,7 +144,7 @@ export function computeAiDriverCommand(params: {
     trackLength: track.totalLength,
     flagState,
     totalLaps,
-    aggression: tuning.aggression,
+    aggression: 1.0,
     riskTolerance: profile.riskTolerance,
     isRecovering: line.isRecovering,
   });
@@ -166,7 +155,7 @@ export function computeAiDriverCommand(params: {
     Math.min(legalLimit, line.targetLateralM + racecraft.lateralShiftM)
   );
 
-  // Lookahead aim point at +18m..+28m ahead scaled by speed
+  // Lookahead aim point at +16m..+36m ahead scaled by speed
   const lookAheadM = 16 + Math.min(20, Math.abs(ego.forwardSpeedMs) * 0.24);
   interpolateTrackSample(track, ego.s + lookAheadM, _p, _t, _r);
   const aimX = _p.x + _r.x * finalTargetLat;
@@ -176,8 +165,8 @@ export function computeAiDriverCommand(params: {
   const headingErr = normalizeAngle(desiredHeading - ego.heading);
   const steer = Math.max(-1, Math.min(1, headingErr * 2.55));
 
-  // Speed error -> throttle/brake
-  const targetSpeedMs = line.targetSpeedMs * racecraft.speedCapMult * (memory.mistakeTimerSec > 0 ? 1.09 : 1.0);
+  const targetSpeedMs =
+    line.targetSpeedMs * racecraft.speedCapMult * (memory.mistakeTimerSec > 0 ? 1.09 : 1.0);
   const speedErr = targetSpeedMs - ego.forwardSpeedMs;
 
   let throttle = 1.0;
@@ -195,7 +184,7 @@ export function computeAiDriverCommand(params: {
     throttle > 0.85 &&
     ego.ersEnergy > 18 &&
     Math.abs(line.apexCurvature) < 0.0022 &&
-    (racecraft.riskState === 'attack' || tuning.ersStrategy > 1.15);
+    racecraft.riskState === 'attack';
 
   const drsRequest = rules.hasDrsZones && ego.drsAvailable && throttle > 0.7 && brake < 0.05;
 
@@ -206,18 +195,6 @@ export function computeAiDriverCommand(params: {
   memory.cachedCmd.ersDeploy = ersDeploy;
   memory.cachedCmd.drsRequest = drsRequest;
   memory.cachedCmd.pitRequest = racecraft.shouldPit;
-
-  // Populate telemetry overlay metadata
-  memory.debug.x = ego.x;
-  memory.debug.y = ego.y;
-  memory.debug.z = ego.z;
-  memory.debug.targetX = aimX;
-  memory.debug.targetZ = aimZ;
-  memory.debug.brakePointX = line.brakePointX;
-  memory.debug.brakePointZ = line.brakePointZ;
-  memory.debug.riskState = racecraft.riskState;
-  memory.debug.intentReason = racecraft.reason;
-  memory.debug.speedKmh = Math.round(ego.forwardSpeedMs * 3.6);
 
   return memory.cachedCmd;
 }

@@ -1,11 +1,10 @@
 import React from 'react';
-import { AlertOctagon, AlertTriangle, Bot, Flag, Gauge, Info, Wrench } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Flag, Info, Wrench } from 'lucide-react';
 import { HudTelemetry } from '../types/racing';
 
 interface RaceAlertsProps {
   telemetry: HudTelemetry;
   showLapBanner: boolean;
-  onResumeManualDrive: () => void;
 }
 
 function alertStyle(severity: 'info' | 'warning' | 'danger') {
@@ -31,7 +30,6 @@ function alertStyle(severity: 'info' | 'warning' | 'danger') {
 export const RaceAlerts: React.FC<RaceAlertsProps> = ({
   telemetry,
   showLapBanner,
-  onResumeManualDrive,
 }) => {
   const alert = telemetry.criticalAlert;
   const alertMeta = alert ? alertStyle(alert.severity) : null;
@@ -89,18 +87,6 @@ export const RaceAlerts: React.FC<RaceAlertsProps> = ({
         </div>
       )}
 
-      {/* AI Takeover Banner with One-Tap Resume */}
-      {telemetry.autopilot && (
-        <button
-          type="button"
-          onClick={onResumeManualDrive}
-          className="pointer-events-auto min-h-[40px] inline-flex items-center gap-2 bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-300/70 text-white rounded-full px-4 py-1.5 text-[11.5px] font-semibold font-mono-tabular cursor-pointer shadow-lg"
-        >
-          <Bot className="w-4 h-4 shrink-0" />
-          <span>AI DRIVING — TAP OR PRESS P TO RESUME</span>
-        </button>
-      )}
-
       {/* Pit Stop Service Box */}
       {telemetry.pitting && (
         <div className="inline-flex items-center gap-2 bg-amber-400 text-[#111827] border border-amber-200 rounded-full px-4 py-1 text-[12px] font-semibold shadow-lg">
@@ -127,14 +113,6 @@ export const RaceAlerts: React.FC<RaceAlertsProps> = ({
         >
           <alertMeta.Icon className="w-3.5 h-3.5 shrink-0" />
           <span>{alert.label}</span>
-        </div>
-      )}
-
-      {/* Pit Limiter badge if speeding or active */}
-      {telemetry.pitLimiterActive && alert?.code !== 'LIMITER' && (
-        <div className="inline-flex items-center gap-1.5 bg-amber-400/95 text-[#111827] rounded-full px-3 py-0.5 text-[11px] font-semibold">
-          <Gauge className="w-3.5 h-3.5" />
-          <span>Pit Limiter {telemetry.pitSpeedKmh} km/h</span>
         </div>
       )}
     </div>

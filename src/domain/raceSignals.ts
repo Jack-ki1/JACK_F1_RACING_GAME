@@ -1,4 +1,5 @@
 import { RaceFlagState, WeatherMode } from '../types/racing';
+import { resolveWeatherProfile } from './weather';
 
 export interface RaceSignalState {
   marshalHex: number;
@@ -58,13 +59,15 @@ export function resolveRaceSignals(params: {
       break;
   }
 
+  const weatherProfile = resolveWeatherProfile(weather);
+
   return {
     marshalHex,
     marshalEmissive,
     marshalBlinkOn,
     drsHex: drsActive ? 0x22c55e : 0x0ea5e9,
     drsEmissive: drsActive ? 1.7 : 0.65,
-    rainLightBlink: weather === 'Wet' && blinkHalfCycle,
-    wetnessFactor: weather === 'Wet' ? 1.0 : weather === 'Overcast' ? 0.25 : 0.0,
+    rainLightBlink: weatherProfile.isWet && (weatherProfile.isRaining || weatherProfile.wetness > 0.5) && blinkHalfCycle,
+    wetnessFactor: weatherProfile.wetness,
   };
 }

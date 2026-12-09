@@ -2,14 +2,14 @@
 
 A fast, readable, browser-native 3D open-wheel racing game built with **React**, **TypeScript**, **Three.js**, and **Tailwind CSS**.
 
-Built around a deterministic **120 Hz fixed-step simulation core** (`src/simulation/`), where player physics, 10 AI rivals, race control, track limits, pit strategy, telemetry replay, and UI all read from the same authoritative state.
+Built around a deterministic **120 Hz fixed-step simulation core** (`src/simulation/`), where player physics, 10 rival cars, race control, track limits, pit strategy, telemetry replay, and UI all read from the same authoritative state.
 
 ---
 
 ## Key Features
 
-- **Under-30-Second Quick Race & Focused Paddock:** Launch straight into a 3-lap Monza race from `HomePage` via **Quick Race**, or enter the 3-tab Paddock for full circuit, car era, strategy, and 3D showroom inspection.
-- **Deterministic 120 Hz Fixed-Step Simulation & Shared AI Dynamics:** `SimulationClock` (`1/120 s` fixed step) drives both the player car and AI opponents through the same 4-wheel `VehicleModel`, `WheelContact`, `TireModel`, `Powertrain`, `AeroModel`, and `CollisionWorld`.
+- **Under-30-Second Quick Race & Focused Paddock:** Launch straight into a 3-lap Monza race from `HomePage` via **Quick Race**, or enter the Paddock for full circuit, car era, strategy, and 3D showroom inspection.
+- **Deterministic 120 Hz Fixed-Step Simulation & Shared Vehicle Dynamics:** `SimulationClock` (`1/120 s` fixed step) drives both the player car and rival cars through the same 4-wheel `VehicleModel`, `WheelContact`, `TireModel`, `Powertrain`, `AeroModel`, and `CollisionWorld`.
 - **Enforced Era Rulesets (`src/domain/rulesets.ts`):**
   - `JR-26` (**2026 Game Spec**): Explicitly labeled game-spec active aero + 350 kW MGU-K hybrid + DRS.
   - `JR-22` (**2022–2025**): Ground-effect Venturi aero + ERS + DRS.
@@ -31,7 +31,7 @@ npm ci
 # 2. Start dev server (http://localhost:3000)
 npm run dev
 
-# 3. Run unit tests (simulation determinism, timing, tires, eras, AI, persistence)
+# 3. Run unit tests (simulation determinism, timing, tires, eras, rivals, persistence)
 npm test
 
 # 4. Typecheck & build production bundle
@@ -48,16 +48,15 @@ npm run build
 ├── vercel.json                # Vercel Vite build, SPA rewrite, /models caching & headers
 ├── public/models/             # Bundled logo-free 2026 GLB mesh (car_model.glb)
 ├── NOTICE.md & LEGAL.md       # Asset provenance, non-affiliation & open-data licenses
-├── AI.md                      # Fixed-step simulation, vehicle physics & planner reference
 ├── tests/                     # Node.js test runner specs (simulation, rules, track, persistence)
 └── src/
-    ├── app/                   # AppShell, phaseRouter, modalManager, onboardingStore
+    ├── app/                   # AppShell, onboardingStore
     ├── domain/                # Authoritative vehicle, track, timing, race state & era rulesets
     ├── simulation/            # 120 Hz clock, VehicleModel, WheelContact, TireModel, RaceControl, ReplayRecorder
-    ├── ai/                    # RacingLinePlanner, RacecraftPlanner, DriverController, DifficultyProfiles
+    ├── rivals/                # RacingLinePlanner, RacecraftPlanner, RivalDriverController, DifficultyProfiles
     ├── track/                 # TrackAssetSchema, TrackValidator, TrackSpatialIndex, TrackWorker, TrackLoader
-    ├── rendering/             # Three.js CameraRig, CarRig, Effects, AudioBus, RaceRenderer
-    ├── engine/                # RaceEngine coordinator, physics/AI/track adapters & Web Audio
+    ├── rendering/             # Three.js CameraRig, Effects, MaterialFactory, SceneEnvironment, TrackGeometryBuilder
+    ├── engine/                # RaceEngine coordinator, physics/rival/track adapters & Web Audio
     ├── persistence/           # Schema migrations, IndexedDB lapStore, settingsStore & JSON export/import
     └── ui/ & components/      # Persistent HUD, alerts, modal shell, calibration, paddock & showroom
 ```

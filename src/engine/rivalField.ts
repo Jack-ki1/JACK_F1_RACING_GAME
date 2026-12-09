@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import {
-  AiControllerMemory,
-  computeAiDriverCommand,
-  createAiControllerMemory,
-} from '../ai/DriverController';
+  computeRivalDriverCommand,
+  createRivalControllerMemory,
+  RivalControllerMemory,
+} from '../rivals/RivalDriverController';
 import { VehicleAuthoritativeState } from '../domain/vehicleState';
-import { DEFAULT_AI_TUNING, DEFAULT_CAR_SETUP } from '../services/settingsStorage';
+import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { RaceControl } from '../simulation/RaceControl';
+import { TrackEvolutionField } from '../simulation/TrackEvolution';
 import {
   createVehicleState,
   getInterpolatedPose,
@@ -15,23 +16,22 @@ import {
 import { getCarEraSpec } from '../data/cars';
 import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
-  AiDebugCarOverlay,
-  AiDifficulty,
-  AiTuningCapabilities,
   CarEraId,
   DriverStanding,
   GameMode,
   LiveryOption,
   RaceFlagState,
+  RivalDifficulty,
   TrackData,
   WeatherMode,
 } from '../types/racing';
 import { TrafficWakeContext } from './carPhysics';
-import { createF1Car, F1CarRig } from './f1CarBuilder';
+import { F1CarRig } from './f1CarBuilder';
+import { createGlbF1CarRig } from './glbCarRig';
 import { ProceduralTexturePack } from './proceduralTextures';
-import { TrackEvolutionField } from './ai/trackEvolution';
+import { createVehicleRig } from './supercarBuilder';
 
-interface AiDriverSpec {
+interface RivalDriverSpec {
   id: string;
   name: string;
   livery: LiveryOption;
@@ -39,24 +39,24 @@ interface AiDriverSpec {
   laneBias: number;
 }
 
-const AI_ROSTER: AiDriverSpec[] = [
-  { id: 'alder', name: 'Alder', livery: { id: 'ai-emerald', name: 'Emerald Gold', primary: '#047857', secondary: '#0f172a', accent: '#f5d076' }, skillBias: 1.02, laneBias: -2.4 },
-  { id: 'brandt', name: 'Brandt', livery: { id: 'ai-copper', name: 'Obsidian Copper', primary: '#18181b', secondary: '#c2410c', accent: '#fb923c' }, skillBias: 1.008, laneBias: 2.4 },
-  { id: 'castell', name: 'Castell', livery: { id: 'ai-glacier', name: 'Glacier Cobalt', primary: '#f1f5f9', secondary: '#1d4ed8', accent: '#38bdf8' }, skillBias: 0.995, laneBias: -2.4 },
-  { id: 'dumont', name: 'Dumont', livery: { id: 'ai-indigo', name: 'Indigo Magenta', primary: '#312e81', secondary: '#090d16', accent: '#f43f5e' }, skillBias: 0.985, laneBias: 2.4 },
-  { id: 'ekholm', name: 'Ekholm', livery: { id: 'ai-corsa', name: 'Titanium Corsa', primary: '#64748b', secondary: '#b91c1c', accent: '#fef08a' }, skillBias: 0.975, laneBias: -2.4 },
-  { id: 'ferro', name: 'Ferro', livery: { id: 'ai-papaya', name: 'Papaya Teal', primary: '#ea580c', secondary: '#115e59', accent: '#2dd4bf' }, skillBias: 0.962, laneBias: 2.4 },
-  { id: 'garnier', name: 'Garnier', livery: { id: 'ai-bronze', name: 'Bronze Volt', primary: '#45322e', secondary: '#14171c', accent: '#a3e635' }, skillBias: 0.952, laneBias: -2.4 },
-  { id: 'halvor', name: 'Halvor', livery: { id: 'ai-plum', name: 'Velvet Cyan', primary: '#701a75', secondary: '#0f172a', accent: '#22d3ee' }, skillBias: 0.942, laneBias: 2.4 },
-  { id: 'ishii', name: 'Ishii', livery: { id: 'ai-coral', name: 'Carbon Coral', primary: '#1e293b', secondary: '#e11d48', accent: '#fda4af' }, skillBias: 0.932, laneBias: -2.4 },
-  { id: 'juarez', name: 'Juarez', livery: { id: 'ai-slate', name: 'Arctic Amber', primary: '#334155', secondary: '#f8fafc', accent: '#f59e0b' }, skillBias: 0.92, laneBias: 2.4 },
+const RIVAL_ROSTER: RivalDriverSpec[] = [
+  { id: 'alder', name: 'Alder', livery: { id: 'rival-emerald', name: 'Emerald Gold', primary: '#047857', secondary: '#0f172a', accent: '#f5d076' }, skillBias: 1.02, laneBias: -2.4 },
+  { id: 'brandt', name: 'Brandt', livery: { id: 'rival-copper', name: 'Obsidian Copper', primary: '#18181b', secondary: '#c2410c', accent: '#fb923c' }, skillBias: 1.008, laneBias: 2.4 },
+  { id: 'castell', name: 'Castell', livery: { id: 'rival-glacier', name: 'Glacier Cobalt', primary: '#f1f5f9', secondary: '#1d4ed8', accent: '#38bdf8' }, skillBias: 0.995, laneBias: -2.4 },
+  { id: 'dumont', name: 'Dumont', livery: { id: 'rival-indigo', name: 'Indigo Magenta', primary: '#312e81', secondary: '#090d16', accent: '#f43f5e' }, skillBias: 0.985, laneBias: 2.4 },
+  { id: 'ekholm', name: 'Ekholm', livery: { id: 'rival-corsa', name: 'Titanium Corsa', primary: '#64748b', secondary: '#b91c1c', accent: '#fef08a' }, skillBias: 0.975, laneBias: -2.4 },
+  { id: 'ferro', name: 'Ferro', livery: { id: 'rival-papaya', name: 'Papaya Teal', primary: '#ea580c', secondary: '#115e59', accent: '#2dd4bf' }, skillBias: 0.962, laneBias: 2.4 },
+  { id: 'garnier', name: 'Garnier', livery: { id: 'rival-bronze', name: 'Bronze Volt', primary: '#45322e', secondary: '#14171c', accent: '#a3e635' }, skillBias: 0.952, laneBias: -2.4 },
+  { id: 'halvor', name: 'Halvor', livery: { id: 'rival-plum', name: 'Velvet Cyan', primary: '#701a75', secondary: '#0f172a', accent: '#22d3ee' }, skillBias: 0.942, laneBias: 2.4 },
+  { id: 'ishii', name: 'Ishii', livery: { id: 'rival-coral', name: 'Carbon Coral', primary: '#1e293b', secondary: '#e11d48', accent: '#fda4af' }, skillBias: 0.932, laneBias: -2.4 },
+  { id: 'juarez', name: 'Juarez', livery: { id: 'rival-slate', name: 'Arctic Amber', primary: '#334155', secondary: '#f8fafc', accent: '#f59e0b' }, skillBias: 0.92, laneBias: 2.4 },
 ];
 
-interface AiAgentRuntime {
-  spec: AiDriverSpec;
+interface RivalRuntime {
+  spec: RivalDriverSpec;
   rig: F1CarRig;
   vehicle: VehicleAuthoritativeState;
-  memory: AiControllerMemory;
+  memory: RivalControllerMemory;
   wheelSpin: number;
   steerVisual: number;
   position: THREE.Vector3;
@@ -68,45 +68,45 @@ const _wheelLoadsScratch: [number, number, number, number] = [1850, 1850, 2150, 
 const _wheelTempsScratch: [number, number, number, number] = [260, 260, 250, 250];
 const _wheelBumpsScratch: [number, number, number, number] = [0, 0, 0, 0];
 
-const _up = new THREE.Vector3(0, 1, 0);
 const _lookMat = new THREE.Matrix4();
-const _vRight = new THREE.Vector3();
 const _vNormal = new THREE.Vector3();
 const _vFwd = new THREE.Vector3();
 const _alignedFwd = new THREE.Vector3();
 const _poseScratch = { x: 0, y: 0, z: 0, heading: 0 };
 
 /**
- * Coordinates the 10 AI rivals. Every AI car drives the exact same shared
- * reduced-order VehicleModel solver through DriverController commands only.
+ * Coordinates the 10 rival race cars. Every rival car drives the exact same shared
+ * reduced-order VehicleModel solver through RivalDriverController commands only.
  */
-export class AiFieldManager {
+export class RivalFieldManager {
   public group = new THREE.Group();
-  private agents: AiAgentRuntime[] = [];
+  private rivals: RivalRuntime[] = [];
   private track: TrackData | null = null;
   private spatialIndex: TrackSpatialIndex | null = null;
   private currentEra: CarEraId = '2026';
-  private difficulty: AiDifficulty = 'Pro';
+  private difficulty: RivalDifficulty = 'Pro';
   private totalLaps = 5;
+  private eraLoadSeq = 0;
+  private disposed = false;
 
-  constructor(textures: ProceduralTexturePack, initialEra: CarEraId = '2026') {
+  constructor(textures: ProceduralTexturePack, initialEra: CarEraId = '2026', maxAnisotropy = 8) {
     this.currentEra = initialEra;
-    AI_ROSTER.forEach((spec, idx) => {
-      const rig = createF1Car(
+    RIVAL_ROSTER.forEach((spec, idx) => {
+      const rig = createVehicleRig(
+        initialEra,
         spec.livery,
         textures,
         false,
-        initialEra,
         String((idx + 2) * 3),
         true,
         idx
       );
       this.group.add(rig.group);
-      this.agents.push({
+      this.rivals.push({
         spec,
         rig,
         vehicle: null as unknown as VehicleAuthoritativeState,
-        memory: null as unknown as AiControllerMemory,
+        memory: null as unknown as RivalControllerMemory,
         wheelSpin: 0,
         steerVisual: 0,
         position: new THREE.Vector3(),
@@ -114,40 +114,69 @@ export class AiFieldManager {
         forward: new THREE.Vector3(0, 0, 1),
       });
     });
+    void this.upgradeRivalsToGlb(initialEra, textures, maxAnisotropy);
+  }
+
+  private async upgradeRivalsToGlb(
+    eraId: CarEraId,
+    textures: ProceduralTexturePack,
+    maxAnisotropy: number
+  ): Promise<void> {
+    const seq = ++this.eraLoadSeq;
+    try {
+      const glbRigs = await Promise.all(
+        this.rivals.map((r) => createGlbF1CarRig(r.spec.livery, textures, eraId, maxAnisotropy, true))
+      );
+      if (this.disposed || seq !== this.eraLoadSeq || this.currentEra !== eraId) {
+        glbRigs.forEach((rig) => rig.dispose());
+        return;
+      }
+      this.rivals.forEach((r, idx) => {
+        const nextRig = glbRigs[idx];
+        nextRig.group.position.copy(r.rig.group.position);
+        nextRig.group.quaternion.copy(r.rig.group.quaternion);
+        this.group.remove(r.rig.group);
+        r.rig.dispose();
+        r.rig = nextRig;
+        this.group.add(nextRig.group);
+        if (this.track && r.vehicle) {
+          this.syncRivalVisual(r, this.track, 1, 0, false);
+        }
+      });
+    } catch {
+      // Keep procedural rig if GLB fails
+    }
   }
 
   public getVehicles(): VehicleAuthoritativeState[] {
-    return this.agents.map((a) => a.vehicle).filter(Boolean);
+    return this.rivals.map((r) => r.vehicle).filter(Boolean);
   }
 
-  public getDebugOverlays(): AiDebugCarOverlay[] {
-    return this.agents.map((a) => a.memory?.debug).filter(Boolean);
-  }
-
-  public setEra(eraId: CarEraId, textures: ProceduralTexturePack): void {
+  public setEra(eraId: CarEraId, textures: ProceduralTexturePack, maxAnisotropy = 8): void {
     if (eraId === this.currentEra) return;
     this.currentEra = eraId;
-    this.agents.forEach((a, idx) => {
-      this.group.remove(a.rig.group);
-      a.rig.dispose();
-      const rig = createF1Car(
-        a.spec.livery,
+    this.rivals.forEach((r, idx) => {
+      this.group.remove(r.rig.group);
+      r.rig.dispose();
+      const rig = createVehicleRig(
+        eraId,
+        r.spec.livery,
         textures,
         false,
-        eraId,
         String((idx + 2) * 3),
         true,
         idx
       );
-      a.rig = rig;
+      r.rig = rig;
       this.group.add(rig.group);
-      if (a.vehicle) {
-        a.vehicle.eraId = eraId;
+      if (r.vehicle) {
+        r.vehicle.eraId = eraId;
       }
-      if (this.track && a.vehicle) {
-        this.syncAgentVisual(a, this.track, 1, 0, false);
+      if (this.track && r.vehicle) {
+        this.syncRivalVisual(r, this.track, 1, 0, false);
       }
     });
+    void this.upgradeRivalsToGlb(eraId, textures, maxAnisotropy);
   }
 
   public setVisible(visible: boolean): void {
@@ -156,7 +185,7 @@ export class AiFieldManager {
 
   public setupGrid(
     track: TrackData,
-    difficulty: AiDifficulty,
+    difficulty: RivalDifficulty,
     totalLaps: number,
     playerGridSlot: number,
     spatialIndex?: TrackSpatialIndex
@@ -167,17 +196,17 @@ export class AiFieldManager {
     this.totalLaps = totalLaps;
 
     let slot = 0;
-    for (let i = 0; i < this.agents.length; i++) {
+    for (let i = 0; i < this.rivals.length; i++) {
       if (slot === playerGridSlot) slot++;
-      const a = this.agents[i];
+      const r = this.rivals[i];
       const backMeters = 6.5 + slot * 7.5;
       const lat = slot % 2 === 0 ? -2.4 : 2.4;
       const startS = (track.totalLength - backMeters + track.totalLength) % track.totalLength;
 
-      a.vehicle = createVehicleState({
-        id: a.spec.id,
-        name: a.spec.name,
-        color: a.spec.livery.primary,
+      r.vehicle = createVehicleState({
+        id: r.spec.id,
+        name: r.spec.name,
+        color: r.spec.livery.primary,
         isPlayer: false,
         eraId: this.currentEra,
         compound: slot % 2 === 0 ? 'Medium' : 'Soft',
@@ -185,11 +214,11 @@ export class AiFieldManager {
         startS,
         startLateralOffsetM: lat,
       });
-      a.vehicle.totalDistance = -backMeters;
-      a.memory = createAiControllerMemory(a.vehicle);
-      a.wheelSpin = 0;
-      a.steerVisual = 0;
-      this.syncAgentVisual(a, track, 1, 0, false);
+      r.vehicle.totalDistance = -backMeters;
+      r.memory = createRivalControllerMemory();
+      r.wheelSpin = 0;
+      r.steerVisual = 0;
+      this.syncRivalVisual(r, track, 1, 0, false);
       slot++;
     }
   }
@@ -210,8 +239,8 @@ export class AiFieldManager {
     if (!this.track || !this.group.visible) return out;
     const len = this.track.totalLength;
 
-    for (let i = 0; i < this.agents.length; i++) {
-      const v = this.agents[i].vehicle;
+    for (let i = 0; i < this.rivals.length; i++) {
+      const v = this.rivals[i].vehicle;
       if (!v) continue;
       let ds = v.s - playerS;
       if (ds > len * 0.5) ds -= len;
@@ -239,7 +268,7 @@ export class AiFieldManager {
   }
 
   /**
-   * Advances all AI agents one deterministic FIXED_DT simulation step through VehicleModel.
+   * Advances all rival cars one deterministic FIXED_DT simulation step through VehicleModel.
    */
   public stepFixed(params: {
     dt: number;
@@ -252,7 +281,6 @@ export class AiFieldManager {
     mode: GameMode;
     flagState: RaceFlagState;
     trackEvolution?: TrackEvolutionField;
-    aiTuning?: AiTuningCapabilities;
   }): void {
     if (!this.track || !this.spatialIndex || !this.group.visible) return;
 
@@ -267,39 +295,36 @@ export class AiFieldManager {
       mode,
       flagState,
       trackEvolution,
-      aiTuning = DEFAULT_AI_TUNING,
     } = params;
 
     const track = this.track;
     const allCars: VehicleAuthoritativeState[] = [
       playerVehicle,
-      ...this.agents.map((ag) => ag.vehicle),
+      ...this.rivals.map((r) => r.vehicle),
     ];
 
-    for (let i = 0; i < this.agents.length; i++) {
-      const a = this.agents[i];
-      const v = a.vehicle;
+    for (let i = 0; i < this.rivals.length; i++) {
+      const r = this.rivals[i];
+      const v = r.vehicle;
       if (!v) continue;
 
       const prevT = v.progressT;
 
-      const cmd = computeAiDriverCommand({
+      const cmd = computeRivalDriverCommand({
         ego: v,
         allCars,
-        memory: a.memory,
+        memory: r.memory,
         track,
         difficulty: this.difficulty,
         weather,
-        tuning: aiTuning,
         flagState,
         raceStarted: canMove,
         totalLaps: this.totalLaps,
         stepIndex,
-        agentPaceOffset: a.spec.skillBias,
+        agentPaceOffset: r.spec.skillBias,
         dt,
       });
 
-      // Trigger AI pit stop into box when crossing near pit entry & planning to pit
       if (cmd.pitRequest && !v.pitting && v.s > track.totalLength * 0.94) {
         v.inPitLane = true;
         if (v.s > track.totalLength * 0.975) {
@@ -308,7 +333,6 @@ export class AiFieldManager {
         }
       }
 
-      // Compute nearest car ahead for aerodynamic wake/slipstream
       let leadGapM = Infinity;
       let leadLatDelta = 0;
       for (let j = 0; j < allCars.length; j++) {
@@ -350,7 +374,6 @@ export class AiFieldManager {
         trackEvolution.recordCarPass(v.progressT, v.lateralOffsetM, Math.abs(v.forwardSpeedMs), 0.08, dt);
       }
 
-      // Crossing start/finish lap counting
       if (canMove && prevT > 0.72 && v.progressT < 0.28 && v.forwardSpeedMs >= -1) {
         if (!v.finished) {
           if (v.lapNumber >= this.totalLaps) {
@@ -363,26 +386,26 @@ export class AiFieldManager {
       }
 
       const wheelRad = Math.max(0.28, getCarEraSpec(this.currentEra).wheelRadiusRear);
-      a.wheelSpin += (v.forwardSpeedMs / wheelRad) * dt;
-      a.steerVisual = THREE.MathUtils.clamp(cmd.steer * 0.3, -0.32, 0.32);
+      r.wheelSpin += (v.forwardSpeedMs / wheelRad) * dt;
+      r.steerVisual = THREE.MathUtils.clamp(cmd.steer * 0.3, -0.32, 0.32);
     }
   }
 
   public syncVisuals(alpha: number, nightFactor: number, rainBlink: boolean): void {
     if (!this.track || !this.group.visible) return;
-    for (let i = 0; i < this.agents.length; i++) {
-      this.syncAgentVisual(this.agents[i], this.track, alpha, nightFactor, rainBlink);
+    for (let i = 0; i < this.rivals.length; i++) {
+      this.syncRivalVisual(this.rivals[i], this.track, alpha, nightFactor, rainBlink);
     }
   }
 
-  private syncAgentVisual(
-    a: AiAgentRuntime,
+  private syncRivalVisual(
+    r: RivalRuntime,
     track: TrackData,
     alpha: number,
     nightFactor: number,
     rainBlink: boolean
   ): void {
-    const v = a.vehicle;
+    const v = r.vehicle;
     if (!v) return;
     getInterpolatedPose(v, alpha, _poseScratch);
 
@@ -394,16 +417,16 @@ export class AiFieldManager {
     const s0 = track.samples[i0];
     const s1 = track.samples[i1];
 
-    a.position.set(_poseScratch.x, _poseScratch.y + 0.028, _poseScratch.z);
-    a.forward.set(Math.sin(_poseScratch.heading), 0, Math.cos(_poseScratch.heading)).normalize();
+    r.position.set(_poseScratch.x, _poseScratch.y + 0.028, _poseScratch.z);
+    r.forward.set(Math.sin(_poseScratch.heading), 0, Math.cos(_poseScratch.heading)).normalize();
     _vNormal.copy(s0.normal).lerp(s1.normal, segT).normalize();
-    _vFwd.crossVectors(_vNormal, a.forward).normalize();
+    _vFwd.crossVectors(_vNormal, r.forward).normalize();
     _alignedFwd.crossVectors(_vFwd, _vNormal).normalize();
     _lookMat.makeBasis(_vFwd, _vNormal, _alignedFwd);
-    a.quaternion.setFromRotationMatrix(_lookMat);
+    r.quaternion.setFromRotationMatrix(_lookMat);
 
-    a.rig.group.position.copy(a.position);
-    a.rig.group.quaternion.copy(a.quaternion);
+    r.rig.group.position.copy(r.position);
+    r.rig.group.quaternion.copy(r.quaternion);
     _wheelLoadsScratch[0] = v.wheels[0].normalLoadN;
     _wheelLoadsScratch[1] = v.wheels[1].normalLoadN;
     _wheelLoadsScratch[2] = v.wheels[2].normalLoadN;
@@ -417,10 +440,10 @@ export class AiFieldManager {
     _wheelBumpsScratch[2] = v.wheels[2].bumpOffsetM ?? 0;
     _wheelBumpsScratch[3] = v.wheels[3].bumpOffsetM ?? 0;
     const rideDeltaM = ((v.rideHeightMm ?? 28) - 28) * 0.001;
-    a.rig.updateVisuals(
-      a.wheelSpin,
-      a.steerVisual,
-      a.memory?.cachedCmd.brake > 0.15,
+    r.rig.updateVisuals(
+      r.wheelSpin,
+      r.steerVisual,
+      r.memory?.cachedCmd.brake > 0.15,
       nightFactor,
       v.pitch,
       v.roll,
@@ -431,8 +454,6 @@ export class AiFieldManager {
       _wheelBumpsScratch,
       rideDeltaM
     );
-    void _up;
-    void _vRight;
   }
 
   public getPlayerPosition(
@@ -441,8 +462,8 @@ export class AiFieldManager {
     playerFinishTimeMs: number | null
   ): number {
     let pos = 1;
-    for (let i = 0; i < this.agents.length; i++) {
-      const v = this.agents[i].vehicle;
+    for (let i = 0; i < this.rivals.length; i++) {
+      const v = this.rivals[i].vehicle;
       if (!v) continue;
       if (playerFinished && v.finished) {
         if ((v.finishTimeMs ?? 0) < (playerFinishTimeMs ?? 0)) pos++;
@@ -480,19 +501,19 @@ export class AiFieldManager {
         pitting: playerPitting,
         penaltySeconds: playerPenaltySeconds,
       },
-      ...this.agents
-        .filter((a) => Boolean(a.vehicle))
-        .map((a) => ({
-          id: a.spec.id,
-          name: a.spec.name,
-          color: a.spec.livery.primary,
+      ...this.rivals
+        .filter((r) => Boolean(r.vehicle))
+        .map((r) => ({
+          id: r.spec.id,
+          name: r.spec.name,
+          color: r.spec.livery.primary,
           isPlayer: false,
-          lap: a.vehicle.lapNumber,
-          progressT: a.vehicle.progressT,
-          totalDistance: a.vehicle.totalDistance,
-          finished: a.vehicle.finished,
-          finishTimeMs: a.vehicle.finishTimeMs,
-          pitting: a.vehicle.pitting,
+          lap: r.vehicle.lapNumber,
+          progressT: r.vehicle.progressT,
+          totalDistance: r.vehicle.totalDistance,
+          finished: r.vehicle.finished,
+          finishTimeMs: r.vehicle.finishTimeMs,
+          pitting: r.vehicle.pitting,
           penaltySeconds: 0,
         })),
     ];
@@ -516,8 +537,10 @@ export class AiFieldManager {
   }
 
   public dispose(): void {
-    for (const a of this.agents) {
-      a.rig.dispose();
+    this.disposed = true;
+    ++this.eraLoadSeq;
+    for (const r of this.rivals) {
+      r.rig.dispose();
     }
   }
 }

@@ -184,20 +184,20 @@ function buildBroadleafGeometries(pool: TrackAssetPool) {
 
   const canopyGeo = pool.getGeometry('foliage:broadleafCanopy', () => {
     const clusters = [
-      { r: 1.75, sx: 1.15, sy: 0.85, sz: 1.1, x: 0, y: 4.75, z: 0, seed: 1.1 },
-      { r: 1.38, sx: 1.1, sy: 0.88, sz: 1.05, x: -1.15, y: 4.35, z: 0.45, seed: 2.7 },
-      { r: 1.32, sx: 1.08, sy: 0.86, sz: 1.12, x: 1.1, y: 4.4, z: -0.5, seed: 4.3 },
-      { r: 1.25, sx: 1.05, sy: 0.9, sz: 1.05, x: 0.25, y: 4.25, z: 1.1, seed: 6.2 },
-      { r: 1.28, sx: 1.12, sy: 0.82, sz: 1.02, x: -0.35, y: 5.55, z: -0.25, seed: 8.4 },
-      { r: 1.05, sx: 1.0, sy: 0.92, sz: 1.0, x: 0.65, y: 5.35, z: 0.55, seed: 10.1 },
+      { r: 1.78, sx: 1.18, sy: 0.84, sz: 1.12, x: 0, y: 4.78, z: 0, seed: 1.1 },
+      { r: 1.4, sx: 1.12, sy: 0.86, sz: 1.08, x: -1.18, y: 4.32, z: 0.48, seed: 2.7 },
+      { r: 1.34, sx: 1.1, sy: 0.85, sz: 1.14, x: 1.14, y: 4.42, z: -0.52, seed: 4.3 },
+      { r: 1.28, sx: 1.06, sy: 0.88, sz: 1.06, x: 0.25, y: 4.22, z: 1.15, seed: 6.2 },
+      { r: 1.32, sx: 1.14, sy: 0.82, sz: 1.04, x: -0.35, y: 5.58, z: -0.28, seed: 8.4 },
+      { r: 1.08, sx: 1.04, sy: 0.9, sz: 1.04, x: 0.68, y: 5.38, z: 0.58, seed: 10.1 },
     ];
     const parts: THREE.BufferGeometry[] = [];
     clusters.forEach((c) => {
-      const ico = new THREE.IcosahedronGeometry(c.r, 1);
+      const ico = new THREE.IcosahedronGeometry(c.r, 2);
       ico.scale(c.sx, c.sy, c.sz);
-      displaceOrganic(ico, 0.24, 0.18, 0.24, c.seed);
+      displaceOrganic(ico, 0.2, 0.16, 0.2, c.seed);
       ico.translate(c.x, c.y, c.z);
-      parts.push(bakePartForMerge(ico, 0xffffff, 0.54, 1.08, 3.2, 6.4));
+      parts.push(bakePartForMerge(ico, 0xffffff, 0.52, 1.08, 3.2, 6.4));
       ico.dispose();
     });
     const merged = mergeGeometries(parts);
@@ -281,7 +281,7 @@ function buildPalmGeometries(pool: TrackAssetPool) {
       blade.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
       blade.setIndex(indices);
       blade.computeVertexNormals();
-      const nonIdx = blade.toNonIndexed();
+      const nonIdx = blade.index ? blade.toNonIndexed() : blade.clone();
       const posAttr = nonIdx.attributes.position as THREE.BufferAttribute;
       nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(posAttr.count * 2), 2));
       nonIdx.rotateY(yaw);
@@ -298,111 +298,116 @@ function buildPalmGeometries(pool: TrackAssetPool) {
   return { trunkGeo, frondGeo };
 }
 
-function buildCrossImpostorGeo(
-  pool: TrackAssetPool,
-  key: string,
-  width: number,
-  height: number,
-  trunkHex: number,
-  canopyHex: number
-): THREE.BufferGeometry {
-  return pool.getGeometry(key, () => {
-    const p1 = new THREE.PlaneGeometry(width, height, 1, 2);
-    p1.translate(0, height * 0.5, 0);
-    const p2 = new THREE.PlaneGeometry(width, height, 1, 2);
-    p2.rotateY(Math.PI * 0.5);
-    p2.translate(0, height * 0.5, 0);
-
-    const paintImpostor = (geo: THREE.BufferGeometry) => {
-      const nonIdx = geo.toNonIndexed();
-      const pos = nonIdx.attributes.position as THREE.BufferAttribute;
-      const col = new Float32Array(pos.count * 3);
-      const cTrunk = new THREE.Color(trunkHex);
-      const cLeaf = new THREE.Color(canopyHex);
-      const cTmp = new THREE.Color();
-      for (let i = 0; i < pos.count; i++) {
-        const yFrac = Math.max(0, Math.min(1, pos.getY(i) / Math.max(0.1, height)));
-        if (yFrac < 0.24) {
-          cTmp.copy(cTrunk).multiplyScalar(0.8 + yFrac * 0.6);
-        } else {
-          cTmp.copy(cLeaf).multiplyScalar(0.62 + (yFrac - 0.24) * 0.62);
-        }
-        col[i * 3] = cTmp.r;
-        col[i * 3 + 1] = cTmp.g;
-        col[i * 3 + 2] = cTmp.b;
-      }
-      nonIdx.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      nonIdx.computeVertexNormals();
-      for (const k of Object.keys(nonIdx.attributes)) {
-        if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') {
-          nonIdx.deleteAttribute(k);
-        }
-      }
-      return nonIdx;
-    };
-
-    const g1 = paintImpostor(p1);
-    const g2 = paintImpostor(p2);
-    const merged = mergeGeometries([g1, g2]);
-    p1.dispose();
-    p2.dispose();
-    g1.dispose();
-    g2.dispose();
-    return merged;
-  });
-}
-
 function buildMidTreeGeometries(pool: TrackAssetPool) {
   const pineMidGeo = pool.getGeometry('foliage:pineMid', () => {
     const trunk = new THREE.CylinderGeometry(0.16, 0.34, 2.4, 5);
     trunk.translate(0, 1.2, 0);
-    const cone = new THREE.ConeGeometry(2.25, 7.2, 6, 1);
-    cone.translate(0, 5.4, 0);
+    const coneLow = new THREE.ConeGeometry(2.35, 4.2, 7, 1);
+    coneLow.translate(0, 4.1, 0);
+    const coneTop = new THREE.ConeGeometry(1.55, 4.4, 7, 1);
+    coneTop.translate(0, 6.9, 0);
     const merged = mergeGeometries([
       bakePartForMerge(trunk, 0x452e1e, 0.72, 0.96, 0, 2.4),
-      bakePartForMerge(cone, 0xffffff, 0.56, 1.06, 1.8, 9.0),
+      bakePartForMerge(coneLow, 0xffffff, 0.54, 1.0, 2.0, 6.2),
+      bakePartForMerge(coneTop, 0xffffff, 0.65, 1.08, 4.7, 9.1),
     ]);
     trunk.dispose();
-    cone.dispose();
+    coneLow.dispose();
+    coneTop.dispose();
     return merged;
   });
 
   const broadleafMidGeo = pool.getGeometry('foliage:broadleafMid', () => {
     const trunk = new THREE.CylinderGeometry(0.22, 0.42, 3.0, 5);
     trunk.translate(0, 1.5, 0);
-    const crown = new THREE.IcosahedronGeometry(2.35, 0);
-    crown.scale(1.12, 0.85, 1.12);
-    crown.translate(0, 4.75, 0);
+    const crownA = new THREE.IcosahedronGeometry(2.15, 1);
+    crownA.scale(1.18, 0.85, 1.12);
+    crownA.translate(0, 4.7, 0);
+    const crownB = new THREE.IcosahedronGeometry(1.45, 1);
+    crownB.scale(1.1, 0.85, 1.1);
+    crownB.translate(0.95, 5.1, -0.45);
     const merged = mergeGeometries([
       bakePartForMerge(trunk, 0x523a28, 0.7, 0.96, 0, 3.0),
-      bakePartForMerge(crown, 0xffffff, 0.54, 1.06, 2.8, 6.8),
+      bakePartForMerge(crownA, 0xffffff, 0.54, 1.06, 2.8, 6.8),
+      bakePartForMerge(crownB, 0xffffff, 0.62, 1.08, 3.4, 6.8),
     ]);
     trunk.dispose();
-    crown.dispose();
+    crownA.dispose();
+    crownB.dispose();
     return merged;
   });
 
   const palmMidGeo = pool.getGeometry('foliage:palmMid', () => {
     const trunk = new THREE.CylinderGeometry(0.2, 0.32, 7.2, 5);
     trunk.translate(0.18, 3.6, 0);
-    const crown1 = new THREE.BoxGeometry(4.6, 0.45, 0.95);
-    crown1.translate(0.2, 7.3, 0);
-    const crown2 = new THREE.BoxGeometry(0.95, 0.45, 4.6);
-    crown2.translate(0.2, 7.3, 0);
-    const merged = mergeGeometries([
-      bakePartForMerge(trunk, 0x735842, 0.75, 1.0, 0, 7.2),
-      bakePartForMerge(crown1, 0x3b7228, 0.72, 1.08, 7.0, 7.6),
-      bakePartForMerge(crown2, 0x458531, 0.72, 1.08, 7.0, 7.6),
-    ]);
+    const parts: THREE.BufferGeometry[] = [bakePartForMerge(trunk, 0x735842, 0.75, 1.0, 0, 7.2)];
     trunk.dispose();
-    crown1.dispose();
-    crown2.dispose();
+    for (let f = 0; f < 5; f++) {
+      const frond = new THREE.ConeGeometry(0.55, 3.2, 3);
+      frond.rotateX(Math.PI * 0.58);
+      frond.translate(0, 0, 1.4);
+      frond.rotateY((f / 5) * Math.PI * 2);
+      frond.translate(0.18, 7.35, 0);
+      parts.push(bakePartForMerge(frond, f % 2 === 0 ? 0x3b7228 : 0x458531, 0.72, 1.08, 6.4, 8.2));
+      frond.dispose();
+    }
+    const merged = mergeGeometries(parts);
+    parts.forEach((p) => p.dispose());
     return merged;
   });
 
-  const pineFarGeo = buildCrossImpostorGeo(pool, 'foliage:pineFar', 4.4, 9.2, 0x402a1b, 0x264b26);
-  const broadleafFarGeo = buildCrossImpostorGeo(pool, 'foliage:broadleafFar', 4.8, 7.2, 0x4d3624, 0x375f28);
-  const palmFarGeo = buildCrossImpostorGeo(pool, 'foliage:palmFar', 4.8, 8.2, 0x6b513b, 0x457c2d);
+  // Far-distance 3D low-poly tree silhouettes (~18-24 tris per tree — eliminates flat solid rectangles on horizon ridges)
+  const pineFarGeo = pool.getGeometry('foliage:pineFar3d', () => {
+    const trunk = new THREE.CylinderGeometry(0.18, 0.34, 2.4, 4);
+    trunk.translate(0, 1.2, 0);
+    const coneA = new THREE.ConeGeometry(2.4, 4.6, 5, 1);
+    coneA.translate(0, 4.3, 0);
+    const coneB = new THREE.ConeGeometry(1.5, 4.2, 5, 1);
+    coneB.translate(0, 7.1, 0);
+    const merged = mergeGeometries([
+      bakePartForMerge(trunk, 0x452e1e, 0.72, 0.96, 0, 2.4),
+      bakePartForMerge(coneA, 0xffffff, 0.55, 1.02, 2.0, 6.6),
+      bakePartForMerge(coneB, 0xffffff, 0.65, 1.1, 5.0, 9.2),
+    ]);
+    trunk.dispose();
+    coneA.dispose();
+    coneB.dispose();
+    return merged;
+  });
+
+  const broadleafFarGeo = pool.getGeometry('foliage:broadleafFar3d', () => {
+    const trunk = new THREE.CylinderGeometry(0.22, 0.4, 2.9, 4);
+    trunk.translate(0, 1.45, 0);
+    const crown = new THREE.IcosahedronGeometry(2.35, 0);
+    crown.scale(1.16, 0.86, 1.12);
+    crown.translate(0, 4.85, 0);
+    const merged = mergeGeometries([
+      bakePartForMerge(trunk, 0x523a28, 0.7, 0.96, 0, 2.9),
+      bakePartForMerge(crown, 0xffffff, 0.56, 1.08, 2.8, 6.9),
+    ]);
+    trunk.dispose();
+    crown.dispose();
+    return merged;
+  });
+
+  const palmFarGeo = pool.getGeometry('foliage:palmFar3d', () => {
+    const trunk = new THREE.CylinderGeometry(0.2, 0.32, 7.2, 4);
+    trunk.translate(0.18, 3.6, 0);
+    const parts: THREE.BufferGeometry[] = [bakePartForMerge(trunk, 0x735842, 0.75, 1.0, 0, 7.2)];
+    trunk.dispose();
+    for (let f = 0; f < 4; f++) {
+      const frond = new THREE.ConeGeometry(0.48, 3.0, 3);
+      frond.rotateX(Math.PI * 0.56);
+      frond.translate(0, 0, 1.35);
+      frond.rotateY((f / 4) * Math.PI * 2 + 0.35);
+      frond.translate(0.18, 7.35, 0);
+      parts.push(bakePartForMerge(frond, 0x458531, 0.72, 1.08, 6.4, 8.2));
+      frond.dispose();
+    }
+    const merged = mergeGeometries(parts);
+    parts.forEach((p) => p.dispose());
+    return merged;
+  });
 
   return {
     pineMidGeo,
@@ -577,38 +582,53 @@ function buildTireStackGeometry(pool: TrackAssetPool): THREE.BufferGeometry {
 
 function buildFloodlightGeometries(pool: TrackAssetPool) {
   const mastGeo = pool.getGeometry('prop:floodMast', () => {
-    const plinth = new THREE.CylinderGeometry(0.36, 0.44, 0.7, 8);
-    plinth.translate(0, 0.35, 0);
-    const shaft = new THREE.CylinderGeometry(0.12, 0.24, 9.6, 8);
-    shaft.translate(0, 5.1, 0);
-    const boom = new THREE.BoxGeometry(0.18, 0.22, 1.85);
-    boom.rotateX(-0.22);
-    boom.translate(0, 9.95, 0.72);
+    const plinth = new THREE.CylinderGeometry(0.32, 0.4, 0.65, 10);
+    plinth.translate(0, 0.325, 0);
+
+    // Sweeping curved silver tubular light pole arching smoothly inward over track verge
+    const poleCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(0, 0.55, 0),
+      new THREE.Vector3(0, 9.6, 0.12),
+      new THREE.Vector3(0, 10.75, 2.65)
+    );
+    const curvedTube = new THREE.TubeGeometry(poleCurve, 14, 0.135, 8, false);
+    const bannerArm = new THREE.BoxGeometry(0.08, 0.08, 1.35);
+    bannerArm.translate(0, 7.65, 0.72);
+    const bannerLowerArm = new THREE.BoxGeometry(0.07, 0.07, 1.35);
+    bannerLowerArm.translate(0, 4.95, 0.72);
+
     const merged = mergeGeometries([
-      bakePartForMerge(plinth, 0x64748b, 0.85, 1.0, 0, 0.7),
-      bakePartForMerge(shaft, 0x475569, 0.9, 1.0, 0.7, 9.9),
-      bakePartForMerge(boom, 0x334155, 0.95, 1.0, 9.6, 10.3),
+      bakePartForMerge(plinth, 0x94a3b8, 0.88, 1.0, 0, 0.65),
+      bakePartForMerge(curvedTube, 0xd8e1eb, 0.92, 1.05, 0.5, 10.8),
+      bakePartForMerge(bannerArm, 0x94a3b8, 0.9, 1.0, 7.5, 7.8),
+      bakePartForMerge(bannerLowerArm, 0x94a3b8, 0.9, 1.0, 4.8, 5.1),
     ]);
     plinth.dispose();
-    shaft.dispose();
-    boom.dispose();
+    curvedTube.dispose();
+    bannerArm.dispose();
+    bannerLowerArm.dispose();
     return merged;
   });
 
   const housingGeo = pool.getGeometry('prop:floodHousing', () => {
-    const hood = new THREE.BoxGeometry(2.15, 0.56, 0.65);
-    hood.rotateX(0.38);
+    const hood = new THREE.BoxGeometry(1.95, 0.42, 0.62);
+    hood.rotateX(0.34);
     return hood;
   });
 
   const lampGeo = pool.getGeometry('prop:floodLampArray', () => {
-    const face = new THREE.BoxGeometry(1.92, 0.42, 0.14);
-    face.rotateX(0.38);
-    face.translate(0, -0.05, 0.28);
+    const face = new THREE.BoxGeometry(1.85, 0.34, 0.24);
+    face.rotateX(0.34);
+    face.translate(0, -0.05, 0.22);
     return face;
   });
 
-  return { mastGeo, housingGeo, lampGeo };
+  const poleBannerGeo = pool.getGeometry(
+    'prop:poleBannerVert',
+    () => new THREE.BoxGeometry(0.06, 2.58, 1.16)
+  );
+
+  return { mastGeo, housingGeo, lampGeo, poleBannerGeo };
 }
 
 function buildMarshalPostGeometries(pool: TrackAssetPool) {
@@ -642,8 +662,44 @@ function buildMarshalPostGeometries(pool: TrackAssetPool) {
 }
 
 /**
+ * Multi-part merged human spectator silhouette (seated legs, torso, shoulders, neck & head)
+ * with baked per-vertex AO so instanced crowd colors read cleanly at speed.
+ */
+export function buildCompositeSpectatorGeometry(pool: TrackAssetPool): THREE.BufferGeometry {
+  return pool.getGeometry('prop:spectator', () => {
+    const legs = new THREE.CylinderGeometry(0.14, 0.16, 0.34, 6);
+    legs.scale(1.15, 1, 1.05);
+    legs.translate(0, 0.17, 0.08);
+    const torso = new THREE.CylinderGeometry(0.22, 0.18, 0.44, 7);
+    torso.scale(1.05, 1, 0.68);
+    torso.translate(0, 0.52, -0.02);
+    const shoulders = new THREE.SphereGeometry(0.22, 8, 6);
+    shoulders.scale(1.18, 0.45, 0.72);
+    shoulders.translate(0, 0.69, -0.02);
+    const head = new THREE.SphereGeometry(0.12, 8, 6);
+    head.translate(0, 0.88, 0.0);
+    const cap = new THREE.BoxGeometry(0.2, 0.04, 0.14);
+    cap.translate(0, 0.96, 0.05);
+
+    const merged = mergeGeometries([
+      bakePartForMerge(legs, 0x64748b, 0.55, 0.78, 0, 0.34),
+      bakePartForMerge(torso, 0xffffff, 0.78, 1.0, 0.3, 0.74),
+      bakePartForMerge(shoulders, 0xffffff, 0.88, 1.04, 0.6, 0.78),
+      bakePartForMerge(head, 0xd8b49a, 0.85, 1.04, 0.74, 1.0),
+      bakePartForMerge(cap, 0xffffff, 0.82, 1.0, 0.94, 0.98),
+    ]);
+    legs.dispose();
+    torso.dispose();
+    shoulders.dispose();
+    head.dispose();
+    cap.dispose();
+    return merged;
+  });
+}
+
+/**
  * Adds an architectural tiered grandstand with cantilevered steel truss columns, shade canopy,
- * sponsor fascia wall, and seated spectator crowd at (x, y, z) rotated by `yaw`.
+ * front safety balustrade, staircase aisles, sponsor fascia wall, and seated spectator crowd.
  */
 function buildGrandstandGroup(
   pool: TrackAssetPool,
@@ -652,12 +708,25 @@ function buildGrandstandGroup(
   textures: ProceduralTexturePack,
   deviceIsMobile: boolean,
   lengthM: number,
-  imPrefix: string
+  imPrefix: string,
+  variantIdx = 0
 ): THREE.Group {
   const standGroup = new THREE.Group();
+  const roofPitch = variantIdx % 2 === 0 ? -0.13 : -0.07;
+  const roofY = variantIdx % 2 === 0 ? 10.65 : 10.15;
+  const roofColorHex = variantIdx === 1 ? 0xcbd5e1 : variantIdx === 2 ? 0xdbeafe : 0xe2e8f0;
+
+  const standWallConcreteMat = pool.getMaterial(
+    'prop:standConcreteWall',
+    () => new THREE.MeshStandardMaterial({ map: textures.concreteMap, color: 0xd8dee6, roughness: 0.86 })
+  );
+  const bannerTiledMat = pool.getMaterial(
+    'prop:bannerTiled',
+    () => new THREE.MeshStandardMaterial({ map: textures.bannerMapTiled, roughness: 0.55 })
+  );
 
   const wallGeo = pool.getGeometry(`prop:standWall:${lengthM}`, () => new THREE.BoxGeometry(2.0, 2.1, lengthM));
-  const wall = new THREE.Mesh(wallGeo, bannerMat);
+  const wall = new THREE.Mesh(wallGeo, standWallConcreteMat);
   wall.position.set(0, 1.05, 0);
   wall.castShadow = !deviceIsMobile;
   wall.receiveShadow = true;
@@ -685,9 +754,31 @@ function buildGrandstandGroup(
     standGroup.add(tier);
   }
 
-  // Steel A-frame rear support columns + cantilevered roof truss arms
+  // Front safety balustrade rail along tier 0 & vertical concrete stairwell aisles
+  const railGeo = pool.getGeometry(`prop:standRail:${lengthM}`, () => new THREE.BoxGeometry(0.1, 0.85, lengthM - 1));
+  const rail = new THREE.Mesh(railGeo, gantryMat);
+  rail.position.set(-0.92, 2.75, 0);
+  standGroup.add(rail);
+
+  const aisleGeo = pool.getGeometry('prop:standAisle', () => {
+    const g = new THREE.BoxGeometry(10.8, 0.22, 1.35);
+    g.rotateZ(-0.42);
+    return g;
+  });
+  for (const az of [-lengthM * 0.26, lengthM * 0.26]) {
+    const aisle = new THREE.Mesh(aisleGeo, concreteMat);
+    aisle.position.set(-5.8, 4.1, az);
+    standGroup.add(aisle);
+  }
+
+  // Steel A-frame rear support columns + cantilevered roof truss arms + diagonal knee braces
   const colGeo = pool.getGeometry('prop:standCol', () => new THREE.CylinderGeometry(0.18, 0.22, 10.6, 8));
   const trussArmGeo = pool.getGeometry('prop:standTrussArm', () => new THREE.BoxGeometry(12.2, 0.28, 0.26));
+  const braceGeo = pool.getGeometry('prop:standBrace', () => {
+    const b = new THREE.BoxGeometry(0.18, 3.8, 0.18);
+    b.rotateZ(-0.68);
+    return b;
+  });
   const colStep = lengthM > 60 ? 11 : 9.5;
   const halfSpan = Math.floor((lengthM - 10) * 0.5);
   for (let cz = -halfSpan; cz <= halfSpan; cz += colStep) {
@@ -696,53 +787,57 @@ function buildGrandstandGroup(
     standGroup.add(col);
 
     const arm = new THREE.Mesh(trussArmGeo, gantryMat);
-    arm.position.set(-6.0, 10.4, cz);
-    arm.rotation.z = -0.13;
+    arm.position.set(-6.0, roofY - 0.25, cz);
+    arm.rotation.z = roofPitch;
     standGroup.add(arm);
+
+    const brace = new THREE.Mesh(braceGeo, gantryMat);
+    brace.position.set(-9.6, 8.6, cz);
+    standGroup.add(brace);
   }
 
-  // Shaded architectural canopy roof
+  // Shaded architectural canopy roof + crisp front valence accent
   const roofGeo = pool.getGeometry(`prop:standRoof:${lengthM}`, () => new THREE.BoxGeometry(13.4, 0.34, lengthM + 2));
   const roofMat = pool.getMaterial(
-    'prop:standRoof',
-    () => new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.45 })
+    `prop:standRoof:${variantIdx}`,
+    () => new THREE.MeshStandardMaterial({ color: roofColorHex, roughness: 0.35, metalness: 0.45 })
   );
   const roof = new THREE.Mesh(roofGeo, roofMat);
-  roof.position.set(-6.0, 10.65, 0);
-  roof.rotation.z = -0.13;
+  roof.position.set(-6.0, roofY, 0);
+  roof.rotation.z = roofPitch;
   roof.castShadow = !deviceIsMobile;
   standGroup.add(roof);
 
-  // Canopy front sponsor fascia strip
+  // Canopy front sponsor fascia strip (uses tiled banner so text never stretches horizontally)
   const fasciaGeo = pool.getGeometry(`prop:standFascia:${lengthM}`, () => new THREE.BoxGeometry(0.28, 0.85, lengthM + 2));
-  const fasciaMat = pool.getMaterial(
-    'prop:standFascia',
-    () => new THREE.MeshStandardMaterial({ map: textures.bannerMap, roughness: 0.5 })
-  );
-  const fascia = new THREE.Mesh(fasciaGeo, fasciaMat);
-  fascia.position.set(0.45, 9.75, 0);
+  const fascia = new THREE.Mesh(fasciaGeo, bannerTiledMat);
+  fascia.position.set(0.45, roofY - 0.9, 0);
   standGroup.add(fascia);
 
-  // Multi-color instanced spectator crowd
-  const spectatorGeo = pool.getGeometry('prop:spectator', () => new THREE.BoxGeometry(0.46, 0.72, 0.46));
+  // Multi-color instanced composite spectator crowd
+  const spectatorGeo = buildCompositeSpectatorGeometry(pool);
   const spectatorMat = pool.getMaterial(
     'prop:spectator',
-    () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 })
+    () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82 })
   );
   const crowdCount = deviceIsMobile
     ? Math.round(lengthM * 2.1)
     : Math.round(lengthM * 4.4);
   const crowd = pool.acquireInstancedMesh(imPrefix, spectatorGeo, spectatorMat, crowdCount, true);
   const dummy = new THREE.Object3D();
-  const palette = [0xef4444, 0x3b82f6, 0xfacc15, 0xf8fafc, 0x10b981, 0xf97316, 0x334155];
+  const palette = [0x1e3a5f, 0x334155, 0x991b1b, 0x0f766e, 0xd97706, 0xe2e8f0, 0x475569, 0x7c2d12, 0x1d4ed8];
   const col = new THREE.Color();
   for (let i = 0; i < crowdCount; i++) {
     const tierIdx = i % tiers;
-    const along = ((Math.floor(i / tiers) / (crowdCount / tiers)) - 0.5) * (lengthM - 5) + ((i * 17) % 7 - 3) * 0.08;
+    const along = ((Math.floor(i / tiers) / (crowdCount / tiers)) - 0.5) * (lengthM - 5) + (((i * 17) % 11) - 5) * 0.09;
+    const yawJitter = (((i * 29) % 13) - 6) * 0.04;
     dummy.position.set(-2.0 - tierIdx * 2.0, 2.7 + tierIdx * 0.95, along);
+    dummy.rotation.set(0, yawJitter, 0);
+    dummy.scale.set(0.95 + ((i * 7) % 5) * 0.025, 0.94 + ((i * 13) % 7) * 0.022, 1);
     dummy.updateMatrix();
     crowd.setMatrixAt(i, dummy.matrix);
-    col.setHex(palette[i % palette.length]);
+    col.setHex(palette[(i * 5 + tierIdx * 3) % palette.length]);
+    col.offsetHSL((((i * 11) % 7) - 3) * 0.008, 0, (((i * 19) % 7) - 3) * 0.022);
     crowd.setColorAt(i, col);
   }
   crowd.instanceMatrix.needsUpdate = true;
@@ -1069,6 +1164,26 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     group.add(signs);
   }
 
+  // Service Access Road Pads & Safety Marshal Aprons behind track barriers
+  if (marshalPostScratch.count > 0) {
+    const padGeo = pool.getGeometry('prop:marshalServicePad', () => {
+      const g = new THREE.BoxGeometry(4.4, 0.14, 7.6);
+      g.translate(0, 0.05, 0);
+      return g;
+    });
+    const padMat = pool.getMaterial(
+      'prop:marshalServicePadMat',
+      () => new THREE.MeshStandardMaterial({ map: textures.asphaltMap, color: 0x565f6b, roughness: 0.82 })
+    );
+    const pads = pool.acquireInstancedMesh('im:marshalServicePads', padGeo, padMat, marshalPostScratch.count);
+    for (let idx = 0; idx < marshalPostScratch.count; idx++) {
+      pads.setMatrixAt(idx, marshalPostScratch.list[idx]);
+    }
+    pads.instanceMatrix.needsUpdate = true;
+    pads.computeBoundingSphere();
+    group.add(pads);
+  }
+
   // ── 3. FIA Braking Distance Marker Boards (200m, 150m, 100m, 50m) + Chevrons + DRS Driven by TrackDesign ─
   const boardGeo = pool.getGeometry('prop:markerBoard', () => new THREE.BoxGeometry(1.24, 1.24, 0.14));
   const boardMats = [
@@ -1082,13 +1197,30 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     () => new THREE.MeshStandardMaterial({ map: textures.drsBoardMap, roughness: 0.38 })
   );
   const postGeo = pool.getGeometry('prop:signPostDual', () => {
-    const pL = new THREE.BoxGeometry(0.08, 1.7, 0.08);
-    pL.translate(-0.42, 0.85, 0);
-    const pR = new THREE.BoxGeometry(0.08, 1.7, 0.08);
-    pR.translate(0.42, 0.85, 0);
-    const merged = mergeGeometries([pL, pR]);
+    const footL = new THREE.BoxGeometry(0.22, 0.14, 0.24);
+    footL.translate(-0.42, 0.07, 0);
+    const footR = new THREE.BoxGeometry(0.22, 0.14, 0.24);
+    footR.translate(0.42, 0.07, 0);
+    const pL = new THREE.BoxGeometry(0.08, 1.88, 0.08);
+    pL.translate(-0.42, 0.94, 0);
+    const pR = new THREE.BoxGeometry(0.08, 1.88, 0.08);
+    pR.translate(0.42, 0.94, 0);
+    const braceL = new THREE.BoxGeometry(0.06, 1.42, 0.06);
+    braceL.rotateX(0.46);
+    braceL.translate(-0.42, 0.64, -0.32);
+    const braceR = new THREE.BoxGeometry(0.06, 1.42, 0.06);
+    braceR.rotateX(0.46);
+    braceR.translate(0.42, 0.64, -0.32);
+    const bezel = new THREE.BoxGeometry(1.36, 1.36, 0.08);
+    bezel.translate(0, 1.72, -0.05);
+    const merged = mergeGeometries([footL, footR, pL, pR, braceL, braceR, bezel]);
+    footL.dispose();
+    footR.dispose();
     pL.dispose();
     pR.dispose();
+    braceL.dispose();
+    braceR.dispose();
+    bezel.dispose();
     return merged;
   });
   const postMat = pool.getMaterial(
@@ -1263,6 +1395,51 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
   addInstancedGroup('im:signPosts', postGeo, postMat, 'signPosts');
   addInstancedGroup('im:chevrons', chevGeo, chevMat, 'chevrons');
 
+  // Corner Number Marker Boards (T1, T2...) mounted along apex approaches
+  if (design.corners.length > 0) {
+    const turnBoardGeo = pool.getGeometry('prop:turnNumBoard', () => new THREE.BoxGeometry(0.95, 0.72, 0.1));
+    const maxCorners = Math.min(20, design.corners.length);
+    for (let cIdx = 0; cIdx < maxCorners; cIdx++) {
+      const corner = design.corners[cIdx];
+      const tIdx = Math.floor((((corner.startT % 1) + 1) % 1) * n) % n;
+      const cs = samples[tIdx];
+      const cds = designSamples[tIdx];
+      const side: -1 | 1 = corner.direction > 0 ? 1 : -1;
+      const edgeW = side < 0 ? cds.halfWidthLeftM : cds.halfWidthRightM;
+      const off = side * (edgeW + 2.35);
+      if (!isOffsetClearOfTrack(samples, tIdx, off, trackHalfWidth + 2.2)) continue;
+
+      const labelNum = String(cIdx + 1);
+      const turnMat = pool.getMaterial(`prop:turnNumMat:${labelNum}`, () => {
+        const cv = document.createElement('canvas');
+        cv.width = 128;
+        cv.height = 96;
+        const ctx = cv.getContext('2d')!;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 128, 96);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(4, 4, 120, 88);
+        ctx.fillStyle = '#facc15';
+        ctx.font = '800 44px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`T${labelNum}`, 64, 50);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 });
+      });
+
+      const tx = cs.position.x + cs.right.x * off;
+      const tz = cs.position.z + cs.right.z * off;
+      const tYaw = Math.atan2(cs.tangent.x, cs.tangent.z);
+      const signMesh = new THREE.Mesh(turnBoardGeo, turnMat);
+      signMesh.position.set(tx, cs.position.y + 2.35, tz);
+      signMesh.rotation.y = tYaw;
+      group.add(signMesh);
+    }
+  }
+
   // ── 4. Multiple Architectural Sponsor Gantry Bridges ────────────────────────
   const bannerMat = pool.getMaterial(
     'prop:banner',
@@ -1300,16 +1477,40 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       brGroup.position.copy(brSample.position);
       brGroup.rotation.y = Math.atan2(brSample.tangent.x, brSample.tangent.z);
 
-      const colGeo = pool.getGeometry('prop:bridgeCol', () => new THREE.BoxGeometry(0.95, 7.6, 1.55));
-      const plinthGeo = pool.getGeometry('prop:bridgePlinth', () => new THREE.BoxGeometry(1.5, 1.1, 2.1));
+      const colGeo = pool.getGeometry('prop:bridgeTrussLeg', () => {
+        const legFront = new THREE.BoxGeometry(0.22, 7.6, 0.22);
+        legFront.translate(0, 3.8, 0.62);
+        const legBack = new THREE.BoxGeometry(0.22, 7.6, 0.22);
+        legBack.translate(0, 3.8, -0.62);
+        const legOut = new THREE.BoxGeometry(0.22, 7.6, 0.22);
+        legOut.translate(0.55, 3.8, 0);
+        const diag1 = new THREE.BoxGeometry(0.14, 0.14, 2.15);
+        diag1.rotateX(0.86);
+        diag1.translate(0, 2.4, 0);
+        const diag2 = new THREE.BoxGeometry(0.14, 0.14, 2.15);
+        diag2.rotateX(-0.86);
+        diag2.translate(0, 4.9, 0);
+        const horiz = new THREE.BoxGeometry(0.14, 0.16, 1.35);
+        horiz.translate(0, 3.65, 0);
+        const g = mergeGeometries([legFront, legBack, legOut, diag1, diag2, horiz]);
+        legFront.dispose();
+        legBack.dispose();
+        legOut.dispose();
+        diag1.dispose();
+        diag2.dispose();
+        horiz.dispose();
+        return g;
+      });
+      const plinthGeo = pool.getGeometry('prop:bridgePlinth', () => new THREE.BoxGeometry(1.65, 1.15, 2.2));
       const brL = new THREE.Mesh(colGeo, brMat);
-      brL.position.set(-runoffHalfWidth + 0.85, 3.8, 0);
+      brL.position.set(-runoffHalfWidth + 0.85, 0, 0);
+      brL.rotation.y = Math.PI;
       const brR = new THREE.Mesh(colGeo, brMat);
-      brR.position.set(runoffHalfWidth - 0.85, 3.8, 0);
+      brR.position.set(runoffHalfWidth - 0.85, 0, 0);
       const plL = new THREE.Mesh(plinthGeo, brMat);
-      plL.position.set(-runoffHalfWidth + 0.85, 0.55, 0);
+      plL.position.set(-runoffHalfWidth + 0.85, 0.57, 0);
       const plR = new THREE.Mesh(plinthGeo, brMat);
-      plR.position.set(runoffHalfWidth - 0.85, 0.55, 0);
+      plR.position.set(runoffHalfWidth - 0.85, 0.57, 0);
 
       const deckGeo = pool.getGeometry(
         'prop:bridgeDeck',
@@ -1326,16 +1527,25 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       const topTrim = new THREE.Mesh(trimGeo, gantryAccentMat);
       topTrim.position.set(0, 8.02, 0);
 
-      brGroup.add(brL, brR, plL, plR, deck, topTrim);
+      const railBarGeo = pool.getGeometry(
+        'prop:bridgeCatwalkRail',
+        () => new THREE.BoxGeometry(runoffHalfWidth * 2 - 0.8, 0.12, 0.12)
+      );
+      const railF = new THREE.Mesh(railBarGeo, brMat);
+      railF.position.set(0, 8.65, 1.05);
+      const railB = new THREE.Mesh(railBarGeo, brMat);
+      railB.position.set(0, 8.65, -1.05);
+
+      brGroup.add(brL, brR, plL, plR, deck, topTrim, railF, railB);
       group.add(brGroup);
     }
   }
 
   // ── 5. Additional Trackside Corner Grandstands with Shaded Canopies ─────────
   const extraStandSpecs = [
-    { frac: 0.24, side: -1, length: 48, key: 'im:crowdExtA' },
-    { frac: 0.58, side: 1, length: 48, key: 'im:crowdExtB' },
-    { frac: 0.84, side: -1, length: 48, key: 'im:crowdExtC' },
+    { frac: 0.24, side: -1, length: 48, key: 'im:crowdExtA', variant: 0 },
+    { frac: 0.58, side: 1, length: 56, key: 'im:crowdExtB', variant: 1 },
+    { frac: 0.84, side: -1, length: 42, key: 'im:crowdExtC', variant: 2 },
   ];
   for (const spec of extraStandSpecs) {
     const idx = Math.floor(n * spec.frac);
@@ -1363,20 +1573,61 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       textures,
       device.isMobileOrTablet,
       spec.length,
-      spec.key
+      spec.key,
+      spec.variant
     );
     stand.position.set(gx, groundY, gz);
     const yaw = Math.atan2(s.tangent.x, s.tangent.z) + (spec.side < 0 ? Math.PI : 0);
     stand.rotation.y = yaw;
     group.add(stand);
+
+    // Populate nearby grassy embankment slope beside each grandstand with casual spectators
+    if (!device.isMobileOrTablet && profile.biome !== 'street') {
+      const hillSpecGeo = buildCompositeSpectatorGeometry(pool);
+      const hillSpecMat = pool.getMaterial(
+        'prop:spectator',
+        () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82 })
+      );
+      const bankCount = 18;
+      const bankCrowd = pool.acquireInstancedMesh(`${spec.key}:hill`, hillSpecGeo, hillSpecMat, bankCount, true);
+      const bDummy = new THREE.Object3D();
+      const bCol = new THREE.Color();
+      const bPalette = [0x1e3a5f, 0xdc2626, 0xe2e8f0, 0xea580c, 0x0f766e, 0x334155];
+      for (let bi = 0; bi < bankCount; bi++) {
+        const sOff = (idx + Math.round((bi - bankCount * 0.5) * 1.4) + n) % n;
+        const bs = samples[sOff];
+        const bLat = spec.side * (18.5 + detRng(bi * 17 + idx) * 6.5);
+        const bx = bs.position.x + bs.right.x * bLat;
+        const bz = bs.position.z + bs.right.z * bLat;
+        const by = terrain.sampleHeight(bx, bz) - 0.04;
+        bDummy.position.set(bx, by, bz);
+        bDummy.rotation.set(0, Math.atan2(-bs.right.x * spec.side, -bs.right.z * spec.side), 0);
+        const sc = 0.94 + detRng(bi * 29 + idx) * 0.14;
+        bDummy.scale.set(sc, sc, sc);
+        bDummy.updateMatrix();
+        bankCrowd.setMatrixAt(bi, bDummy.matrix);
+        bCol.setHex(bPalette[(bi * 3 + spec.variant) % bPalette.length]);
+        bankCrowd.setColorAt(bi, bCol);
+      }
+      bankCrowd.instanceMatrix.needsUpdate = true;
+      if (bankCrowd.instanceColor) bankCrowd.instanceColor.needsUpdate = true;
+      bankCrowd.computeBoundingSphere();
+      group.add(bankCrowd);
+    }
   }
 
-  // ── 6. Realistic Cantilevered Floodlight Poles ──────────────────────────────
+  // ── 6. Curved Sweeping Silver Tubular Light Poles + Vertical Blue/Orange Banners ─
   pool.resetMatrixScratch('floodPoles');
   pool.resetMatrixScratch('floodLamps');
+  pool.resetMatrixScratch('poleBannersBlue');
+  pool.resetMatrixScratch('poleBannersOrange');
   const pDummy = new THREE.Object3D();
-  const poleInterval = Math.max(12, Math.floor(n / 44));
+  const poleInterval = Math.max(
+    10,
+    Math.floor(n / (profile.biome === 'desert' || profile.biome === 'street' ? 60 : 44))
+  );
 
+  let poleBannerIdx = 0;
   for (let i = 0; i < n; i += poleInterval) {
     const s = samples[i];
     const side = (i / poleInterval) % 2 === 0 ? 1 : -1;
@@ -1386,7 +1637,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     const px = s.position.x + s.right.x * offset;
     const pz = s.position.z + s.right.z * offset;
     const py = bridgeMask[i] ? s.position.y - 0.15 : Math.max(s.position.y - 0.2, terrain.sampleHeight(px, pz) - 0.12);
-    // Point boom arm inward toward track centerline
+    // Point curved arm inward toward track centerline
     const yaw = Math.atan2(-s.right.x * side, -s.right.z * side);
 
     pDummy.position.set(px, py, pz);
@@ -1396,26 +1647,41 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     pool.pushMatrixScratch('floodPoles', pDummy.matrix);
 
     pDummy.position.set(
-      px - s.right.x * side * 1.45,
-      py + 10.15,
-      pz - s.right.z * side * 1.45
+      px - s.right.x * side * 2.65,
+      py + 10.75,
+      pz - s.right.z * side * 2.65
     );
     pDummy.rotation.set(0, yaw, 0);
     pDummy.updateMatrix();
     pool.pushMatrixScratch('floodLamps', pDummy.matrix);
+
+    if (!bridgeMask[i]) {
+      pDummy.position.set(
+        px - s.right.x * side * 0.78,
+        py + 6.3,
+        pz - s.right.z * side * 0.78
+      );
+      pDummy.rotation.set(0, yaw, 0);
+      pDummy.updateMatrix();
+      pool.pushMatrixScratch(
+        poleBannerIdx % 2 === 0 ? 'poleBannersBlue' : 'poleBannersOrange',
+        pDummy.matrix
+      );
+      poleBannerIdx++;
+    }
   }
 
-  const { mastGeo, housingGeo, lampGeo } = buildFloodlightGeometries(pool);
+  const { mastGeo, housingGeo, lampGeo, poleBannerGeo } = buildFloodlightGeometries(pool);
   const poleScratch = pool.getMatrixScratch('floodPoles');
   const lampScratch = pool.getMatrixScratch('floodLamps');
   if (poleScratch.count > 0) {
     const mastMat = pool.getMaterial(
       'prop:floodMastMat',
-      () => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.65, roughness: 0.42 })
+      () => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.78, roughness: 0.26 })
     );
     const housingMat = pool.getMaterial(
       'prop:floodHousingMat',
-      () => new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.35 })
+      () => new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.68, roughness: 0.3 })
     );
 
     const masts = pool.acquireInstancedMesh('im:floodPoles', mastGeo, mastMat, poleScratch.count);
@@ -1439,6 +1705,46 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     housings.computeBoundingSphere();
     lamps.computeBoundingSphere();
     group.add(masts, housings, lamps);
+  }
+
+  const blueBannerScratch = pool.getMatrixScratch('poleBannersBlue');
+  if (blueBannerScratch.count > 0) {
+    const blueBannerMat = pool.getMaterial(
+      'prop:poleBannerBlueMat',
+      () => new THREE.MeshStandardMaterial({ map: textures.bannerVerticalBlueMap, roughness: 0.55, metalness: 0.1 })
+    );
+    const blueBanners = pool.acquireInstancedMesh(
+      'im:poleBannersBlue',
+      poleBannerGeo,
+      blueBannerMat,
+      blueBannerScratch.count
+    );
+    for (let i = 0; i < blueBannerScratch.count; i++) {
+      blueBanners.setMatrixAt(i, blueBannerScratch.list[i]);
+    }
+    blueBanners.instanceMatrix.needsUpdate = true;
+    blueBanners.computeBoundingSphere();
+    group.add(blueBanners);
+  }
+
+  const orangeBannerScratch = pool.getMatrixScratch('poleBannersOrange');
+  if (orangeBannerScratch.count > 0) {
+    const orangeBannerMat = pool.getMaterial(
+      'prop:poleBannerOrangeMat',
+      () => new THREE.MeshStandardMaterial({ map: textures.bannerVerticalOrangeMap, roughness: 0.55, metalness: 0.1 })
+    );
+    const orangeBanners = pool.acquireInstancedMesh(
+      'im:poleBannersOrange',
+      poleBannerGeo,
+      orangeBannerMat,
+      orangeBannerScratch.count
+    );
+    for (let i = 0; i < orangeBannerScratch.count; i++) {
+      orangeBanners.setMatrixAt(i, orangeBannerScratch.list[i]);
+    }
+    orangeBanners.instanceMatrix.needsUpdate = true;
+    orangeBanners.computeBoundingSphere();
+    group.add(orangeBanners);
   }
 
   // ── 7. Sculpted Rock Outcrops Along Cuttings & Ridges ───────────────────────
@@ -1502,15 +1808,15 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
   const groveCount =
     profile.biome === 'desert'
       ? device.isMobileOrTablet
-        ? 22
-        : 36
+        ? 24
+        : 40
       : profile.biome === 'street'
         ? device.isMobileOrTablet
           ? 24
-          : 40
+          : 42
         : device.isMobileOrTablet
-          ? 44
-          : 78;
+          ? 52
+          : 96;
 
   const treesPerGrove =
     profile.biome === 'desert'
@@ -1522,21 +1828,21 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
           ? 3
           : 4
         : device.isMobileOrTablet
-          ? 4
-          : 7;
+          ? 5
+          : 9;
 
   const groveStep = Math.max(2, Math.floor(n / groveCount));
   for (let i = 0; i < n; i += groveStep) {
     if (bridgeMask[i]) continue;
     const s = samples[i];
     const side = (Math.floor(i / groveStep) % 2 === 0 ? 1 : -1) * (detRng(i + 5) > 0.2 ? 1 : -1);
-    const centerDist = 26 + detRng(i + 11) * 105;
+    const centerDist = 26 + detRng(i + 11) * 112;
     const gx = s.position.x + s.right.x * side * centerDist;
     const gz = s.position.z + s.right.z * side * centerDist;
 
     for (let k = 0; k < treesPerGrove; k++) {
       const ang = detRng(i * 13 + k * 7) * Math.PI * 2;
-      const rad = detRng(i * 19 + k * 11) * 26;
+      const rad = detRng(i * 19 + k * 11) * 29;
       const tx = gx + Math.cos(ang) * rad;
       const tz = gz + Math.sin(ang) * rad;
 
@@ -1568,17 +1874,17 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
         x: tx,
         y: ty - 0.16,
         z: tz,
-        scale: 0.78 + detRng(i * 23 + k * 29) * 0.62,
+        scale: 0.78 + detRng(i * 23 + k * 29) * 0.64,
         yaw: detRng(i * 41 + k * 3) * Math.PI * 2,
         tiltX: (detRng(i * 47 + k) - 0.5) * 0.08,
         tiltZ: (detRng(i * 53 + k) - 0.5) * 0.08,
         kind,
       });
 
-      // Scatter wild shrubs around grove bases
-      if (profile.biome !== 'desert' && k % 2 === 0) {
-        const sx = tx + (detRng(i + k * 61) - 0.5) * 8;
-        const sz = tz + (detRng(i + k * 67) - 0.5) * 8;
+      // Scatter wild shrubs around grove bases (including dry desert scrub on arid circuits)
+      if (k % 2 === 0 && (profile.biome !== 'desert' || detRng(i + k * 43) > 0.42)) {
+        const sx = tx + (detRng(i + k * 61) - 0.5) * 9;
+        const sz = tz + (detRng(i + k * 67) - 0.5) * 9;
         if (terrain.sampleTrackDistance(sx, sz) > 16.5) {
           const sy = terrain.sampleHeight(sx, sz);
           if (!profile.hasWater || sy >= waterY + 0.4) {
@@ -1586,7 +1892,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
               x: sx,
               y: sy - 0.1,
               z: sz,
-              scale: 0.65 + detRng(i + k * 71) * 0.7,
+              scale: (profile.biome === 'desert' ? 0.52 : 0.65) + detRng(i + k * 71) * 0.68,
               yaw: detRng(i + k * 79) * Math.PI * 2,
             });
           }
@@ -1595,8 +1901,91 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     }
   }
 
-  // Scatter tall grass tufts near verges, embankments & meadow edges (non-desert)
-  if (profile.biome !== 'desert' && profile.customTheme !== 'glacier' && profile.customTheme !== 'caldera') {
+  // Additional sparse desert scrub & rocky verge bushes when desert biome
+  if (profile.biome === 'desert') {
+    const scrubTotal = device.isMobileOrTablet ? 40 : 85;
+    const sStep = Math.max(2, Math.floor(n / scrubTotal));
+    for (let i = 0; i < n; i += sStep) {
+      if (bridgeMask[i]) continue;
+      const s = samples[i];
+      const side = (i & 1) === 0 ? 1 : -1;
+      const dist = runoffHalfWidth + 6.5 + detRng(i * 4.3) * 32;
+      const sx = s.position.x + s.right.x * side * dist;
+      const sz = s.position.z + s.right.z * side * dist;
+      if (Math.hypot(sx - sf.position.x, sz - sf.position.z) < 55) continue;
+      if (terrain.sampleTrackDistance(sx, sz) < runoffHalfWidth + 4.5) continue;
+      const sy = terrain.sampleHeight(sx, sz);
+      if (profile.hasWater && sy < waterY + 0.5) continue;
+      shrubSpots.push({
+        x: sx,
+        y: sy - 0.1,
+        z: sz,
+        scale: 0.48 + detRng(i * 8.1) * 0.55,
+        yaw: detRng(i * 12.7) * Math.PI * 2,
+      });
+    }
+  }
+
+  // Paddock Hospitality Pavilions & Team Trailers tucked neatly behind pit straight
+  if (profile.biome !== 'street') {
+    pool.resetMatrixScratch('paddockHosp');
+    const hDummy = new THREE.Object3D();
+    const pitDir = design.pitSide;
+    for (let h = 0; h < 4; h++) {
+      const idx = (n - 8 + h * 4) % n;
+      if (bridgeMask[idx]) continue;
+      const s = samples[idx];
+      const lat = pitDir * (runoffHalfWidth + 24.5);
+      if (!isOffsetClearOfTrack(samples, idx, lat, trackHalfWidth + 18)) continue;
+      const hx = s.position.x + s.right.x * lat;
+      const hz = s.position.z + s.right.z * lat;
+      const hy = Math.max(s.position.y - 0.4, terrain.sampleHeight(hx, hz) - 0.15);
+      hDummy.position.set(hx, hy, hz);
+      hDummy.rotation.set(0, Math.atan2(s.tangent.x, s.tangent.z), 0);
+      hDummy.scale.set(1, 1, 1);
+      hDummy.updateMatrix();
+      pool.pushMatrixScratch('paddockHosp', hDummy.matrix);
+    }
+    const hospScratch = pool.getMatrixScratch('paddockHosp');
+    if (hospScratch.count > 0) {
+      const hospGeo = pool.getGeometry('prop:paddockHosp', () => {
+        const body = new THREE.BoxGeometry(6.8, 3.6, 13.5);
+        body.translate(0, 1.8, 0);
+        const roof = new THREE.BoxGeometry(7.6, 0.35, 14.3);
+        roof.translate(0, 3.75, 0);
+        const awning = new THREE.BoxGeometry(2.2, 0.14, 12.0);
+        awning.translate(-4.1, 2.7, 0);
+        const merged = mergeGeometries([
+          bakePartForMerge(body, 0xf1f5f9, 0.8, 1.0, 0, 3.6),
+          bakePartForMerge(roof, 0x334155, 0.85, 1.0, 3.5, 4.0),
+          bakePartForMerge(awning, 0x1e293b, 0.85, 1.0, 2.6, 2.8),
+        ]);
+        body.dispose();
+        roof.dispose();
+        awning.dispose();
+        return merged;
+      });
+      const hospMat = pool.getMaterial(
+        'prop:paddockHospMat',
+        () => new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.48, metalness: 0.25 })
+      );
+      const hospMesh = pool.acquireInstancedMesh('im:paddockHosp', hospGeo, hospMat, hospScratch.count);
+      hospMesh.castShadow = !device.isMobileOrTablet;
+      hospMesh.receiveShadow = true;
+      for (let idx = 0; idx < hospScratch.count; idx++) hospMesh.setMatrixAt(idx, hospScratch.list[idx]);
+      hospMesh.instanceMatrix.needsUpdate = true;
+      hospMesh.computeBoundingSphere();
+      group.add(hospMesh);
+    }
+  }
+
+  // Scatter tall grass tufts near verges, embankments & meadow edges (permanent non-desert circuits only)
+  if (
+    design.venueType !== 'street_circuit' &&
+    profile.biome !== 'desert' &&
+    profile.customTheme !== 'glacier' &&
+    profile.customTheme !== 'caldera'
+  ) {
     const tuftTotal = device.isMobileOrTablet ? 160 : 380;
     const tStep = Math.max(1, Math.floor(n / tuftTotal));
     for (let i = 0; i < n; i += tStep) {
@@ -1744,13 +2133,12 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     )
   );
   const farImpostorMat = pool.getMaterial(
-    'foliage:farImpostorMat',
+    'foliage:farLowPolyMat',
     () =>
       new THREE.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
         roughness: 0.94,
-        side: THREE.DoubleSide,
       })
   );
   const shrubMat = pool.getMaterial(
@@ -1896,11 +2284,19 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
         dummy.scale.setScalar(sp.scale);
         dummy.updateMatrix();
         shrubs.setMatrixAt(idx, dummy.matrix);
-        fCol.setRGB(
-          0.14 + detRng(colorSeed + 13) * 0.07,
-          0.25 + detRng(colorSeed + 29) * 0.1,
-          0.11 + detRng(colorSeed + 37) * 0.05
-        );
+        if (profile.biome === 'desert') {
+          fCol.setRGB(
+            0.34 + detRng(colorSeed + 13) * 0.1,
+            0.31 + detRng(colorSeed + 29) * 0.09,
+            0.19 + detRng(colorSeed + 37) * 0.06
+          );
+        } else {
+          fCol.setRGB(
+            0.14 + detRng(colorSeed + 13) * 0.07,
+            0.25 + detRng(colorSeed + 29) * 0.1,
+            0.11 + detRng(colorSeed + 37) * 0.05
+          );
+        }
         shrubs.setColorAt(idx, fCol);
       });
       shrubs.instanceMatrix.needsUpdate = true;

@@ -1,5 +1,6 @@
 import { SurfaceMaterial } from '../domain/vehicleState';
 import { getEraRuleset } from '../domain/rulesets';
+import { resolveWeatherProfile } from '../domain/weather';
 import { CarEraId, TireCompound, WeatherMode } from '../types/racing';
 
 export interface CompoundThermalSpec {
@@ -39,24 +40,25 @@ export const COMPOUND_SPECS: Record<TireCompound, CompoundThermalSpec> = {
 };
 
 export function getSurfaceBaseFriction(surface: SurfaceMaterial, weather: WeatherMode): number {
-  const wet = weather === 'Wet';
+  const wp = resolveWeatherProfile(weather);
+  const wetAmt = wp.wetness;
   switch (surface) {
     case 'groove':
-      return wet ? 0.84 : 1.08;
+      return 1.08 - wetAmt * 0.24;
     case 'rubber':
-      return wet ? 0.86 : 1.06;
+      return 1.06 - wetAmt * 0.20;
     case 'asphalt':
-      return wet ? 0.82 : 1.0;
+      return 1.0 - wetAmt * 0.18;
     case 'curb':
-      return wet ? 0.72 : 0.92;
+      return 0.92 - wetAmt * 0.20;
     case 'runoff':
-      return wet ? 0.78 : 0.95;
+      return 0.95 - wetAmt * 0.17;
     case 'wet_line':
-      return wet ? 0.9 : 0.94;
+      return 0.94 - wetAmt * 0.04;
     case 'puddle':
-      return wet ? 0.56 : 0.78;
+      return 0.78 - wetAmt * 0.22;
     case 'grass':
-      return wet ? 0.44 : 0.58;
+      return 0.58 - wetAmt * 0.14;
     case 'gravel':
       return 0.46;
   }
@@ -160,7 +162,8 @@ export function evaluateTirePatch(
 ): TireEvalResult {
   const spec = COMPOUND_SPECS[compound];
   const rules = getEraRuleset(eraId);
-  const ambientC = weather === 'Wet' ? 24 : weather === 'Overcast' ? 30 : 36;
+  const wp = resolveWeatherProfile(weather);
+  const ambientC = Math.max(20, Math.min(36, 36 - wp.wetness * 12 - wp.cloudCover * 6));
 
   // Apply tire carcass relaxation length when persistent wheel state is provided
   const relaxedSlipAngleRad =
@@ -175,7 +178,8 @@ export function evaluateTirePatch(
   // Slip energy heats tread; airflow and standing moisture cool it
   const slipWork =
     (Math.abs(relaxedSlipAngleRad) * 95 + Math.abs(relaxedSlipRatio) * 140) * Math.min(1, speedMs / 25);
-  const coolRate = (0.34 + speedMs * 0.014) * (weather === 'Wet' || surface === 'puddle' ? 1.8 : 1.0);
+  const wetCoolMult = surface === 'puddle' ? 1.8 : 1.0 + wp.wetness * 0.8;
+  const coolRate = (0.34 + speedMs * 0.014) * wetCoolMult;
   const dTemp = (slipWork - coolRate * (currentTempC - ambientC) * 0.145) * dt;
   const nextTempC = Math.max(ambientC, Math.min(134, currentTempC + dTemp));
 
@@ -183,7 +187,7 @@ export function evaluateTirePatch(
   const brakeTempPrev = options?.brakeTempC ?? 340;
   const brakeCmd = Math.max(0, Math.min(1, options?.brakeCmd ?? 0));
   const brakeHeatPower = brakeCmd * Math.min(1.4, Math.abs(speedMs) / 55) * 320;
-  const brakeCoolRate = (0.38 + Math.abs(speedMs) * 0.022) * (weather === 'Wet' ? 1.35 : 1.0);
+  const brakeCoolRate = (0.38 + Math.abs(speedMs) * 0.022) * (1.0 + wp.wetness * 0.35);
   const nextBrakeTempC = Math.max(
     ambientC + 25,
     Math.min(1150, brakeTempPrev + (brakeHeatPower - brakeCoolRate * (brakeTempPrev - (ambientC + 40)) * 0.22) * dt)
@@ -219,16 +223,13 @@ export function evaluateTirePatch(
       : 0.68 + Math.pow(Math.max(0, currentWear) / cliff, 1.65) * 0.26;
 
   // Rain/Dry crossover: slicks overheat less in wet but lose hydroplaning stability unless Soft clears cold puddles slightly better
-  const weatherMult =
-    weather === 'Wet'
-      ? compound === 'Soft'
-        ? 0.91
-        : compound === 'Medium'
-          ? 0.87
-          : 0.82
-      : weather === 'Overcast'
-        ? 0.99
-        : 1.0;
+  const compoundWetScale = compound === 'Soft' ? 0.91 : compound === 'Medium' ? 0.87 : 0.82;
+  const wetBlend = Math.min(1.25, wp.wetness * (0.9 + wp.rainIntensity * 0.25));
+  const weatherMult = wp.isWet
+    ? 1.0 - (1.0 - compoundWetScale) * wetBlend
+    : wp.id === 'Overcast'
+      ? 0.99
+      : 1.0;
 
   const grooveRubberBonus =
     surface === 'groove' || surface === 'rubber' ? trackRubberLevel * 0.045 : 0;

@@ -1,7 +1,19 @@
 import * as THREE from 'three';
+import { resolveWeatherProfile } from '../domain/weather';
 import { WeatherMode } from '../types/racing';
 import { getDeviceProfile } from './deviceProfile';
 import { ProceduralTexturePack } from './proceduralTextures';
+
+export interface RainOcclusionVolume {
+  x: number;
+  z: number;
+  minY: number;
+  maxY: number;
+  halfW: number;
+  halfD: number;
+  cosY: number;
+  sinY: number;
+}
 
 interface ParticleSlot {
   active: boolean;
@@ -22,6 +34,8 @@ const _rainDummy = new THREE.Object3D();
 const _rainTiltQuat = new THREE.Quaternion();
 const _rainUp = new THREE.Vector3(0, 1, 0);
 const _rainVelDir = new THREE.Vector3(0, -1, 0);
+const _rainBaseCol = new THREE.Color(0xdbeafe);
+const _rainTintScratch = new THREE.Color();
 
 export class RaceParticleSystem {
   public group = new THREE.Group();
@@ -43,11 +57,13 @@ export class RaceParticleSystem {
   private rainMat: THREE.MeshBasicMaterial;
   private rainOffsets: Float32Array;
   private rainSpeeds: Float32Array;
+  private rainScales: Float32Array;
+  private occlusionVolumes: RainOcclusionVolume[] = [];
 
   constructor(textures: ProceduralTexturePack) {
     const compact = getDeviceProfile().isMobileOrTablet;
-    this.maxParticles = compact ? 110 : 220;
-    this.rainCount = compact ? 160 : 320;
+    this.maxParticles = compact ? 130 : 260;
+    this.rainCount = compact ? 190 : 380;
 
     for (let i = 0; i < this.maxParticles; i++) {
       this.slots.push({
@@ -94,11 +110,11 @@ export class RaceParticleSystem {
     this.group.add(this.points);
 
     // Velocity-aligned instanced rain streak quads around player & camera
-    this.rainGeo = new THREE.PlaneGeometry(0.032, 1.35);
+    this.rainGeo = new THREE.PlaneGeometry(0.03, 1.35);
     this.rainMat = new THREE.MeshBasicMaterial({
       color: 0xdbeafe,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.36,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -108,6 +124,7 @@ export class RaceParticleSystem {
 
     this.rainOffsets = new Float32Array(this.rainCount * 3);
     this.rainSpeeds = new Float32Array(this.rainCount);
+    this.rainScales = new Float32Array(this.rainCount);
     for (let i = 0; i < this.rainCount; i++) {
       // Deterministic Halton-like stratified dispersion
       const r1 = ((i * 73) % 199) / 199 - 0.5;
@@ -116,9 +133,30 @@ export class RaceParticleSystem {
       this.rainOffsets[i * 3] = r1 * 68;
       this.rainOffsets[i * 3 + 1] = r2 * 24;
       this.rainOffsets[i * 3 + 2] = r3 * 68;
-      this.rainSpeeds[i] = 26 + (i % 7) * 2.1;
+      this.rainSpeeds[i] = 24 + (i % 9) * 2.4;
+      this.rainScales[i] = 0.65 + ((i * 11) % 10) * 0.075;
     }
     this.group.add(this.rainMesh);
+  }
+
+  public setOcclusionVolumes(volumes: RainOcclusionVolume[]): void {
+    this.occlusionVolumes = volumes;
+  }
+
+  private isOccluded(wx: number, wy: number, wz: number): boolean {
+    const vols = this.occlusionVolumes;
+    for (let v = 0; v < vols.length; v++) {
+      const vol = vols[v];
+      if (wy > vol.maxY || wy < vol.minY) continue;
+      const dx = wx - vol.x;
+      const dz = wz - vol.z;
+      const lx = dx * vol.cosY - dz * vol.sinY;
+      const lz = dx * vol.sinY + dz * vol.cosY;
+      if (Math.abs(lx) <= vol.halfW && Math.abs(lz) <= vol.halfD) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public spawnBurst(
@@ -159,7 +197,8 @@ export class RaceParticleSystem {
     carPos: THREE.Vector3,
     weather: WeatherMode,
     carForward?: THREE.Vector3,
-    speedMs = 0
+    speedMs = 0,
+    skyLighting?: { sunColor: THREE.Color; horizonColor: THREE.Color; nightFactor: number }
   ): void {
     if (this.activeCount > 0 || this.dirty) {
       const posArr = this.posAttr.array as Float32Array;
@@ -193,19 +232,37 @@ export class RaceParticleSystem {
       this.points.visible = this.activeCount > 0;
     }
 
-    this.rainMesh.visible = weather === 'Wet';
+    const wp = resolveWeatherProfile(weather);
+    const activeRainCount =
+      wp.rainIntensity > 0.05
+        ? Math.max(24, Math.min(this.rainCount, Math.round(this.rainCount * wp.rainIntensity)))
+        : 0;
+
+    this.rainMesh.visible = activeRainCount > 0;
+    this.rainMesh.count = activeRainCount;
+
     if (this.rainMesh.visible) {
+      this.rainMat.opacity = 0.18 + wp.rainIntensity * 0.28;
+      if (skyLighting) {
+        _rainTintScratch.copy(_rainBaseCol).lerp(skyLighting.horizonColor, 0.38).lerp(skyLighting.sunColor, 0.16);
+        const dim = 1 - skyLighting.nightFactor * 0.42;
+        this.rainMat.color.setRGB(
+          _rainTintScratch.r * dim,
+          _rainTintScratch.g * dim,
+          _rainTintScratch.b * dim
+        );
+      }
       this.rainMesh.position.set(carPos.x, carPos.y, carPos.z);
 
-      // Apparent rain velocity relative to moving car tilts streaks cleanly into forward wind vector
-      const relVx = carForward ? -carForward.x * speedMs * 0.42 : 0;
-      const relVz = carForward ? -carForward.z * speedMs * 0.42 : 0;
+      // Apparent rain velocity relative to moving car tilts streaks cleanly into forward wind vector + crosswind gust
+      const relVx = (carForward ? -carForward.x * speedMs * 0.42 : 0) + wp.windStrength * 2.4;
+      const relVz = (carForward ? -carForward.z * speedMs * 0.42 : 0) - wp.windStrength * 1.6;
       _rainVelDir.set(relVx, -28, relVz).normalize();
       _rainTiltQuat.setFromUnitVectors(_rainUp, _rainVelDir);
-      const streakStretch = 1.0 + Math.min(1.65, Math.abs(speedMs) * 0.018);
+      const streakStretch = (0.75 + wp.rainIntensity * 0.45) + Math.min(1.65, Math.abs(speedMs) * 0.018);
 
-      for (let i = 0; i < this.rainCount; i++) {
-        const speed = this.rainSpeeds[i];
+      for (let i = 0; i < activeRainCount; i++) {
+        const speed = this.rainSpeeds[i] * (0.8 + wp.rainIntensity * 0.35);
         let ox = this.rainOffsets[i * 3] + relVx * dt * 0.35;
         let oy = this.rainOffsets[i * 3 + 1] - speed * dt;
         let oz = this.rainOffsets[i * 3 + 2] + relVz * dt * 0.35;
@@ -220,13 +277,45 @@ export class RaceParticleSystem {
         this.rainOffsets[i * 3 + 1] = oy;
         this.rainOffsets[i * 3 + 2] = oz;
 
-        _rainDummy.position.set(ox, oy, oz);
-        _rainDummy.quaternion.copy(_rainTiltQuat);
-        _rainDummy.scale.set(1, streakStretch, 1);
+        const wx = carPos.x + ox;
+        const wy = carPos.y + oy;
+        const wz = carPos.z + oz;
+        if (this.isOccluded(wx, wy, wz)) {
+          _rainDummy.position.set(ox, oy, oz);
+          _rainDummy.scale.set(0, 0, 0);
+        } else {
+          const dropScale = this.rainScales[i];
+          _rainDummy.position.set(ox, oy, oz);
+          _rainDummy.quaternion.copy(_rainTiltQuat);
+          _rainDummy.scale.set(dropScale, streakStretch * dropScale, dropScale);
+        }
         _rainDummy.updateMatrix();
         this.rainMesh.setMatrixAt(i, _rainDummy.matrix);
       }
       this.rainMesh.instanceMatrix.needsUpdate = true;
+
+      // Surface-aware road impact splashes ahead/around car (skipped under roofs/tunnels)
+      if (wp.rainIntensity > 0.25 && Math.random() < wp.rainIntensity * 0.75) {
+        const splashCount = wp.rainIntensity > 0.75 ? 3 : 1;
+        for (let k = 0; k < splashCount; k++) {
+          const sx = carPos.x + (Math.random() - 0.5) * 28;
+          const sz = carPos.z + (Math.random() - 0.5) * 28;
+          const sy = carPos.y + 0.04;
+          if (this.isOccluded(sx, sy + 1.0, sz)) continue;
+          this.spawnBurst(
+            sx,
+            sy,
+            sz,
+            (Math.random() - 0.5) * 1.4,
+            0.9 + Math.random() * 1.1,
+            (Math.random() - 0.5) * 1.4,
+            0.78,
+            0.86,
+            0.95,
+            0.16
+          );
+        }
+      }
     }
   }
 

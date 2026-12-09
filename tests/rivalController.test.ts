@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getDifficultyProfile } from '../src/ai/DifficultyProfiles';
-import { computeAiDriverCommand, createAiControllerMemory } from '../src/ai/DriverController';
-import { DEFAULT_AI_TUNING, DEFAULT_CAR_SETUP } from '../src/persistence/schema';
+import { DEFAULT_CAR_SETUP } from '../src/persistence/schema';
+import { getDifficultyProfile } from '../src/rivals/DifficultyProfiles';
+import {
+  computeRivalDriverCommand,
+  createRivalControllerMemory,
+} from '../src/rivals/RivalDriverController';
 import { createVehicleState, stepVehicleDynamics } from '../src/simulation/VehicleModel';
-import { AiDifficulty } from '../src/types/racing';
+import { RivalDifficulty } from '../src/types/racing';
 import { buildCircularTrackData } from './helpers';
 
-function simulateAiDifficulty(difficulty: AiDifficulty, steps = 900) {
+function simulateRivalDifficulty(difficulty: RivalDifficulty, steps = 900) {
   const { track, spatialIndex } = buildCircularTrackData(420, 360);
-  const ai = createVehicleState({
-    id: `ai-${difficulty}`,
+  const rival = createVehicleState({
+    id: `rival-${difficulty}`,
     name: difficulty,
     color: '#3b82f6',
     isPlayer: false,
@@ -20,7 +23,7 @@ function simulateAiDifficulty(difficulty: AiDifficulty, steps = 900) {
     startS: 0,
     startLateralOffsetM: 0,
   });
-  const mem = createAiControllerMemory(ai);
+  const mem = createRivalControllerMemory();
 
   const ctx = {
     track,
@@ -40,14 +43,13 @@ function simulateAiDifficulty(difficulty: AiDifficulty, steps = 900) {
 
   const dt = 1 / 120;
   for (let i = 1; i <= steps; i++) {
-    const cmd = computeAiDriverCommand({
-      ego: ai,
-      allCars: [ai],
+    const cmd = computeRivalDriverCommand({
+      ego: rival,
+      allCars: [rival],
       memory: mem,
       track,
       difficulty,
       weather: 'Dry',
-      tuning: { ...DEFAULT_AI_TUNING },
       flagState: 'GREEN',
       raceStarted: true,
       totalLaps: 3,
@@ -55,10 +57,10 @@ function simulateAiDifficulty(difficulty: AiDifficulty, steps = 900) {
       agentPaceOffset: 1.0,
       dt,
     });
-    stepVehicleDynamics(ai, cmd, ctx, dt);
+    stepVehicleDynamics(rival, cmd, ctx, dt);
   }
 
-  return ai;
+  return rival;
 }
 
 test('DifficultyProfiles scale pace and mistake risk monotonically from Rookie to Ace', () => {
@@ -72,9 +74,9 @@ test('DifficultyProfiles scale pace and mistake risk monotonically from Rookie t
   assert.ok(rookie.reactionDelaySteps >= ace.reactionDelaySteps);
 });
 
-test('AI DriverController drives shared VehicleModel deterministically without leaving circuit', () => {
-  const aceCar = simulateAiDifficulty('Ace', 960);
-  const rookieCar = simulateAiDifficulty('Rookie', 960);
+test('RivalDriverController drives shared VehicleModel deterministically without leaving circuit', () => {
+  const aceCar = simulateRivalDifficulty('Ace', 960);
+  const rookieCar = simulateRivalDifficulty('Rookie', 960);
 
   assert.ok(aceCar.totalDistance > 250);
   assert.ok(rookieCar.totalDistance > 200);

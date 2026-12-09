@@ -1,42 +1,32 @@
 import * as THREE from 'three';
 import { getCarEraSpec, getCarVariantSpec } from '../data/cars';
+import { interpolateTraceElapsedMs, resampleLapTrace } from '../domain/lapTelemetryTrace';
 import { advanceLapTiming, createInitialTimingState, LapTimingState } from '../domain/timing';
 import { getEraRuleset } from '../domain/rulesets';
 import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehicleState';
-import { loadLapRecord, saveLapRecord } from '../services/lapStorage';
-import { DEFAULT_AI_TUNING, DEFAULT_CAR_SETUP } from '../services/settingsStorage';
+import { loadLapRecord, saveLapRecord } from '../persistence/lapStore';
+import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { FIXED_DT } from '../simulation/SimulationClock';
 import { RaceControl } from '../simulation/RaceControl';
+import { TrackEvolutionField } from '../simulation/TrackEvolution';
 import { createVehicleState, getInterpolatedPose, stepVehicleDynamics } from '../simulation/VehicleModel';
 import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
-  AiTuningCapabilities,
   AssistLevel,
   CarEraId,
   CarTuningSetup,
   GameMode,
   GhostFrame,
   LapRecord,
+  LapTracePoint,
   RaceFlagState,
   SectorDeltaColor,
   SectorState,
   SteeringSensitivity,
   TireCompound,
   TrackData,
-  TrackSample,
   WeatherMode,
 } from '../types/racing';
-import {
-  DriverCoachSystem,
-  SharedControlInput,
-  SharedControlOutput,
-} from './ai/driverCoach';
-import {
-  DriverObservationState,
-  evaluateHeuristicDriverPolicy,
-  HeuristicPolicyAction,
-} from './ai/heuristicDriverPolicy';
-import { TrackEvolutionField } from './ai/trackEvolution';
 import { TRACK_HALF_WIDTH } from './trackMeshBuilder';
 
 export interface CarInputState {
@@ -55,10 +45,8 @@ export interface PhysicsTuning {
   autoThrottle: boolean;
   stabilityAssist: AssistLevel;
   brakingAssist: boolean;
-  copilotAssist: boolean;
   weather: WeatherMode;
   carSetup?: CarTuningSetup;
-  aiTuning?: AiTuningCapabilities;
 }
 
 export interface TrafficWakeContext {
@@ -78,52 +66,19 @@ const _targetQuat = new THREE.Quaternion();
 const _alignedForward = new THREE.Vector3();
 const _interpPose = { x: 0, y: 0, z: 0, heading: 0 };
 
-const _policyState: DriverObservationState = {
-  speedNorm: 0,
-  lateralNorm: 0,
-  headingErrRad: 0,
-  curv15: 0,
-  curv35: 0,
-  curv65: 0,
-  curv110: 0,
-  curv160: 0,
-  grade: 0,
-  tireWearNorm: 1,
-  ersNorm: 1,
-  frontGapNorm: 1,
-  frontRelLatNorm: 0,
-  frontClosingNorm: 0,
-  rearGapNorm: 1,
-  leftClearNorm: 1,
-  rightClearNorm: 1,
-  drsAvailable: 0,
-};
-const _policyAction: HeuristicPolicyAction = {
-  targetLateralM: 0,
-  steerCmd: 0,
-  throttle: 0,
-  brake: 0,
-  ersDeploy: false,
-};
-const _sharedIn: SharedControlInput = {
-  playerThrottle: 0,
-  playerBrake: 0,
-  playerSteer: 0,
-  aiThrottle: 0,
-  aiBrake: 0,
-  aiSteer: 0,
-  speedMs: 0,
-  slipAmount: 0,
-  offTrack: false,
-  latOffsetM: 0,
-  headingErrRad: 0,
-};
-const _sharedOut: SharedControlOutput = {
-  throttle: 0,
-  brake: 0,
-  steer: 0,
-  interventionPct: 0,
-};
+function computeLookaheadCornerBrake(
+  speedMs: number,
+  curv35: number,
+  curv65: number,
+  curv110: number
+): number {
+  const peakCurv = Math.max(Math.abs(curv35), Math.abs(curv65) * 0.86, Math.abs(curv110) * 0.65);
+  if (peakCurv < 0.0028) return 0;
+  const maxCornerSpeedMs = Math.sqrt(31.5 / Math.max(0.002, peakCurv));
+  const overspeed = speedMs - maxCornerSpeedMs;
+  if (overspeed <= 1.2) return 0;
+  return Math.min(1, overspeed / 22);
+}
 
 export class F1PhysicsController {
   public vehicle!: VehicleAuthoritativeState;
@@ -144,6 +99,7 @@ export class F1PhysicsController {
   public offTrack = false;
   public onCurb = false;
   public throttleAmount = 0;
+  public brakeAmount = 0;
   public brakingVisual = false;
   public barrierImpactStrength = 0;
 
@@ -164,8 +120,6 @@ export class F1PhysicsController {
   public trackRubberPct = 8;
   public grooveGripBonusPct = 0.4;
   public surfaceDrynessPct = 100;
-  public copilotInterventionPct = 0;
-  public aiInferenceMs = 0;
   public lastLatOffsetM = 0;
   public pitting = false;
   public pitTimerSec = 0;
@@ -174,7 +128,6 @@ export class F1PhysicsController {
   public topSpeedKmh = 0;
   public canPitHere = false;
   public completedLapTrigger = 0;
-  public completedLapWasAi = false;
 
   public nearestIdx = 0;
   public progressT = 0;
@@ -207,8 +160,7 @@ export class F1PhysicsController {
   ];
 
   public steeringSensitivity: SteeringSensitivity = 3;
-  public autopilot = true;
-  public ghostEnabled = true;
+  public ghostEnabled = false;
 
   public ghostPosition = new THREE.Vector3();
   public ghostQuaternion = new THREE.Quaternion();
@@ -219,13 +171,17 @@ export class F1PhysicsController {
 
   private track: TrackData | null = null;
   private spatialIndex: TrackSpatialIndex | null = null;
+  private menuCruise = false;
   private drsManualOpen = false;
   private lastDrsToggle = false;
-  private usedAutopilotThisLap = false;
   private offTrackTimer = 0;
   private smoothedSteerInput = 0;
   private currentGhostRecording: GhostFrame[] = [];
   private ghostRecordTimer = 0;
+  private currentLapTrace: LapTracePoint[] = [];
+  private lastTraceSampleT = -1;
+  public lastCompletedLapTrace: LapTracePoint[] | null = null;
+  public sessionBestLapTrace: LapTracePoint[] | null = null;
 
   private trafficCtx: TrafficWakeContext = {
     frontGapM: Infinity,
@@ -248,7 +204,7 @@ export class F1PhysicsController {
 
   public attachTrack(
     track: TrackData,
-    startInAutopilot: boolean,
+    startInMenuCruise: boolean,
     mode: GameMode,
     totalLaps: number,
     tireCompound: TireCompound,
@@ -259,8 +215,8 @@ export class F1PhysicsController {
     this.raceMode = mode;
     this.totalLaps = totalLaps;
     this.tireCompound = tireCompound;
+    this.menuCruise = startInMenuCruise;
     this.lapRecord = loadLapRecord(track.circuit.id);
-    this.autopilot = startInAutopilot;
     this.resetToGrid(0);
   }
 
@@ -281,14 +237,14 @@ export class F1PhysicsController {
       startLateralOffsetM: 0,
     });
 
-    if (this.autopilot) {
+    if (this.menuCruise) {
       this.vehicle.forwardSpeedMs = 38;
       this.vehicle.vx = Math.sin(this.vehicle.heading) * 38;
       this.vehicle.vz = Math.cos(this.vehicle.heading) * 38;
       this.vehicle.gear = 3;
     }
 
-    const standingStart = this.raceMode === 'grandprix' && !this.autopilot;
+    const standingStart = this.raceMode === 'grandprix' && !this.menuCruise;
     this.timing = createInitialTimingState(
       this.lapRecord.bestLapMs,
       this.lapRecord.bestSectorsMs,
@@ -310,10 +266,12 @@ export class F1PhysicsController {
     ];
     this.topSpeedKmh = 0;
     this.completedLapTrigger = 0;
-    this.completedLapWasAi = false;
-    this.usedAutopilotThisLap = this.autopilot;
     this.currentGhostRecording = [];
     this.ghostRecordTimer = 0;
+    this.currentLapTrace = [];
+    this.lastTraceSampleT = -1;
+    this.lastCompletedLapTrace = null;
+    this.sessionBestLapTrace = this.lapRecord.bestLapTrace ?? null;
     this.ghostVisible = false;
     this.drsManualOpen = false;
     this.offTrackTimer = 0;
@@ -356,8 +314,7 @@ export class F1PhysicsController {
     drsEligible: boolean,
     raceControl?: RaceControl,
     trafficCtx?: TrafficWakeContext,
-    trackEvolution?: TrackEvolutionField,
-    driverCoach?: DriverCoachSystem
+    trackEvolution?: TrackEvolutionField
   ): void {
     if (!this.track || !this.spatialIndex || !this.vehicle) return;
     if (trafficCtx) this.trafficCtx = trafficCtx;
@@ -385,71 +342,41 @@ export class F1PhysicsController {
       const revTarget = 0.22 + input.throttle * 0.68;
       this.rpmRatio += (revTarget - this.rpmRatio) * Math.min(1, dt * 12);
       this.gear = 1;
-      if (this.autopilot || input.throttle < 0.88) {
+      if (this.menuCruise || input.throttle < 0.88) {
         return;
       }
     }
 
-    const aiTuning = tuning.aiTuning ?? DEFAULT_AI_TUNING;
     const carSetup = tuning.carSetup ?? DEFAULT_CAR_SETUP;
-    const tInfStart = typeof performance !== 'undefined' ? performance.now() : 0;
-
-    // Evaluate heuristic driver policy for autopilot / braking assist / adaptive co-pilot
     const segLen = this.track.totalLength / n;
-    const idx15 = (sampleIdx + Math.max(1, Math.round(15 / segLen))) % n;
     const idx35 = (sampleIdx + Math.max(2, Math.round(35 / segLen))) % n;
     const idx65 = (sampleIdx + Math.max(3, Math.round(65 / segLen))) % n;
     const idx110 = (sampleIdx + Math.max(4, Math.round(110 / segLen))) % n;
-    const idx160 = (sampleIdx + Math.max(6, Math.round(160 / segLen))) % n;
-    const lookMeters = 18 + Math.abs(this.vehicle.forwardSpeedMs) * 0.34;
-    const targetSample = samples[(sampleIdx + Math.max(3, Math.round(lookMeters / segLen))) % n];
-
-    const rules = getEraRuleset(this.carEra);
-    _policyState.speedNorm = Math.min(1.1, Math.abs(this.vehicle.forwardSpeedMs) / 95);
-    _policyState.lateralNorm = Math.max(-1.3, Math.min(1.3, this.vehicle.lateralOffsetM / TRACK_HALF_WIDTH));
-    _policyState.curv15 = samples[idx15].curvature;
-    _policyState.curv35 = samples[idx35].curvature;
-    _policyState.curv65 = samples[idx65].curvature;
-    _policyState.curv110 = samples[idx110].curvature;
-    _policyState.curv160 = samples[idx160].curvature;
-    _policyState.grade = sample.grade;
-    _policyState.tireWearNorm = this.vehicle.tireWear;
-    _policyState.ersNorm = rules.ersMaxCapacity > 0 ? this.vehicle.ersEnergy / rules.ersMaxCapacity : 0;
-    _policyState.frontGapNorm = Number.isFinite(this.trafficCtx.frontGapM)
-      ? Math.min(1, this.trafficCtx.frontGapM / 50)
-      : 1;
-    _policyState.frontRelLatNorm = Math.max(-1, Math.min(1, this.trafficCtx.frontRelLatM / TRACK_HALF_WIDTH));
-    _policyState.frontClosingNorm = Math.max(-1, Math.min(1, this.trafficCtx.frontClosingMs / 30));
-    _policyState.rearGapNorm = Number.isFinite(this.trafficCtx.rearGapM)
-      ? Math.min(1, this.trafficCtx.rearGapM / 40)
-      : 1;
-    _policyState.leftClearNorm = this.trafficCtx.leftClearNorm;
-    _policyState.rightClearNorm = this.trafficCtx.rightClearNorm;
-    _policyState.drsAvailable = this.vehicle.drsAvailable ? 1 : 0;
-
-    evaluateHeuristicDriverPolicy(_policyState, _policyAction, aiTuning);
-    _v1
-      .copy(targetSample.position)
-      .addScaledVector(targetSample.right, _policyAction.targetLateralM);
-    const desiredHeading = Math.atan2(_v1.x - this.vehicle.x, _v1.z - this.vehicle.z);
-    let angleErr = desiredHeading - this.vehicle.heading;
-    while (angleErr > Math.PI) angleErr -= Math.PI * 2;
-    while (angleErr < -Math.PI) angleErr += Math.PI * 2;
-    _policyAction.steerCmd = Math.max(-1, Math.min(1, angleErr * 2.6));
 
     let throttle = 0;
     let brake = 0;
     let steerInput = 0;
     let wantErs = false;
     let drsRequest = false;
-    this.copilotInterventionPct = 0;
 
-    if (this.autopilot) {
-      this.usedAutopilotThisLap = true;
-      throttle = _policyAction.throttle;
-      brake = _policyAction.brake;
-      steerInput = _policyAction.steerCmd;
-      wantErs = _policyAction.ersDeploy;
+    if (this.menuCruise) {
+      const lookMeters = 18 + Math.abs(this.vehicle.forwardSpeedMs) * 0.34;
+      const targetSample = samples[(sampleIdx + Math.max(3, Math.round(lookMeters / segLen))) % n];
+      _v1.copy(targetSample.position);
+      const desiredHeading = Math.atan2(_v1.x - this.vehicle.x, _v1.z - this.vehicle.z);
+      let angleErr = desiredHeading - this.vehicle.heading;
+      while (angleErr > Math.PI) angleErr -= Math.PI * 2;
+      while (angleErr < -Math.PI) angleErr += Math.PI * 2;
+      steerInput = Math.max(-1, Math.min(1, angleErr * 2.6));
+
+      const brakeNeed = computeLookaheadCornerBrake(
+        this.vehicle.forwardSpeedMs,
+        samples[idx35].curvature,
+        samples[idx65].curvature,
+        samples[idx110].curvature
+      );
+      brake = brakeNeed;
+      throttle = brakeNeed > 0.15 ? 0 : Math.min(0.88, Math.max(0.25, 0.85 - Math.abs(angleErr) * 0.45));
       drsRequest = this.vehicle.drsAvailable && throttle > 0.7 && brake < 0.05;
     } else {
       throttle = tuning.autoThrottle && input.brake < 0.15 ? 1 : input.throttle;
@@ -465,34 +392,17 @@ export class F1PhysicsController {
         steerInput = Math.sign(rawS) * Math.min(1, Math.pow(norm, tuning.linearity) * sensMul);
       }
 
-      if (tuning.brakingAssist && _policyAction.brake > 0.35 && this.vehicle.forwardSpeedMs > 28) {
-        throttle = Math.min(throttle, _policyAction.throttle);
-        brake = Math.max(brake, _policyAction.brake * 0.85);
-      }
-
-      if (tuning.copilotAssist && driverCoach) {
-        const trackHeading = Math.atan2(sample.tangent.x, sample.tangent.z);
-        let hErr = trackHeading - this.vehicle.heading;
-        while (hErr > Math.PI) hErr -= Math.PI * 2;
-        while (hErr < -Math.PI) hErr += Math.PI * 2;
-
-        _sharedIn.playerThrottle = throttle;
-        _sharedIn.playerBrake = brake;
-        _sharedIn.playerSteer = steerInput;
-        _sharedIn.aiThrottle = _policyAction.throttle;
-        _sharedIn.aiBrake = _policyAction.brake;
-        _sharedIn.aiSteer = _policyAction.steerCmd;
-        _sharedIn.speedMs = this.vehicle.forwardSpeedMs;
-        _sharedIn.slipAmount = this.slipAmount;
-        _sharedIn.offTrack = this.vehicle.offTrack;
-        _sharedIn.latOffsetM = this.vehicle.lateralOffsetM;
-        _sharedIn.headingErrRad = hErr;
-
-        driverCoach.computeSharedControlBlend(_sharedIn, _sharedOut);
-        throttle = _sharedOut.throttle;
-        brake = _sharedOut.brake;
-        steerInput = _sharedOut.steer;
-        this.copilotInterventionPct = _sharedOut.interventionPct;
+      if (tuning.brakingAssist && this.vehicle.forwardSpeedMs > 28) {
+        const assistBrake = computeLookaheadCornerBrake(
+          this.vehicle.forwardSpeedMs,
+          samples[idx35].curvature,
+          samples[idx65].curvature,
+          samples[idx110].curvature
+        );
+        if (assistBrake > 0.35) {
+          throttle = Math.min(throttle, 0.15);
+          brake = Math.max(brake, assistBrake * 0.85);
+        }
       }
     }
 
@@ -501,19 +411,20 @@ export class F1PhysicsController {
     const speedNorm = Math.min(1, absV / 75);
     const steerRiseRate = THREE.MathUtils.lerp(16.0, 9.0, speedNorm);
     const inputFilterRate = Math.abs(steerInput) > 0.05 ? steerRiseRate : 18.0;
-    this.smoothedSteerInput = this.autopilot
+    this.smoothedSteerInput = this.menuCruise
       ? steerInput
       : THREE.MathUtils.damp(this.smoothedSteerInput, steerInput, inputFilterRate, dt);
 
     this.cmdScratch.steer = this.smoothedSteerInput;
     this.cmdScratch.throttle = throttle;
     this.cmdScratch.brake = brake;
-    this.cmdScratch.handbrake = !this.autopilot && input.handbrake;
+    this.cmdScratch.handbrake = !this.menuCruise && input.handbrake;
     this.cmdScratch.ersDeploy = wantErs;
     this.cmdScratch.drsRequest = drsRequest;
     this.cmdScratch.pitRequest = Boolean(input.pitRequest);
 
     this.throttleAmount = throttle;
+    this.brakeAmount = brake;
     this.brakingVisual = brake > 0.1 || this.cmdScratch.handbrake;
 
     const variantSpec = getCarVariantSpec(this.carEra, this.carVariantId);
@@ -548,11 +459,7 @@ export class F1PhysicsController {
       );
     }
 
-    if (typeof performance !== 'undefined') {
-      this.aiInferenceMs = Math.round((performance.now() - tInfStart) * 1000) / 1000;
-    }
-
-    // Surface evolution & driver coach telemetry
+    // Surface rubber & drying line evolution
     if (trackEvolution) {
       trackEvolution.recordCarPass(
         this.vehicle.progressT,
@@ -572,25 +479,10 @@ export class F1PhysicsController {
       this.surfaceDrynessPct = surf.drynessPct;
     }
 
-    if (driverCoach && !this.autopilot) {
-      driverCoach.analyzeTelemetry(
-        this.track,
-        sampleIdx,
-        sample,
-        this.vehicle.forwardSpeedMs,
-        this.vehicle.lateralOffsetM,
-        throttle,
-        brake,
-        this.slipAmount,
-        this.vehicle.offTrack,
-        dt
-      );
-    }
-
     // Track limits invalidation timer (used for TT / Quali clean lap tracking)
     if (this.vehicle.offTrack && Math.abs(this.vehicle.lateralOffsetM) > TRACK_HALF_WIDTH + 1.8) {
       this.offTrackTimer += dt;
-      if (this.offTrackTimer > 0.45 && !this.timing.isOutLap && !this.autopilot) {
+      if (this.offTrackTimer > 0.45 && !this.timing.isOutLap && !this.menuCruise) {
         this.timing.lapInvalid = true;
       }
     } else {
@@ -618,7 +510,16 @@ export class F1PhysicsController {
       }
 
       if (tickRes.lapCompleted && tickRes.completedLapMs !== null) {
-        if (!this.usedAutopilotThisLap && !this.lapInvalid) {
+        const completedTrace =
+          this.currentLapTrace.length >= 4 ? resampleLapTrace(this.currentLapTrace, 120) : null;
+        if (completedTrace) {
+          this.lastCompletedLapTrace = completedTrace;
+          if (!this.sessionBestLapTrace) {
+            this.sessionBestLapTrace = completedTrace;
+          }
+        }
+
+        if (!this.menuCruise && !this.lapInvalid) {
           let recordDirty = false;
           const nextSectors: [number | null, number | null, number | null] = [
             ...this.lapRecord.bestSectorsMs,
@@ -638,36 +539,60 @@ export class F1PhysicsController {
               bestLapMs: tickRes.completedLapMs,
               bestSectorsMs: nextSectors,
               ghostFrames: [...this.currentGhostRecording],
+              bestLapTrace: completedTrace ?? this.lapRecord.bestLapTrace ?? null,
             };
+            if (completedTrace) {
+              this.sessionBestLapTrace = completedTrace;
+            }
             recordDirty = true;
-          } else if (recordDirty) {
-            this.lapRecord = { ...this.lapRecord, bestSectorsMs: nextSectors };
+          } else {
+            if (!this.lapRecord.bestLapTrace && completedTrace) {
+              this.lapRecord = { ...this.lapRecord, bestLapTrace: completedTrace };
+              recordDirty = true;
+            }
+            if (recordDirty) {
+              this.lapRecord = { ...this.lapRecord, bestSectorsMs: nextSectors };
+            }
           }
           if (recordDirty) {
             saveLapRecord(this.track.circuit.id, this.lapRecord);
           }
         }
 
-        this.completedLapWasAi = this.usedAutopilotThisLap;
         this.completedLapTrigger++;
-        this.usedAutopilotThisLap = this.autopilot;
         this.currentGhostRecording = [];
         this.ghostRecordTimer = 0;
+        this.currentLapTrace = [];
+        this.lastTraceSampleT = -1;
 
         if (this.raceMode === 'grandprix' && this.lapNumber > this.totalLaps && !this.raceFinished) {
           this.raceFinished = true;
           this.vehicle.finished = true;
           this.raceFinishTimeMs = this.totalRaceMs;
           this.vehicle.finishTimeMs = this.totalRaceMs;
-        } else if (this.raceMode === 'qualifying' && this.lapNumber > 1 && !this.raceFinished) {
-          this.raceFinished = true;
-          this.vehicle.finished = true;
-          this.raceFinishTimeMs = tickRes.completedLapMs;
-          this.vehicle.finishTimeMs = tickRes.completedLapMs;
         }
       }
 
-      if (!this.isOutLap && !this.usedAutopilotThisLap && !this.raceFinished) {
+      if (!this.isOutLap && !this.raceFinished) {
+        if (
+          this.currentLapTrace.length === 0 ||
+          this.vehicle.progressT - this.lastTraceSampleT >= 0.008
+        ) {
+          this.lastTraceSampleT = this.vehicle.progressT;
+          this.currentLapTrace.push({
+            tNorm: Number(this.vehicle.progressT.toFixed(4)),
+            elapsedMs: Math.round(this.currentLapMs),
+            speedKmh: Math.round(Math.abs(this.vehicle.forwardSpeedMs) * 3.6),
+            throttle: Number(throttle.toFixed(2)),
+            brake: Number(brake.toFixed(2)),
+            gear: this.vehicle.gear,
+            ersActive: this.vehicle.ersActive,
+            drsOpen: this.vehicle.drsOpen,
+          });
+        }
+      }
+
+      if (!this.isOutLap && !this.menuCruise && !this.raceFinished) {
         this.ghostRecordTimer += dt;
         if (this.ghostRecordTimer >= 0.04) {
           this.ghostRecordTimer -= 0.04;
@@ -698,7 +623,8 @@ export class F1PhysicsController {
       0.5;
     this.slipAmount = Math.min(1, avgLatSlip * 3.2 + (this.vehicle.offTrack && speedKmh > 40 ? 0.25 : 0));
 
-    this.updateGhostPlayback();
+    this.ghostVisible = false;
+    this.ghostProgressT = null;
   }
 
   /**
@@ -710,8 +636,7 @@ export class F1PhysicsController {
     tuning: PhysicsTuning,
     canMove: boolean,
     trafficCtx?: TrafficWakeContext,
-    trackEvolution?: TrackEvolutionField,
-    driverCoach?: DriverCoachSystem
+    trackEvolution?: TrackEvolutionField
   ): void {
     this.stepFixed(
       FIXED_DT,
@@ -724,8 +649,7 @@ export class F1PhysicsController {
       true,
       undefined,
       trafficCtx,
-      trackEvolution,
-      driverCoach
+      trackEvolution
     );
     this.syncVisualPose(1);
   }
@@ -777,10 +701,26 @@ export class F1PhysicsController {
     this.pitting = this.vehicle.pitting;
     this.pitTimerSec = this.vehicle.pitTimerSec;
     this.pitStopCount = this.vehicle.pitStopCount;
-    this.pitLimiterActive = this.vehicle.pitLimiterActive;
+    this.pitLimiterActive = false;
     this.progressT = this.vehicle.progressT;
     this.lastLatOffsetM = this.vehicle.lateralOffsetM;
     this.totalDistanceMeters = this.vehicle.totalDistance;
+  }
+
+  public computeLiveDeltaMs(): number | null {
+    if (!this.vehicle || this.isOutLap || this.currentLapMs <= 100) return null;
+    const refTrace = this.lapRecord.bestLapTrace ?? this.sessionBestLapTrace;
+    if (refTrace && refTrace.length >= 2) {
+      const refMs = interpolateTraceElapsedMs(refTrace, this.vehicle.progressT);
+      if (refMs !== null) {
+        return Math.round(this.currentLapMs - refMs);
+      }
+    }
+    const bestLapMs = this.lapRecord.bestLapMs;
+    if (bestLapMs !== null) {
+      return Math.round(this.currentLapMs - bestLapMs * this.vehicle.progressT);
+    }
+    return null;
   }
 
   private updateGhostPlayback(): void {

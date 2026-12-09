@@ -5,8 +5,11 @@ import { ProceduralTexturePack } from './proceduralTextures';
 
 export type VenueBiome = 'alpine' | 'desert' | 'street' | 'parkland';
 
+export type VenueBuildingStyle = 'modern' | 'historic' | 'desert' | 'tropical' | 'neon';
+
 export interface VenueProfile {
   biome: VenueBiome;
+  buildingStyle: VenueBuildingStyle;
   hasWater: boolean;
   hasPalms: boolean;
   hasPines: boolean;
@@ -25,6 +28,7 @@ export interface VenueProfile {
   waterEmissive: number;
   waterEmissiveIntensity: number;
   vergeTint: number;
+  runoffTint: number;
 }
 
 const DESERT_IDS = new Set(['bh-2002', 'qa-2004', 'ae-2009', 'sa-2021']);
@@ -45,6 +49,10 @@ const COASTAL_IDS = new Set([
   'sa-2021',
   'nl-1948',
   'sg-2008',
+  'cn-2004',
+  'br-1940',
+  'az-2016',
+  'us-2022',
 ]);
 const PALM_IDS = new Set([
   'bh-2002',
@@ -57,11 +65,442 @@ const PALM_IDS = new Set([
   'au-1953',
 ]);
 
+interface CircuitOverride {
+  biome?: VenueBiome;
+  buildingStyle?: VenueBuildingStyle;
+  hasWater?: boolean;
+  hasPalms?: boolean;
+  hasPines?: boolean;
+  hasBroadleaf?: boolean;
+  ridgeScale?: number;
+  treeLineOffset?: number;
+  snowLineOffset?: number;
+  snowStrength?: number;
+  cVerge: string;
+  cMid: string;
+  cLush: string;
+  cRock: string;
+  cRidge: string;
+  waterColor?: number;
+  vergeTint: number;
+  runoffTint?: number;
+}
+
+const REAL_CIRCUIT_OVERRIDES: Record<string, CircuitOverride> = {
+  'au-1953': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasWater: true,
+    hasPalms: true,
+    hasPines: false,
+    hasBroadleaf: true,
+    ridgeScale: 0.36,
+    treeLineOffset: 165,
+    cVerge: '#6b7544',
+    cMid: '#787b45',
+    cLush: '#385226',
+    cRock: '#8a8272',
+    cRidge: '#6a6858',
+    waterColor: 0x105572,
+    vergeTint: 0xdfe4c8,
+    runoffTint: 0xdbeafe,
+  },
+  'es-1991': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.06,
+    treeLineOffset: 180,
+    cVerge: '#84784c',
+    cMid: '#827e4c',
+    cLush: '#425529',
+    cRock: '#9c8a72',
+    cRidge: '#7c6d59',
+    vergeTint: 0xdfd4b6,
+    runoffTint: 0xfecaca,
+  },
+  'ca-1978': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasWater: true,
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.38,
+    treeLineOffset: 170,
+    cVerge: '#54683d',
+    cMid: '#4c6d36',
+    cLush: '#294c24',
+    cRock: '#6f757b',
+    cRidge: '#555e66',
+    waterColor: 0x0d4c68,
+    vergeTint: 0xdbe6d5,
+    runoffTint: 0xe2e8f0,
+  },
+  'hu-1986': {
+    biome: 'parkland',
+    buildingStyle: 'historic',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.92,
+    treeLineOffset: 175,
+    cVerge: '#867b4c',
+    cMid: '#827f4e',
+    cLush: '#425426',
+    cRock: '#93846c',
+    cRidge: '#746a56',
+    vergeTint: 0xded5b0,
+    runoffTint: 0xe2e8f0,
+  },
+  'it-1953': {
+    biome: 'alpine',
+    buildingStyle: 'historic',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.04,
+    treeLineOffset: 175,
+    snowLineOffset: 9999,
+    snowStrength: 0,
+    cVerge: '#647340',
+    cMid: '#587038',
+    cLush: '#2e4e24',
+    cRock: '#857e72',
+    cRidge: '#67685c',
+    vergeTint: 0xe2ebd5,
+    runoffTint: 0xdcfce7,
+  },
+  'br-1940': {
+    biome: 'alpine',
+    buildingStyle: 'historic',
+    hasWater: true,
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.96,
+    treeLineOffset: 175,
+    snowLineOffset: 9999,
+    snowStrength: 0,
+    cVerge: '#5f6c3d',
+    cMid: '#4c6d32',
+    cLush: '#264b20',
+    cRock: '#756b60',
+    cRidge: '#585b4d',
+    waterColor: 0x104c5a,
+    vergeTint: 0xd9e4cb,
+    runoffTint: 0xfef08a,
+  },
+  'mc-1929': {
+    biome: 'street',
+    buildingStyle: 'historic',
+    hasWater: true,
+    hasPalms: true,
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.18,
+    treeLineOffset: 135,
+    cVerge: '#444b52',
+    cMid: '#5c6a4a',
+    cLush: '#385230',
+    cRock: '#b6ad9c',
+    cRidge: '#988f7e',
+    waterColor: 0x0a5e7e,
+    vergeTint: 0x868d94,
+    runoffTint: 0xfecaca,
+  },
+  'it-1922': {
+    biome: 'parkland',
+    buildingStyle: 'historic',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.42,
+    treeLineOffset: 195,
+    cVerge: '#626d3c',
+    cMid: '#767a44',
+    cLush: '#344c22',
+    cRock: '#7c7b70',
+    cRidge: '#626557',
+    vergeTint: 0xdfe6cc,
+    runoffTint: 0xdcfce7,
+  },
+  'at-1969': {
+    biome: 'alpine',
+    buildingStyle: 'modern',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.58,
+    treeLineOffset: 145,
+    snowLineOffset: 245,
+    snowStrength: 0.72,
+    cVerge: '#546938',
+    cMid: '#48682f',
+    cLush: '#23451c',
+    cRock: '#6e747a',
+    cRidge: '#575e66',
+    vergeTint: 0xdcebd2,
+    runoffTint: 0xe0f2fe,
+  },
+  'gb-1948': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.44,
+    treeLineOffset: 195,
+    cVerge: '#6b7240',
+    cMid: '#7e7d4a',
+    cLush: '#3d5426',
+    cRock: '#807e76',
+    cRidge: '#66675a',
+    vergeTint: 0xe2e6cc,
+    runoffTint: 0xe2e8f0,
+  },
+  'be-1925': {
+    biome: 'alpine',
+    buildingStyle: 'historic',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.54,
+    treeLineOffset: 150,
+    snowLineOffset: 310,
+    snowStrength: 0.25,
+    cVerge: '#3e542e',
+    cMid: '#2f4e25',
+    cLush: '#1a3616',
+    cRock: '#595f64',
+    cRidge: '#444b50',
+    vergeTint: 0xcfdcc6,
+    runoffTint: 0xfef08a,
+  },
+  'jp-1962': {
+    biome: 'alpine',
+    buildingStyle: 'modern',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.06,
+    treeLineOffset: 165,
+    snowLineOffset: 285,
+    snowStrength: 0.35,
+    cVerge: '#4c5f36',
+    cMid: '#3b5c2c',
+    cLush: '#213f1c',
+    cRock: '#65696f',
+    cRidge: '#4e545c',
+    vergeTint: 0xdce6d4,
+    runoffTint: 0xdbeafe,
+  },
+  'bh-2002': {
+    biome: 'desert',
+    buildingStyle: 'desert',
+    hasPalms: true,
+    ridgeScale: 0.72,
+    treeLineOffset: 75,
+    cVerge: '#ad9169',
+    cMid: '#c6a779',
+    cLush: '#9e7d50',
+    cRock: '#866b4c',
+    cRidge: '#735a3e',
+    vergeTint: 0xceb896,
+    runoffTint: 0xfef3c7,
+  },
+  'cn-2004': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasWater: true,
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.44,
+    treeLineOffset: 180,
+    cVerge: '#556542',
+    cMid: '#486238',
+    cLush: '#2d4824',
+    cRock: '#6a6f74',
+    cRidge: '#52595b',
+    waterColor: 0x165263,
+    vergeTint: 0xd6decb,
+    runoffTint: 0xfecaca,
+  },
+  'sg-2008': {
+    biome: 'street',
+    buildingStyle: 'tropical',
+    hasWater: true,
+    hasPalms: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.45,
+    treeLineOffset: 160,
+    cVerge: '#344149',
+    cMid: '#3a5738',
+    cLush: '#1e4022',
+    cRock: '#59636e',
+    cRidge: '#414c58',
+    waterColor: 0x0a4966,
+    vergeTint: 0x67727c,
+    runoffTint: 0xe2e8f0,
+  },
+  'ae-2009': {
+    biome: 'desert',
+    buildingStyle: 'desert',
+    hasWater: true,
+    hasPalms: true,
+    ridgeScale: 0.56,
+    treeLineOffset: 80,
+    cVerge: '#a9916d',
+    cMid: '#c7af88',
+    cLush: '#9d8259',
+    cRock: '#8b7355',
+    cRidge: '#756046',
+    waterColor: 0x0b6d85,
+    vergeTint: 0xcab698,
+    runoffTint: 0xbae6fd,
+  },
+  'us-2012': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasPines: false,
+    hasBroadleaf: true,
+    ridgeScale: 0.92,
+    treeLineOffset: 160,
+    cVerge: '#847e4f',
+    cMid: '#767543',
+    cLush: '#49582a',
+    cRock: '#b6a88a',
+    cRidge: '#978a70',
+    vergeTint: 0xd9cfa8,
+    runoffTint: 0xbfdbfe,
+  },
+  'mx-1962': {
+    biome: 'parkland',
+    buildingStyle: 'modern',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 1.12,
+    treeLineOffset: 170,
+    snowLineOffset: 295,
+    snowStrength: 0.35,
+    cVerge: '#726b49',
+    cMid: '#5f683a',
+    cLush: '#3a4f28',
+    cRock: '#7a7068',
+    cRidge: '#5e5854',
+    vergeTint: 0xd4cbb0,
+    runoffTint: 0xdcfce7,
+  },
+  'az-2016': {
+    biome: 'street',
+    buildingStyle: 'historic',
+    hasWater: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.62,
+    treeLineOffset: 150,
+    cVerge: '#54534e',
+    cMid: '#6e6553',
+    cLush: '#4a4e37',
+    cRock: '#b8a27c',
+    cRidge: '#988564',
+    waterColor: 0x0f4964,
+    vergeTint: 0x8e8678,
+    runoffTint: 0xe2e8f0,
+  },
+  'sa-2021': {
+    biome: 'street',
+    buildingStyle: 'tropical',
+    hasWater: true,
+    hasPalms: true,
+    ridgeScale: 0.42,
+    treeLineOffset: 90,
+    cVerge: '#7a7568',
+    cMid: '#baa786',
+    cLush: '#968362',
+    cRock: '#8d7d66',
+    cRidge: '#736552',
+    waterColor: 0x0b6c88,
+    vergeTint: 0x9b9282,
+    runoffTint: 0xd1fae5,
+  },
+  'qa-2004': {
+    biome: 'desert',
+    buildingStyle: 'desert',
+    hasPalms: true,
+    ridgeScale: 0.6,
+    treeLineOffset: 75,
+    cVerge: '#a88d65',
+    cMid: '#bfa274',
+    cLush: '#97784d',
+    cRock: '#826749',
+    cRidge: '#6d553a',
+    vergeTint: 0xc9b28d,
+    runoffTint: 0xfde68a,
+  },
+  'nl-1948': {
+    biome: 'parkland',
+    buildingStyle: 'historic',
+    hasWater: true,
+    hasPines: false,
+    hasBroadleaf: true,
+    ridgeScale: 0.72,
+    treeLineOffset: 95,
+    cVerge: '#948d5d',
+    cMid: '#9f9962',
+    cLush: '#627644',
+    cRock: '#bca579',
+    cRidge: '#c5ad80',
+    waterColor: 0x164a63,
+    vergeTint: 0xd6c8a2,
+    runoffTint: 0xfed7aa,
+  },
+  'us-2022': {
+    biome: 'street',
+    buildingStyle: 'tropical',
+    hasWater: true,
+    hasPalms: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.3,
+    treeLineOffset: 170,
+    cVerge: '#445448',
+    cMid: '#486b42',
+    cLush: '#2a4d29',
+    cRock: '#7a807e',
+    cRidge: '#5d6664',
+    waterColor: 0x0e6e86,
+    vergeTint: 0x8aa296,
+    runoffTint: 0xa5f3fc,
+  },
+  'us-2023': {
+    biome: 'street',
+    buildingStyle: 'neon',
+    hasPines: false,
+    hasBroadleaf: false,
+    ridgeScale: 0.88,
+    treeLineOffset: 120,
+    cVerge: '#48454b',
+    cMid: '#947c64',
+    cLush: '#6f5c4a',
+    cRock: '#856c5c',
+    cRidge: '#6b554a',
+    vergeTint: 0x76707a,
+    runoffTint: 0xf5d0fe,
+  },
+  'es-2026': {
+    biome: 'street',
+    buildingStyle: 'modern',
+    hasPines: true,
+    hasBroadleaf: true,
+    ridgeScale: 0.78,
+    treeLineOffset: 165,
+    cVerge: '#6b6750',
+    cMid: '#766f46',
+    cLush: '#4a542f',
+    cRock: '#8d8272',
+    cRidge: '#70675a',
+    vergeTint: 0x9b9582,
+    runoffTint: 0xfecaca,
+  },
+};
+
 export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProfile {
   const customTheme = circuit.customTheme;
   if (customTheme === 'orbital') {
     return {
       biome: 'street',
+      buildingStyle: 'neon',
       hasWater: true,
       hasPalms: false,
       hasPines: true,
@@ -80,11 +519,13 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
       waterEmissive: 0x000000,
       waterEmissiveIntensity: 0,
       vergeTint: 0x7a8594,
+      runoffTint: 0x7dd3fc,
     };
   }
   if (customTheme === 'caldera') {
     return {
       biome: 'desert',
+      buildingStyle: 'desert',
       hasWater: true,
       hasPalms: false,
       hasPines: false,
@@ -103,11 +544,13 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
       waterEmissive: 0xea580c,
       waterEmissiveIntensity: 0.45,
       vergeTint: 0x827871,
+      runoffTint: 0xfdba74,
     };
   }
   if (customTheme === 'canyon') {
     return {
       biome: 'desert',
+      buildingStyle: 'desert',
       hasWater: false,
       hasPalms: false,
       hasPines: false,
@@ -126,11 +569,13 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
       waterEmissive: 0x000000,
       waterEmissiveIntensity: 0,
       vergeTint: 0xc29874,
+      runoffTint: 0xfed7aa,
     };
   }
   if (customTheme === 'glacier') {
     return {
       biome: 'alpine',
+      buildingStyle: 'modern',
       hasWater: true,
       hasPalms: false,
       hasPines: true,
@@ -149,11 +594,13 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
       waterEmissive: 0x000000,
       waterEmissiveIntensity: 0,
       vergeTint: 0xdbe4ef,
+      runoffTint: 0xbae6fd,
     };
   }
   if (customTheme === 'quantum') {
     return {
       biome: 'street',
+      buildingStyle: 'neon',
       hasWater: false,
       hasPalms: false,
       hasPines: true,
@@ -172,58 +619,43 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
       waterEmissive: 0x000000,
       waterEmissiveIntensity: 0,
       vergeTint: 0x566074,
+      runoffTint: 0xc4b5fd,
     };
   }
 
   const circuitId = circuit.id;
-  const biome: VenueBiome = DESERT_IDS.has(circuitId)
-    ? 'desert'
-    : STREET_IDS.has(circuitId)
-      ? 'street'
-      : ALPINE_IDS.has(circuitId)
-        ? 'alpine'
-        : 'parkland';
-
-  const isDunes = circuitId === 'nl-1948';
-  const isAirfieldFlat = circuitId === 'gb-1948' || circuitId === 'it-1922';
+  const ov = REAL_CIRCUIT_OVERRIDES[circuitId];
+  const biome: VenueBiome =
+    ov?.biome ??
+    (DESERT_IDS.has(circuitId)
+      ? 'desert'
+      : STREET_IDS.has(circuitId)
+        ? 'street'
+        : ALPINE_IDS.has(circuitId)
+          ? 'alpine'
+          : 'parkland');
 
   return {
     biome,
-    hasWater: COASTAL_IDS.has(circuitId),
-    hasPalms: PALM_IDS.has(circuitId),
-    hasPines: biome === 'alpine' || biome === 'parkland' || circuitId === 'ca-1978' || circuitId === 'us-2023',
-    hasBroadleaf: biome === 'parkland' || biome === 'alpine' || biome === 'street',
-    ridgeScale: isAirfieldFlat
-      ? 0.42
-      : isDunes
-        ? 0.68
-        : biome === 'alpine'
-          ? 1.48
-          : biome === 'desert'
-            ? 0.78
-            : biome === 'street'
-              ? 0.65
-              : 0.96,
-    treeLineOffset: isDunes ? 95 : biome === 'alpine' ? 140 : biome === 'desert' ? 60 : 185,
-    snowLineOffset: biome === 'alpine' ? 275 : 9999,
-    snowStrength: biome === 'alpine' ? 0.68 : 0,
-    cVerge: isDunes ? '#8f8858' : biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : '#4a5a36',
-    cMid: isDunes
-      ? '#9b965f'
-      : biome === 'desert'
-        ? '#b59a70'
-        : biome === 'street'
-          ? '#414c57'
-          : biome === 'alpine'
-            ? '#3c582c'
-            : '#426031',
-    cLush: isDunes ? '#647644' : biome === 'desert' ? '#95774d' : biome === 'street' ? '#334632' : '#263f1e',
-    cRock: isDunes ? '#b8a074' : biome === 'desert' ? '#7a6144' : '#5b6067',
-    cRidge: isDunes ? '#c2aa7c' : biome === 'desert' ? '#6b533a' : biome === 'alpine' ? '#4d525a' : '#4a5047',
-    waterColor: circuitId === 'ae-2009' ? 0x0c637a : circuitId === 'nl-1948' ? 0x164a63 : 0x0b425e,
+    buildingStyle: ov?.buildingStyle ?? (biome === 'desert' ? 'desert' : biome === 'street' ? 'modern' : 'historic'),
+    hasWater: ov?.hasWater ?? COASTAL_IDS.has(circuitId),
+    hasPalms: ov?.hasPalms ?? PALM_IDS.has(circuitId),
+    hasPines: ov?.hasPines ?? (biome === 'alpine' || biome === 'parkland'),
+    hasBroadleaf: ov?.hasBroadleaf ?? (biome === 'parkland' || biome === 'alpine' || biome === 'street'),
+    ridgeScale: ov?.ridgeScale ?? (biome === 'alpine' ? 1.45 : biome === 'desert' ? 0.78 : biome === 'street' ? 0.65 : 0.92),
+    treeLineOffset: ov?.treeLineOffset ?? (biome === 'alpine' ? 145 : biome === 'desert' ? 65 : 185),
+    snowLineOffset: ov?.snowLineOffset ?? (biome === 'alpine' ? 275 : 9999),
+    snowStrength: ov?.snowStrength ?? (biome === 'alpine' ? 0.55 : 0),
+    cVerge: ov?.cVerge ?? (biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : '#666f3f'),
+    cMid: ov?.cMid ?? (biome === 'desert' ? '#b59a70' : biome === 'street' ? '#414c57' : '#7b7a48'),
+    cLush: ov?.cLush ?? (biome === 'desert' ? '#95774d' : biome === 'street' ? '#334632' : '#3a4e24'),
+    cRock: ov?.cRock ?? (biome === 'desert' ? '#7a6144' : '#747269'),
+    cRidge: ov?.cRidge ?? (biome === 'desert' ? '#6b533a' : biome === 'alpine' ? '#565b62' : '#5e5f53'),
+    waterColor: ov?.waterColor ?? (circuitId === 'ae-2009' ? 0x0c637a : circuitId === 'nl-1948' ? 0x164a63 : 0x0b425e),
     waterEmissive: 0x000000,
     waterEmissiveIntensity: 0,
-    vergeTint: isDunes ? 0xd2c49e : biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : 0xeff3eb,
+    vergeTint: ov?.vergeTint ?? (biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : 0xeff3eb),
+    runoffTint: ov?.runoffTint ?? 0xffffff,
   };
 }
 
@@ -243,85 +675,117 @@ export function getVenueLandformProfile(
 ): VenueLandformProfile {
   switch (circuit.id) {
     case 'be-1925':
-      // Spa-Francorchamps: Ardennes SW-NE river ravine (Eau Rouge/Blanchimont) + steep wooded northern ridge
       return {
         valleyAngleRad: Math.PI * 0.24,
-        valleyStrength: 1.35,
+        valleyStrength: 1.4,
         ridgeAzimuthRad: -Math.PI * 0.42,
-        ridgeAsymmetry: 0.42,
-        cliffStrataBias: 0.35,
+        ridgeAsymmetry: 0.46,
+        cliffStrataBias: 0.4,
         harborCutBias: 0,
         terraceUrbanSteps: 0,
       };
     case 'mc-1929':
-      // Monaco: Port Hercule open SE harbor bay + dramatic north limestone escarpment
       return {
         valleyAngleRad: Math.PI * 0.45,
         valleyStrength: 0.45,
         ridgeAzimuthRad: -Math.PI * 0.55,
-        ridgeAsymmetry: 0.72,
-        cliffStrataBias: 0.85,
-        harborCutBias: 1.45,
+        ridgeAsymmetry: 0.75,
+        cliffStrataBias: 0.92,
+        harborCutBias: 1.55,
         terraceUrbanSteps: 1,
       };
     case 'nl-1948':
-      // Zandvoort: Open North Sea horizon west, wind-carved coastal dunes east
       return {
         valleyAngleRad: 0.0,
         valleyStrength: 0.3,
         ridgeAzimuthRad: Math.PI * 0.1,
-        ridgeAsymmetry: 0.52,
-        cliffStrataBias: 0.12,
-        harborCutBias: 1.35,
+        ridgeAsymmetry: 0.54,
+        cliffStrataBias: 0.14,
+        harborCutBias: 1.4,
         terraceUrbanSteps: 0,
       };
     case 'at-1969':
-      // Spielberg Red Bull Ring: Styrian alpine valley bowl + towering forested north backdrop
       return {
         valleyAngleRad: Math.PI * 0.14,
-        valleyStrength: 1.15,
+        valleyStrength: 1.2,
         ridgeAzimuthRad: -Math.PI * 0.48,
-        ridgeAsymmetry: 0.58,
-        cliffStrataBias: 0.42,
+        ridgeAsymmetry: 0.62,
+        cliffStrataBias: 0.45,
         harborCutBias: 0,
         terraceUrbanSteps: 0,
       };
     case 'jp-1962':
-      // Suzuka: Wooded valley crossing & rolling Mie Prefecture ridges
       return {
         valleyAngleRad: -Math.PI * 0.28,
         valleyStrength: 0.85,
         ridgeAzimuthRad: -Math.PI * 0.18,
-        ridgeAsymmetry: 0.36,
+        ridgeAsymmetry: 0.38,
         cliffStrataBias: 0.45,
         harborCutBias: 0,
         terraceUrbanSteps: 0.25,
       };
     case 'br-1940':
-      // Interlagos: Natural amphitheater bowl between urban hills
       return {
         valleyAngleRad: Math.PI * 0.32,
-        valleyStrength: 0.78,
+        valleyStrength: 0.8,
         ridgeAzimuthRad: Math.PI * 0.42,
-        ridgeAsymmetry: 0.24,
-        cliffStrataBias: 0.22,
-        harborCutBias: 0,
+        ridgeAsymmetry: 0.26,
+        cliffStrataBias: 0.24,
+        harborCutBias: 1.1,
         terraceUrbanSteps: 0.35,
       };
     case 'us-2012':
-      // COTA: Texas Hill Country limestone rise toward Turn 1 crest
       return {
         valleyAngleRad: Math.PI * 0.1,
-        valleyStrength: 0.55,
+        valleyStrength: 0.58,
         ridgeAzimuthRad: -Math.PI * 0.65,
-        ridgeAsymmetry: 0.44,
-        cliffStrataBias: 0.38,
+        ridgeAsymmetry: 0.48,
+        cliffStrataBias: 0.42,
         harborCutBias: 0,
         terraceUrbanSteps: 0,
       };
+    case 'hu-1986':
+      return {
+        valleyAngleRad: Math.PI * 0.18,
+        valleyStrength: 0.95,
+        ridgeAzimuthRad: Math.PI * 0.52,
+        ridgeAsymmetry: 0.34,
+        cliffStrataBias: 0.2,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0,
+      };
+    case 'es-1991':
+      return {
+        valleyAngleRad: -Math.PI * 0.22,
+        valleyStrength: 0.62,
+        ridgeAzimuthRad: -Math.PI * 0.38,
+        ridgeAsymmetry: 0.46,
+        cliffStrataBias: 0.48,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0.15,
+      };
+    case 'it-1953':
+      return {
+        valleyAngleRad: Math.PI * 0.08,
+        valleyStrength: 0.88,
+        ridgeAzimuthRad: Math.PI * 0.72,
+        ridgeAsymmetry: 0.36,
+        cliffStrataBias: 0.28,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0.15,
+      };
+    case 'mx-1962':
+      return {
+        valleyAngleRad: Math.PI * 0.26,
+        valleyStrength: 0.72,
+        ridgeAzimuthRad: Math.PI * 0.34,
+        ridgeAsymmetry: 0.42,
+        cliffStrataBias: 0.45,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0.25,
+      };
     case 'gb-1948':
     case 'it-1922':
-      // Silverstone & Monza: Flat open parkland / airfield horizon with gentle distant treeline hills
       return {
         valleyAngleRad: Math.PI * 0.15,
         valleyStrength: 0.2,
@@ -331,18 +795,53 @@ export function getVenueLandformProfile(
         harborCutBias: 0,
         terraceUrbanSteps: 0,
       };
+    case 'au-1953':
+    case 'cn-2004':
+    case 'us-2022':
+      return {
+        valleyAngleRad: Math.PI * 0.22,
+        valleyStrength: 0.24,
+        ridgeAzimuthRad: -Math.PI * 0.4,
+        ridgeAsymmetry: 0.14,
+        cliffStrataBias: 0.12,
+        harborCutBias: 1.25,
+        terraceUrbanSteps: profile.biome === 'street' ? 0.35 : 0,
+      };
+    case 'bh-2002':
+    case 'qa-2004':
+      return {
+        valleyAngleRad: -Math.PI * 0.15,
+        valleyStrength: 0.38,
+        ridgeAzimuthRad: Math.PI * 0.45,
+        ridgeAsymmetry: 0.38,
+        cliffStrataBias: 0.62,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0,
+      };
+    case 'sa-2021':
+    case 'az-2016':
     case 'ae-2009':
     case 'sg-2008':
     case 'ca-1978':
-      // Waterfront marina / St. Lawrence island basins
       return {
         valleyAngleRad: Math.PI * 0.35,
         valleyStrength: 0.22,
         ridgeAzimuthRad: -Math.PI * 0.45,
-        ridgeAsymmetry: 0.22,
-        cliffStrataBias: 0.15,
-        harborCutBias: 1.32,
+        ridgeAsymmetry: 0.24,
+        cliffStrataBias: circuit.id === 'az-2016' ? 0.48 : 0.16,
+        harborCutBias: 1.38,
         terraceUrbanSteps: profile.biome === 'street' ? 0.45 : 0,
+      };
+    case 'us-2023':
+    case 'es-2026':
+      return {
+        valleyAngleRad: Math.PI * 0.32,
+        valleyStrength: 0.36,
+        ridgeAzimuthRad: -Math.PI * 0.52,
+        ridgeAsymmetry: 0.38,
+        cliffStrataBias: 0.36,
+        harborCutBias: 0,
+        terraceUrbanSteps: 0.4,
       };
   }
   if (profile.biome === 'alpine') {
@@ -479,8 +978,10 @@ export interface TerrainSystemHandle {
     horizonColor: THREE.Color,
     sunDir: THREE.Vector3,
     sunColor: THREE.Color,
-    nightFactor: number
+    nightFactor: number,
+    cloudCover?: number
   ) => void;
+  updateTime?: (timeSec: number) => void;
   dispose: () => void;
 }
 
@@ -528,8 +1029,6 @@ export function buildTerrainSystem(
     let bestY = track.minElevationM;
     let bestIdx = 0;
     let bestBridge = false;
-    let bestLat = 0;
-    let bestBankY = 0;
 
     if (cellX >= -3 && cellX < grid.cols + 3 && cellZ >= -3 && cellZ < grid.rows + 3) {
       const rStartX = Math.max(0, cellX - 3);
@@ -553,16 +1052,67 @@ export function buildTerrainSystem(
               bestY = sp.y;
               bestIdx = idx;
               bestBridge = bridgeMask[idx] ?? false;
-              bestLat = dx * s.right.x + dz * s.right.z;
-              bestBankY = s.right.y;
             }
           }
         }
       }
     }
 
-    // Only pull terrain down beneath genuine non-contiguous overpass/bridge crossings (never nearby hills)
-    let datumY = bestY;
+    // Continuous piecewise-linear spline segment projection (eliminates discrete sample scalloping along straights & corners)
+    let contDist = 195;
+    let contDatumY = bestY;
+    let contLat = 0;
+    let contBankY = 0;
+    let segIdxA = bestIdx;
+
+    if (bestDistSq < 195 * 195) {
+      const base = samples[bestIdx];
+      const nextIdx = (bestIdx + 1) % n;
+      const prevIdx = (bestIdx - 1 + n) % n;
+      const next = samples[nextIdx];
+      const prev = samples[prevIdx];
+
+      const fwdDx = next.position.x - base.position.x;
+      const fwdDz = next.position.z - base.position.z;
+      const fwdDot = (vx - base.position.x) * fwdDx + (vz - base.position.z) * fwdDz;
+
+      let p0 = base;
+      let p1 = next;
+      let segT = 0;
+      if (fwdDot >= 0) {
+        const lenSq = fwdDx * fwdDx + fwdDz * fwdDz || 1;
+        segT = Math.max(0, Math.min(1, fwdDot / lenSq));
+        segIdxA = bestIdx;
+      } else {
+        const bckDx = base.position.x - prev.position.x;
+        const bckDz = base.position.z - prev.position.z;
+        const lenSq = bckDx * bckDx + bckDz * bckDz || 1;
+        segT = Math.max(0, Math.min(1, ((vx - prev.position.x) * bckDx + (vz - prev.position.z) * bckDz) / lenSq));
+        p0 = prev;
+        p1 = base;
+        segIdxA = prevIdx;
+      }
+
+      const cxS = p0.position.x + (p1.position.x - p0.position.x) * segT;
+      const czS = p0.position.z + (p1.position.z - p0.position.z) * segT;
+      contDatumY = p0.position.y + (p1.position.y - p0.position.y) * segT;
+
+      const rx = p0.right.x + (p1.right.x - p0.right.x) * segT;
+      const ry = p0.right.y + (p1.right.y - p0.right.y) * segT;
+      const rz = p0.right.z + (p1.right.z - p0.right.z) * segT;
+      const rLen = Math.hypot(rx, ry, rz) || 1;
+      const rnx = rx / rLen;
+      contBankY = ry / rLen;
+      const rnz = rz / rLen;
+
+      const dpx = vx - cxS;
+      const dpz = vz - czS;
+      contDist = Math.hypot(dpx, dpz);
+      contLat = dpx * rnx + dpz * rnz;
+    }
+
+    // Pull terrain cleanly down beneath genuine non-contiguous overpass/bridge crossings
+    let datumY = contDatumY;
     if (bestBridge && cellX >= -3 && cellX < grid.cols + 3 && cellZ >= -3 && cellZ < grid.rows + 3) {
       const rStartX = Math.max(0, cellX - 2);
       const rEndX = Math.min(grid.cols - 1, cellX + 2);
@@ -580,7 +1130,7 @@ export function buildTerrainSystem(
             const sp = samples[idx].position;
             const dx = vx - sp.x;
             const dz = vz - sp.z;
-            if (dx * dx + dz * dz < 68 * 68 && bestY - sp.y > 4.0 && sp.y < datumY) {
+            if (dx * dx + dz * dz < 68 * 68 && contDatumY - sp.y > 4.0 && sp.y < datumY) {
               datumY = sp.y;
             }
           }
@@ -588,13 +1138,12 @@ export function buildTerrainSystem(
       }
     }
 
-    const ds = designSamples?.[bestIdx];
+    const ds = designSamples?.[segIdxA];
     const sideRunoffW = ds
-      ? (bestLat < 0 ? ds.halfWidthLeftM + ds.runoffLeftWidthM : ds.halfWidthRightM + ds.runoffRightWidthM) + 2.6
+      ? (contLat < 0 ? ds.halfWidthLeftM + ds.runoffLeftWidthM : ds.halfWidthRightM + ds.runoffRightWidthM) + 2.6
       : 16.8;
 
-    const dist = bestDistSq >= 195 * 195 ? 195 : Math.sqrt(bestDistSq);
-    return { dist, datumY, bestIdx, isBridge: bestBridge, bestLat, bestBankY, sideRunoffW };
+    return { dist: Math.min(195, contDist), datumY, bestIdx, isBridge: bestBridge, bestLat: contLat, bestBankY: contBankY, sideRunoffW };
   };
 
   interface EvalPoint {
@@ -608,12 +1157,12 @@ export function buildTerrainSystem(
   }
 
   // Evaluate sculpted geological terrain height + metadata at any world (x, z)
-  const evaluatePoint = (vx: number, vz: number, detailOctaves = 4): EvalPoint => {
+  const evaluatePoint = (vx: number, vz: number, detailOctaves = 4, isHorizonRing = false): EvalPoint => {
     const q = queryTrack(vx, vz);
     const dist = q.dist;
     const bankClamp = Math.max(-q.sideRunoffW, Math.min(q.sideRunoffW, q.bestLat));
-    const bankDrop = Math.min(0, q.bestBankY * bankClamp);
-    const roadDatum = q.datumY + bankDrop - 0.44;
+    const bankOffset = q.bestBankY * bankClamp * 0.94;
+    const roadDatum = q.datumY + bankOffset - 0.34;
 
     const relX = vx - cx;
     const relZ = vz - cz;
@@ -624,40 +1173,54 @@ export function buildTerrainSystem(
     const warpX = (fbm2D(wx * 1.4 + 3.1, wz * 1.4 + 1.7, 2) - 0.5) * 0.72;
     const warpZ = (fbm2D(wx * 1.4 + 8.4, wz * 1.4 + 5.2, 2) - 0.5) * 0.72;
 
-    const rFbm = ridgedFbm2D(wx * 1.65 + warpX, wz * 1.65 + warpZ, detailOctaves);
-    const mFbm = fbm2D(wx * 2.5 - warpZ, wz * 2.5 + warpX, Math.max(2, detailOctaves - 1));
-    const gullyRaw = Math.abs(fbm2D(wx * 3.8 + warpX * 1.4, wz * 3.8 - warpZ * 1.4, 3) - 0.5) * 2.0;
-    const erosionCut = Math.pow(gullyRaw, 0.72);
-    const fineDetail = detailOctaves >= 3 ? (fbm2D(vx * 0.022 + ox, vz * 0.022 + oz, 2) - 0.5) * 2.4 : 0;
+    const rFbm = ridgedFbm2D(wx * 1.35 + warpX, wz * 1.35 + warpZ, detailOctaves);
+    const mFbm = fbm2D(wx * 2.2 - warpZ, wz * 2.2 + warpX, Math.max(2, detailOctaves - 1));
+    const gullyRaw = Math.abs(fbm2D(wx * 3.2 + warpX * 1.2, wz * 3.2 - warpZ * 1.2, 3) - 0.5) * 2.0;
+    const erosionCut = Math.pow(gullyRaw, 0.78);
+    const fineDetail =
+      !isHorizonRing && detailOctaves >= 3 ? (fbm2D(vx * 0.022 + ox, vz * 0.022 + oz, 2) - 0.5) * 2.4 : 0;
 
     const distFromCenter = Math.hypot(relX, relZ);
     const relRadius = distFromCenter / trackRadius;
 
     // Venue-specific macro river valley & directional ridge asymmetry
     const valleyCoord = (relX * valCos - relZ * valSin) / trackRadius;
-    const valleyCarve = Math.exp(-valleyCoord * valleyCoord * 3.8) * landform.valleyStrength * 18.0;
+    const valleyCarve = Math.exp(-valleyCoord * valleyCoord * 3.4) * landform.valleyStrength * 18.0;
     const ridgeProj = (relX * rdgCos + relZ * rdgSin) / Math.max(1, distFromCenter);
-    const directionalBias = 1.0 + Math.max(-0.55, ridgeProj) * landform.ridgeAsymmetry;
+    const directionalBias = 1.0 + Math.max(-0.52, ridgeProj) * landform.ridgeAsymmetry;
+
+    // Sweeping wind-carved sand dunes & rocky limestone mesas for desert circuits (Bahrain, Qatar, Abu Dhabi, Jeddah)
+    let desertForm = 0;
+    if (profile.biome === 'desert' && !profile.customTheme) {
+      const duneCoord = (vx * 0.0095 + vz * 0.0052) + (mFbm - 0.5) * 2.4;
+      const duneWave = Math.sin(duneCoord) * 0.5 + 0.5;
+      const barchan = Math.pow(duneWave, 1.45) * 9.5;
+      const mesaMask = smoothstep(0.62, 0.76, fbm2D(wx * 2.9 + 5.1, wz * 2.9 - 2.3, 3));
+      desertForm = (barchan + mesaMask * 22.0) * smoothstep(0.85, 1.55, relRadius);
+    }
 
     // Near-track rolling meadow undulations & natural drainage swales
     const nearHills =
-      (mFbm - 0.45) * (16 + track.elevationDeltaM * 0.38) +
-      (rFbm - 0.36) * 12 * profile.ridgeScale +
-      fineDetail -
+      (mFbm - 0.45) * (15 + track.elevationDeltaM * 0.36) +
+      (rFbm - 0.36) * 10 * profile.ridgeScale +
+      fineDetail +
+      desertForm -
       valleyCarve * smoothstep(0.6, 2.2, relRadius);
 
-    // Multi-tiered geological mountain ranges with carved river/erosion valleys
-    const tier1 = smoothstep(1.06, 1.82, relRadius);
-    const tier2 = smoothstep(1.62, 2.8, relRadius);
-    const tier3 = smoothstep(2.6, 4.1, relRadius);
+    // Multi-tiered geological mountain ranges with smooth sweeping ridgelines (prevents low-poly triangular cones)
+    const tier1 = smoothstep(1.06, 1.85, relRadius);
+    const tier2 = smoothstep(1.65, 2.85, relRadius);
+    const tier3 = smoothstep(2.55, 4.15, relRadius);
 
-    const ridgeShape = ridgedFbm2D(wx * 1.2 + warpX * 1.3, wz * 1.2 + warpZ * 1.3, detailOctaves);
-    const peakShape = ridgedFbm2D(wx * 0.7 - warpZ, wz * 0.7 + warpX, detailOctaves);
+    const broadRidge = fbm2D(wx * 0.62 + warpX * 0.8, wz * 0.62 + warpZ * 0.8, 3);
+    const ridgeShape = ridgedFbm2D(wx * 0.78 + warpX, wz * 0.78 + warpZ, Math.min(3, detailOctaves));
+    const peakShape = fbm2D(wx * 0.42 - warpZ * 0.7, wz * 0.42 + warpX * 0.7, 3);
+    const smoothPeak = broadRidge * 0.55 + Math.pow(ridgeShape, 0.85) * 0.45;
 
     let mountainElevation =
-      (tier1 * (14 + ridgeShape * 48 * erosionCut) * profile.ridgeScale +
-        tier2 * (26 + ridgeShape * 124 * (0.45 + 0.55 * erosionCut) + mFbm * 28) * profile.ridgeScale +
-        tier3 * (46 + peakShape * 255 + ridgeShape * 82) * profile.ridgeScale) *
+      (tier1 * (12 + smoothPeak * 38 * (0.45 + 0.55 * erosionCut)) * profile.ridgeScale +
+        tier2 * (22 + smoothPeak * 92 * (0.5 + 0.5 * erosionCut) + mFbm * 22) * profile.ridgeScale +
+        tier3 * (38 + peakShape * 165 + smoothPeak * 64) * profile.ridgeScale) *
       directionalBias;
 
     // Urban cliffside stepping (Monaco Tête de Chien escarpment & coastal hillside terraces)
@@ -696,28 +1259,26 @@ export function buildTerrainSystem(
     const baseTerrain = track.minElevationM + nearHills + mountainElevation;
     const naturalY = hasCoastalBay ? baseTerrain * (1 - waterMask) + (waterY - 2.4) * waterMask : baseTerrain;
 
-    const shoulderLock = Math.max(15.2, q.sideRunoffW);
+    const shoulderLock = Math.max(14.2, q.sideRunoffW - 0.45);
     let finalY: number;
     if (dist <= shoulderLock) {
-      // Directly under track, runoff & outer verge skirt: lock cleanly below road/banked edge datum
       finalY = roadDatum;
     } else if (dist < 175) {
-      const swaleDist = shoulderLock + 2.0;
-      const swale = -0.14 * Math.exp(-Math.pow((dist - swaleDist) / 2.2, 2));
+      const swaleDist = shoulderLock + 2.4;
+      const swale = -0.14 * Math.exp(-Math.pow((dist - swaleDist) / 2.8, 2));
       const delta = naturalY - roadDatum;
       if (q.isBridge) {
-        const bridgeBlend = smoothstep(shoulderLock, 76, dist);
+        const bridgeBlend = smoothstep(shoulderLock, 74, dist);
         finalY = roadDatum * (1 - bridgeBlend) + Math.min(naturalY, roadDatum + 4) * bridgeBlend;
       } else if (delta > 0) {
-        // Hillside cutting: graded shoulder + drainage swale, then terraced rocky cut slope
         const cutDist = Math.max(0, dist - swaleDist);
-        const maxCutRise = cutDist * 0.78 + Math.sin(Math.min(cutDist, 28) * 0.16) * 0.95;
-        const cutBlend = smoothstep(shoulderLock, shoulderLock + 21, dist);
+        const maxCutRise = cutDist * 0.68 + Math.sin(Math.min(cutDist, 32) * 0.14) * 0.75;
+        const cutBlend = smoothstep(shoulderLock, shoulderLock + 26, dist);
         finalY = roadDatum + swale + Math.min(delta, maxCutRise) * cutBlend;
       } else {
-        const fillDist = Math.max(0, dist - (shoulderLock + 0.7));
-        const maxDrop = fillDist * 0.58;
-        const fillBlend = smoothstep(shoulderLock, shoulderLock + 19, dist);
+        const fillDist = Math.max(0, dist - (shoulderLock + 0.6));
+        const maxDrop = fillDist * 0.48;
+        const fillBlend = smoothstep(shoulderLock, shoulderLock + 24, dist);
         finalY = roadDatum + swale + Math.max(delta, -maxDrop) * fillBlend;
       }
     } else {
@@ -743,7 +1304,7 @@ export function buildTerrainSystem(
       patchNoise: fbm2D(vx * 0.017 + 4.2, vz * 0.017 - 2.7, 3),
       mountainElevation,
       relRadius,
-      cavityOccl: Math.max(0.45, Math.min(1.0, 0.72 + erosionCut * 0.34)),
+      cavityOccl: Math.max(0.76, Math.min(1.04, 0.84 + erosionCut * 0.2)),
     };
   };
 
@@ -806,8 +1367,8 @@ export function buildTerrainSystem(
   const midSpan = Math.max(trackRadius * 2.15, 2000);
   const farSpan = Math.max(trackRadius * 4.85, 4800);
 
-  // ── Ring 1: High-Detail Near Track Corridor Mesh ────────────────────────────
-  const nearSegs = device.isMobileOrTablet ? 104 : 168;
+  // ── Ring 1: High-Detail Near Track Corridor Mesh (~5.5m cells desktop, ~9.5m mobile) ─
+  const nearSegs = device.isMobileOrTablet ? 124 : 216;
   const nearCount = (nearSegs + 1) * (nearSegs + 1);
   const nearPos = new Float32Array(nearCount * 3);
   const nearUv = new Float32Array(nearCount * 2);
@@ -857,7 +1418,8 @@ export function buildTerrainSystem(
     sideSegs: number,
     radialSegs: number,
     skirtDropM: number,
-    detailOctaves: number
+    detailOctaves: number,
+    isHorizonRing = false
   ) => {
     const perimVerts = sideSegs * 4;
     const totalRadialRows = radialSegs + 2; // row 0 = skirt, row 1 = innerHalf, row radialSegs+1 = outerHalf
@@ -889,7 +1451,7 @@ export function buildTerrainSystem(
         const [dx, dz] = perimDir(p);
         const wx = cx + dx * radiusSpan;
         const wz = cz + dz * radiusSpan;
-        const res = evaluatePoint(wx, wz, detailOctaves);
+        const res = evaluatePoint(wx, wz, detailOctaves, isHorizonRing);
         const yOverride = isSkirt ? res.y - skirtDropM : null;
         const idx = r * ringStride + p;
         writeVertex(idx, wx, wz, yOverride, res, rPos, rUv, rCol, rMeta);
@@ -933,15 +1495,15 @@ export function buildTerrainSystem(
     return geo;
   };
 
-  // ── Ring 2: Mid Landform Annulus ────────────────────────────────────────────
-  const midSideSegs = device.isMobileOrTablet ? 18 : 28;
-  const midRadialSegs = device.isMobileOrTablet ? 16 : 24;
-  const midGeo = buildAnnulusRingGeometry(nearSpan, midSpan, midSideSegs, midRadialSegs, 5.5, 3);
+  // ── Ring 2: Mid Landform Annulus (higher tessellation eliminates jagged pyramid silhouettes) ─
+  const midSideSegs = device.isMobileOrTablet ? 26 : 44;
+  const midRadialSegs = device.isMobileOrTablet ? 18 : 28;
+  const midGeo = buildAnnulusRingGeometry(nearSpan, midSpan, midSideSegs, midRadialSegs, 5.5, 3, false);
 
   // ── Ring 3: Far Horizon Clipmap Ring ────────────────────────────────────────
-  const farSideSegs = device.isMobileOrTablet ? 12 : 18;
-  const farRadialSegs = device.isMobileOrTablet ? 10 : 14;
-  const farGeo = buildAnnulusRingGeometry(midSpan, farSpan, farSideSegs, farRadialSegs, 14.0, 2);
+  const farSideSegs = device.isMobileOrTablet ? 20 : 36;
+  const farRadialSegs = device.isMobileOrTablet ? 12 : 20;
+  const farGeo = buildAnnulusRingGeometry(midSpan, farSpan, farSideSegs, farRadialSegs, 14.0, 2, true);
 
   const useMineralBase =
     profile.customTheme === 'glacier' ||
@@ -956,6 +1518,7 @@ export function buildTerrainSystem(
 
   const sharedUniforms = {
     uDirtWearMap: { value: textures.dirtWearMap },
+    uSoilDirtMap: { value: textures.soilDirtMap },
     uRockCliffMap: { value: textures.rockCliffMap },
     uGravelMap: { value: textures.gravelMap },
     uHorizonColor: { value: new THREE.Color('#bdd8ee') },
@@ -966,21 +1529,29 @@ export function buildTerrainSystem(
     uSnowStrength: { value: profile.snowStrength },
     uCliffTint: { value: new THREE.Color(profile.cRock) },
     uRidgeTint: { value: new THREE.Color(profile.cRidge) },
+    uIsDesert: { value: profile.biome === 'desert' ? 1.0 : 0.0 },
     uNightFactor: { value: 0 },
     uWetness: { value: 0 },
+    uTime: { value: 0 },
+    uCloudCover: { value: 0.25 },
     uWaterLevelY: { value: waterY },
     uHasWater: { value: profile.hasWater ? 1.0 : 0.0 },
   };
 
   const createRingMaterial = (microBumpScale: number, farAerialBoost: number, keyTag: string) => {
-    const mat = new THREE.MeshStandardMaterial({
+    const matOpts: THREE.MeshStandardMaterialParameters = {
       map: baseMap,
       vertexColors: true,
       roughness: profile.customTheme === 'glacier' ? 0.8 : 0.92,
       metalness: 0.0,
-      envMapIntensity: 0.58,
-    });
-    mat.customProgramCacheKey = () => `terrain-ring-${keyTag}-${microBumpScale > 0 ? 'mb' : 'nom'}`;
+      envMapIntensity: 0.62,
+    };
+    if (microBumpScale > 0.3 && !device.isMobilePhone) {
+      matOpts.normalMap = textures.terrainNormalMap;
+      matOpts.normalScale = new THREE.Vector2(0.52, 0.52);
+    }
+    const mat = new THREE.MeshStandardMaterial(matOpts);
+    mat.customProgramCacheKey = () => `terrain-ring-v4-${keyTag}-${microBumpScale > 0 ? 'mb' : 'nom'}`;
 
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, sharedUniforms, {
@@ -1010,6 +1581,7 @@ vTerrainWNorm = normalize(mat3(modelMatrix) * objectNormal);`
           '#include <common>',
           `#include <common>
 uniform sampler2D uDirtWearMap;
+uniform sampler2D uSoilDirtMap;
 uniform sampler2D uRockCliffMap;
 uniform sampler2D uGravelMap;
 uniform vec3 uHorizonColor;
@@ -1020,8 +1592,11 @@ uniform float uSnowLineH;
 uniform float uSnowStrength;
 uniform vec3 uCliffTint;
 uniform vec3 uRidgeTint;
+uniform float uIsDesert;
 uniform float uNightFactor;
 uniform float uWetness;
+uniform float uTime;
+uniform float uCloudCover;
 uniform float uWaterLevelY;
 uniform float uHasWater;
 uniform float uMicroBumpScale;
@@ -1047,10 +1622,22 @@ float tNoise(vec2 p) {
   );
 }
 
-float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
+float tDetailHeight(vec2 xz, float yCoord, float slopeFactor, float mobileFast) {
+  if (mobileFast > 0.5) {
+    return tNoise(xz * 0.65) * 0.75;
+  }
   float h = tNoise(xz * 0.42) * 0.52 + tNoise(xz * 1.15) * 0.28 + tNoise(xz * 3.1) * 0.14;
   float strata = sin(yCoord * 1.65 + tNoise(xz * 0.12) * 3.8) * 0.5 + 0.5;
   return mix(h, h * 0.45 + strata * 0.65, slopeFactor);
+}
+
+float terrainCloudShadow(vec2 xz, float t, float cover) {
+  vec2 wind = xz * 0.0042 + vec2(t * 0.011, -t * 0.007);
+  float c1 = tNoise(wind);
+  float c2 = tNoise(wind * 2.15 + vec2(4.2, 1.7));
+  float density = c1 * 0.65 + c2 * 0.35;
+  float thresh = mix(0.76, 0.34, clamp(cover, 0.0, 1.0));
+  return smoothstep(thresh, thresh + 0.22, density);
 }`
         )
         .replace(
@@ -1058,30 +1645,46 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
           `
 #ifdef USE_MAP
   // Stochastic 3-scale rotated ground sampling (zero grid tiling)
-  vec2 uvA = vTerrainWPos.xz * 0.048;
-  vec2 uvB = vec2(vTerrainWPos.x * 0.013 - vTerrainWPos.z * 0.011, vTerrainWPos.x * 0.011 + vTerrainWPos.z * 0.013);
-  vec2 uvC = vec2(vTerrainWPos.x * 0.16 + vTerrainWPos.z * 0.07, -vTerrainWPos.x * 0.07 + vTerrainWPos.z * 0.16);
+  vec2 uvA = vTerrainWPos.xz * 0.052;
+  vec2 uvB = vec2(vTerrainWPos.x * 0.015 - vTerrainWPos.z * 0.012, vTerrainWPos.x * 0.012 + vTerrainWPos.z * 0.015);
+  vec2 uvC = vec2(vTerrainWPos.x * 0.17 + vTerrainWPos.z * 0.075, -vTerrainWPos.x * 0.075 + vTerrainWPos.z * 0.17);
   float macroMix = tNoise(vTerrainWPos.xz * 0.0085);
   vec4 texA = texture2D(map, uvA);
   vec4 texB = texture2D(map, uvB);
   vec4 texC = texture2D(map, uvC);
   vec4 sampledBase = mix(mix(texA, texB, 0.34 + macroMix * 0.28), texC, 0.22);
 
-  // Subtle macro biome tint variation (sun-baked ochre patches vs cooler shaded hollows)
-  float dryMacro = smoothstep(0.46, 0.82, tNoise(vTerrainWPos.xz * 0.0052 + vec2(3.7, 1.9)));
-  sampledBase.rgb = mix(sampledBase.rgb, sampledBase.rgb * vec3(1.08, 1.02, 0.88), dryMacro * 0.36);
+  // Macro biome variation: sunlit golden-olive grass hillsides vs shaded woodland hollows
+  float dryMacro = smoothstep(0.42, 0.80, tNoise(vTerrainWPos.xz * 0.0052 + vec2(3.7, 1.9)));
+  float forestFloor = smoothstep(0.55, 0.86, tNoise(vTerrainWPos.xz * 0.009 + vec2(11.3, 6.1)));
+  sampledBase.rgb = mix(sampledBase.rgb, sampledBase.rgb * vec3(1.14, 1.05, 0.86), dryMacro * 0.44);
 
-  // Patchy dirt & rubber wear near kerbs and runoff edges
-  vec4 dirtSample = texture2D(uDirtWearMap, vTerrainWPos.xz * 0.072);
+  // Patchy dirt, loam soil & rubber wear near kerbs and runoff edges + trackside mowed fairway striping
+  vec4 dirtSample = texture2D(uDirtWearMap, vTerrainWPos.xz * 0.075);
+  vec4 soilSample = texture2D(uSoilDirtMap, vTerrainWPos.xz * 0.088);
   float wearMask = clamp(vTerrainMeta.x, 0.0, 1.0);
-  sampledBase = mix(sampledBase, dirtSample * 1.18, wearMask * 0.88);
-
-  // Mid-slope gravel & talus scree apron transition before steep cliffs
   vec3 absN = abs(normalize(vTerrainWNorm));
   float slope = 1.0 - clamp(absN.y, 0.0, 1.0);
-  float screeMask = smoothstep(0.08, 0.22, slope) * (1.0 - smoothstep(0.24, 0.44, slope));
-  vec4 gravelSample = texture2D(uGravelMap, vTerrainWPos.xz * 0.085);
-  sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * 0.92, screeMask * 0.65);
+  float flatMask = 1.0 - smoothstep(0.06, 0.24, slope);
+  float fairwayBand = smoothstep(0.03, 0.26, wearMask) * (1.0 - smoothstep(0.48, 0.86, wearMask)) * flatMask;
+  float mowStripe = sin((vTerrainWPos.x + vTerrainWPos.z) * 0.34) * 0.042;
+  sampledBase.rgb *= (1.0 + mowStripe * fairwayBand);
+  if (uIsDesert < 0.5) {
+    sampledBase = mix(sampledBase, soilSample * 1.16, forestFloor * 0.32 * (1.0 - slope));
+  }
+  vec4 edgeSoilMix = mix(soilSample * 1.2, dirtSample * 1.24, smoothstep(0.35, 0.9, wearMask));
+  sampledBase = mix(sampledBase, edgeSoilMix, wearMask * 0.80);
+  sampledBase.rgb *= mix(1.0, 0.86, smoothstep(0.55, 0.98, wearMask));
+
+  // Mid-slope gravel & desert stony reg apron transition before steep cliffs
+  float screeMask = smoothstep(0.07, 0.2, slope) * (1.0 - smoothstep(0.24, 0.44, slope));
+  vec4 gravelSample = texture2D(uGravelMap, vTerrainWPos.xz * 0.09);
+  if (uIsDesert > 0.5) {
+    float desertReg = smoothstep(0.32, 0.72, tNoise(vTerrainWPos.xz * 0.012 + vec2(2.1, 8.7)));
+    sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * vec3(1.08, 0.96, 0.78), clamp(screeMask * 0.75 + desertReg * 0.42, 0.0, 0.82));
+  } else {
+    sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * 0.96, screeMask * 0.65);
+  }
 
   // Triplanar geological stratified rock on steep slopes & road cuttings
   vec3 triW = pow(absN, vec3(3.5));
@@ -1092,13 +1695,13 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
   vec4 rockTri = rockX * triW.x + rockY * triW.y + rockZ * triW.z;
 
   float cliffMask = smoothstep(0.14, 0.36, slope + (vTerrainMeta.z - 0.5) * 0.09);
-  vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.72, 1.0);
+  vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.85, 1.0);
   sampledBase = mix(sampledBase, cliffCol, cliffMask);
 
   // Elevation-based alpine tree line -> rocky ridges
   float elev = vTerrainMeta.y;
   float treeLineMask = smoothstep(uTreeLineH * 0.72, uTreeLineH * 1.25, elev);
-  vec4 ridgeCol = vec4(rockTri.rgb * uRidgeTint * 1.52, 1.0);
+  vec4 ridgeCol = vec4(rockTri.rgb * uRidgeTint * 1.68, 1.0);
   sampledBase = mix(sampledBase, ridgeCol, treeLineMask * 0.78);
 
   // High-altitude alpine frost/snow on flatter upper ridge facets
@@ -1118,6 +1721,10 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor) {
     sampledBase.rgb *= mix(1.0, 0.68, uWetness * (1.0 - slope * 0.35));
   }
 
+  // Soft drifting cloud shadows shared with track asphalt
+  float tCloud = terrainCloudShadow(vTerrainWPos.xz, uTime, uCloudCover);
+  sampledBase.rgb *= (1.0 - tCloud * 0.25 * (1.0 - uNightFactor * 0.85));
+
   diffuseColor *= sampledBase;
 #endif
 `
@@ -1130,10 +1737,11 @@ if (uMicroBumpScale > 0.01) {
   float bumpFade = (1.0 - smoothstep(120.0, 920.0, tDist)) * uMicroBumpScale;
   if (bumpFade > 0.01) {
     float sSlope = smoothstep(0.10, 0.36, 1.0 - clamp(abs(vTerrainWNorm.y), 0.0, 1.0));
-    float eps = 0.38;
-    float h0 = tDetailHeight(vTerrainWPos.xz, vTerrainWPos.y, sSlope);
-    float hx = tDetailHeight(vTerrainWPos.xz + vec2(eps, 0.0), vTerrainWPos.y, sSlope);
-    float hz = tDetailHeight(vTerrainWPos.xz + vec2(0.0, eps), vTerrainWPos.y, sSlope);
+    float mobileFast = uMicroBumpScale < 0.6 ? 1.0 : 0.0;
+    float eps = mobileFast > 0.5 ? 0.52 : 0.38;
+    float h0 = tDetailHeight(vTerrainWPos.xz, vTerrainWPos.y, sSlope, mobileFast);
+    float hx = tDetailHeight(vTerrainWPos.xz + vec2(eps, 0.0), vTerrainWPos.y, sSlope, mobileFast);
+    float hz = tDetailHeight(vTerrainWPos.xz + vec2(0.0, eps), vTerrainWPos.y, sSlope, mobileFast);
     float bumpAmp = mix(0.62, 1.38, sSlope) * bumpFade;
     vec3 wGrad = vec3((hx - h0) / eps, 0.0, (hz - h0) / eps);
     vec3 surfGrad = wGrad - vTerrainWNorm * dot(vTerrainWNorm, wGrad);
@@ -1146,10 +1754,10 @@ if (uMicroBumpScale > 0.01) {
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
 float tSlope = 1.0 - clamp(abs(vTerrainWNorm.y), 0.0, 1.0);
-roughnessFactor = mix(roughnessFactor, 0.78, smoothstep(0.14, 0.42, tSlope));
+roughnessFactor = mix(0.94, 0.72, smoothstep(0.14, 0.42, tSlope));
 if (uWetness > 0.01) {
   float damp = tNoise(vTerrainWPos.xz * 0.14);
-  roughnessFactor = mix(roughnessFactor, 0.24 + damp * 0.26, uWetness * (1.0 - tSlope * 0.45) * 0.75);
+  roughnessFactor = mix(roughnessFactor, 0.62 + damp * 0.26, uWetness * (1.0 - tSlope * 0.45) * 0.75);
 }`
         )
         .replace(
@@ -1173,8 +1781,8 @@ if (uWetness > 0.01) {
     return mat;
   };
 
-  // Micro-bump active only on desktop/tablet near & mid rings; zero on mobile phones and zero on far horizon ring
-  const nearMat = createRingMaterial(device.isMobileOrTablet ? 0.0 : 1.0, 0.0, 'near');
+  // Near ring gets lightweight micro-relief even on mobile so trackside hills feel sculpted; mid & far stay optimized
+  const nearMat = createRingMaterial(device.isMobileOrTablet ? 0.46 : 1.0, 0.0, 'near');
   const midMat = createRingMaterial(device.isMobileOrTablet ? 0.0 : 0.42, 0.25, 'mid');
   const farMat = createRingMaterial(0.0, 1.0, 'far');
 
@@ -1205,11 +1813,15 @@ if (uWetness > 0.01) {
     setWetMode: (wet: boolean) => {
       sharedUniforms.uWetness.value = wet ? 1.0 : 0.0;
     },
-    updateAtmosphere: (horizonColor, sunDir, sunColor, nightFactor) => {
+    updateAtmosphere: (horizonColor, sunDir, sunColor, nightFactor, cloudCover = 0.25) => {
       sharedUniforms.uHorizonColor.value.copy(horizonColor);
       sharedUniforms.uSunDir.value.copy(sunDir);
       sharedUniforms.uSunColor.value.copy(sunColor);
       sharedUniforms.uNightFactor.value = nightFactor;
+      sharedUniforms.uCloudCover.value = cloudCover;
+    },
+    updateTime: (timeSec: number) => {
+      sharedUniforms.uTime.value = timeSec;
     },
     dispose: () => {
       nearGeo.dispose();

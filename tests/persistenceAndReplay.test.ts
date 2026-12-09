@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  getAverageCarConditionPct,
+  loadGarageCondition,
+  recordSessionWear,
+  repairAllCarParts,
+  repairCarPart,
+  simulateCarWearForDiagnostic,
+} from '../src/persistence/garageStore';
 import { exportProfileBundle, importProfileBundle } from '../src/persistence/exportImport';
 import {
   DEFAULT_SETTINGS,
@@ -18,7 +26,7 @@ test('ReplayRecorder captures keyframes, locates frames via binary search, and e
     ]);
   }
   rec.addIncident(250, 'Minor lockup', 'warning');
-  rec.addBookmark(300, 'Apex Pass', 'T-cam');
+  rec.addBookmark(300, 'Apex Pass', 'T-Cam');
 
   assert.equal(rec.frames.length, 11);
   assert.equal(rec.incidents.length, 1);
@@ -32,15 +40,19 @@ test('ReplayRecorder captures keyframes, locates frames via binary search, and e
   assert.equal(ghost[0].t, 0);
 });
 
-test('Schema v1 -> v2 migration upgrades legacy F1 Ace, clamps out-of-range fields, and survives corrupt inputs', () => {
+test('Schema migration upgrades legacy qualifying/eras, clamps out-of-range fields, and survives corrupt inputs', () => {
   const migratedCfg = migrateRaceConfig({
     difficulty: 'F1 Ace',
     totalLaps: 999,
     carVariantId: 'jr26-corsa',
+    mode: 'qualifying',
+    carEra: '2004',
   });
   assert.equal(migratedCfg.difficulty, 'Ace');
   assert.equal(migratedCfg.totalLaps, 78);
   assert.equal(migratedCfg.carVariantId, 'jr26-studio');
+  assert.equal(migratedCfg.mode, 'free');
+  assert.equal(migratedCfg.carEra, '2026');
 
   const migratedSettings = migrateSettings({
     masterVolume: 4.5,
@@ -68,4 +80,25 @@ test('Schema v1 -> v2 migration upgrades legacy F1 Ace, clamps out-of-range fiel
   const bundle = exportProfileBundle();
   assert.equal(bundle.format, 'jackrace-profile-v2');
   assert.equal(bundle.schemaVersion, PERSISTENCE_SCHEMA_VERSION);
+});
+
+test('Garage store tracks part wear and supports repairing individual or all parts cleanly', () => {
+  const worn = simulateCarWearForDiagnostic('ferrari');
+  assert.ok(getAverageCarConditionPct(worn) < 85);
+
+  const afterPartFix = repairCarPart('ferrari', 'frontAero');
+  assert.equal(afterPartFix.frontAero, 100);
+  assert.ok(afterPartFix.tires < 100);
+
+  const afterFixAll = repairAllCarParts('ferrari');
+  assert.equal(getAverageCarConditionPct(afterFixAll), 100);
+
+  const afterRace = recordSessionWear('ferrari', {
+    damagePct: 18,
+    remainingTireWearPct: 68,
+    peakBrakeTempC: 840,
+    distanceKm: 12,
+  });
+  assert.ok(afterRace.frontAero < 100 && afterRace.tires < 100 && afterRace.brakes < 100);
+  assert.deepEqual(loadGarageCondition('ferrari'), afterRace);
 });

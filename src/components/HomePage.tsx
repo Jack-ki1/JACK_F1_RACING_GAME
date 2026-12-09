@@ -77,7 +77,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           } text-[#14171a]`}
         >
           <div className="text-[10.5px] sm:text-[11px] font-semibold tracking-[0.16em] uppercase text-[#4b5259]">
-            Deterministic Open-Wheel Motorsport
+            Deterministic Circuit &amp; Supercar Motorsport
           </div>
 
           <h1
@@ -97,15 +97,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                 : 'mt-3 md:mt-4 text-[14.5px] sm:text-[16px] leading-[1.5]'
             }`}
           >
-            Jump straight into a 3-lap Monza sprint in under 30 seconds, or customize 30 circuits
-            and 5 car regulation eras in the paddock.
+            Jump straight into a 3-lap Monza sprint in under 30 seconds, or customize 2025–26 and
+            Custom circuits with F1 2026 &amp; 4 supercars in the paddock.
           </p>
 
           {(isDesktopHero || isCompactHeight) && (
             <>
               {isDesktopHero && (
                 <div className="mt-4 text-[12px] font-medium text-[#4b5259] tracking-[0.02em]">
-                  30 Circuits · 5 Car Eras · 120 Hz Shared Dynamics
+                  2025–26 &amp; Custom Circuits · F1 2026 + 4 Supercars · 120 Hz Shared Dynamics
                 </div>
               )}
 
@@ -157,7 +157,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </div>
                 {!isCompactHeight && (
                   <span className="text-[11.5px] text-[#4b5259]">
-                    Quick Race: Monza · 3 Laps · JR-26 · Gentle Assists · Drag anywhere to inspect car
+                    Quick Race: Monza · 3 Laps · F1 2026 · Gentle Assists · Drag anywhere to inspect car
                   </span>
                 )}
               </div>
@@ -169,7 +169,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         {!isDesktopHero && !isCompactHeight && (
           <div className="flex flex-col items-center gap-2">
             <div className="text-[11.5px] font-medium text-[#3b4248] text-center">
-              30 Circuits · 5 Car Eras · Drag to inspect car
+              2025–26 &amp; Custom Circuits · 5 Cars · Drag to inspect car
             </div>
             <div className="w-full max-w-[340px] flex flex-col gap-2">
               <button

@@ -1,4 +1,5 @@
 import { SurfaceMaterial, WheelPatchState } from '../domain/vehicleState';
+import { resolveWeatherProfile } from '../domain/weather';
 import { TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
 import { getDesignSampleAtS, TrackDesignData, TrackDesignSample } from '../track/TrackDesign';
 import { TrackData, WeatherMode } from '../types/racing';
@@ -58,12 +59,14 @@ export function classifyWheelSurface(
     : -Math.sign(trackCurvature) * Math.min(3.8, Math.abs(trackCurvature) * 240);
   const distToGroove = Math.abs(lateralOffsetM - idealOffset);
 
+  const wp = resolveWeatherProfile(weather);
   if (absLat <= halfWidth) {
-    if (weather === 'Wet') {
+    if (wp.isWet) {
       // Standing water puddles collect along outer edges / low-drainage valleys deterministically
       const puddleWave = Math.sin(s * 0.043) + Math.cos(s * 0.017);
-      const drainageBias = designSample ? 1.32 - designSample.drainageSlope * 4.5 : 1.25;
-      if (absLat > halfWidth * 0.72 && puddleWave > drainageBias) {
+      const baseBias = designSample ? 1.32 - designSample.drainageSlope * 4.5 : 1.25;
+      const drainageBias = baseBias + (1.0 - wp.puddleCoverage) * 0.85;
+      if (wp.puddleCoverage > 0.15 && absLat > halfWidth * (0.86 - wp.puddleCoverage * 0.2) && puddleWave > drainageBias) {
         return 'puddle';
       }
       if (distToGroove < 1.65) {

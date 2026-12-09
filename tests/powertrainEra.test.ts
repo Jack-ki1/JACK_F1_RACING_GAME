@@ -6,30 +6,39 @@ import { stepPowertrain } from '../src/simulation/Powertrain';
 import { createVehicleState, stepVehicleDynamics } from '../src/simulation/VehicleModel';
 import { buildCircularTrackData } from './helpers';
 
-test('era rulesets enforce 2004 no-hybrid/no-DRS, 2009 KERS-only/no-DRS, and 2026 active aero Game Spec', () => {
-  const r2004 = getEraRuleset('2004');
-  assert.equal(r2004.hasHybridErs, false);
-  assert.equal(r2004.hasKersOnly, false);
-  assert.equal(r2004.hasDrsZones, false);
-  assert.equal(r2004.hasGroovedTires, true);
-  assert.equal(r2004.ersMaxCapacity, 0);
-
-  const r2009 = getEraRuleset('2009');
-  assert.equal(r2009.hasHybridErs, false);
-  assert.equal(r2009.hasKersOnly, true);
-  assert.equal(r2009.hasDrsZones, false);
-  assert.equal(r2009.ersHudLabel, 'KERS');
-
+test('vehicle rulesets enforce F1 2026 active aero, Porsche NA/DRS, Valkyrie KERS, and Ferrari/McLaren specs', () => {
   const r2026 = getEraRuleset('2026');
   assert.equal(r2026.hasActiveFrontWing, true);
   assert.equal(r2026.hasDrsZones, true);
-  assert.equal(r2026.isGameFiction, true);
+  assert.equal(r2026.hasHybridErs, true);
   assert.ok(r2026.ersMaxPowerKw >= 300);
+
+  const rFerrari = getEraRuleset('ferrari');
+  assert.equal(rFerrari.hasHybridErs, true);
+  assert.equal(rFerrari.hasDrsZones, true);
+  assert.equal(rFerrari.ersHudLabel, 'ERS');
+
+  const rPorsche = getEraRuleset('porsche');
+  assert.equal(rPorsche.hasHybridErs, false);
+  assert.equal(rPorsche.hasKersOnly, false);
+  assert.equal(rPorsche.hasDrsZones, true);
+  assert.equal(rPorsche.ersMaxCapacity, 0);
+
+  const rMcLaren = getEraRuleset('mclaren');
+  assert.equal(rMcLaren.hasHybridErs, false);
+  assert.equal(rMcLaren.hasDrsZones, true);
+  assert.equal(rMcLaren.ersMaxCapacity, 0);
+
+  const rValkyrie = getEraRuleset('valkyrie');
+  assert.equal(rValkyrie.hasHybridErs, false);
+  assert.equal(rValkyrie.hasKersOnly, true);
+  assert.equal(rValkyrie.hasDrsZones, true);
+  assert.equal(rValkyrie.ersHudLabel, 'KERS');
 });
 
-test('Powertrain & VehicleModel enforce era ERS and DRS gating at runtime', () => {
-  const pt2004 = stepPowertrain({
-    eraId: '2004',
+test('Powertrain & VehicleModel enforce vehicle ERS, KERS, and DRS gating at runtime', () => {
+  const ptPorsche = stepPowertrain({
+    eraId: 'porsche',
     speedMs: 65,
     throttle: 1,
     brake: 0,
@@ -38,31 +47,43 @@ test('Powertrain & VehicleModel enforce era ERS and DRS gating at runtime', () =
     gearRatioPreset: 'Balanced',
     currentGear: 6,
     currentErsEnergy: 100,
-    speedCapMs: 95,
+    speedCapMs: 82,
     dt: 1 / 120,
   });
-  assert.equal(pt2004.ersActive, false);
-  assert.equal(pt2004.nextErsEnergy, 0);
+  assert.equal(ptPorsche.ersActive, false);
+  assert.equal(ptPorsche.nextErsEnergy, 0);
 
   const { track, spatialIndex } = buildCircularTrackData(400, 360);
-  const car2009 = createVehicleState({
-    id: 'v09',
-    name: '2009 Car',
+  const valkyrieCar = createVehicleState({
+    id: 'vlk',
+    name: 'Aston Martin Valkyrie',
     color: '#000',
     isPlayer: true,
-    eraId: '2009',
+    eraId: 'valkyrie',
     compound: 'Soft',
     track,
     startS: track.totalLength * 0.1,
     startLateralOffsetM: 0,
   });
 
-  const car2022 = createVehicleState({
-    id: 'v22',
-    name: '2022 Car',
+  const f1Car = createVehicleState({
+    id: 'jr26',
+    name: 'F1 2026 Car',
     color: '#000',
     isPlayer: true,
-    eraId: '2022',
+    eraId: '2026',
+    compound: 'Soft',
+    track,
+    startS: track.totalLength * 0.1,
+    startLateralOffsetM: 0,
+  });
+
+  const ferrariCar = createVehicleState({
+    id: 'sf90xx',
+    name: 'Ferrari SF90 XX',
+    color: '#000',
+    isPlayer: true,
+    eraId: 'ferrari',
     compound: 'Soft',
     track,
     startS: track.totalLength * 0.1,
@@ -86,30 +107,40 @@ test('Powertrain & VehicleModel enforce era ERS and DRS gating at runtime', () =
   };
 
   stepVehicleDynamics(
-    car2009,
+    valkyrieCar,
     { steer: 0, throttle: 1, brake: 0, handbrake: false, ersDeploy: true, drsRequest: true, pitRequest: false },
     ctx,
     1 / 120
   );
-  assert.equal(car2009.drsAvailable, false);
-  assert.equal(car2009.drsOpen, false);
-  assert.equal(car2009.ersActive, true);
+  assert.equal(valkyrieCar.drsAvailable, true);
+  assert.equal(valkyrieCar.drsOpen, true);
+  assert.equal(valkyrieCar.ersActive, true);
 
   stepVehicleDynamics(
-    car2022,
+    ferrariCar,
     { steer: 0, throttle: 1, brake: 0, handbrake: false, ersDeploy: true, drsRequest: true, pitRequest: false },
     ctx,
     1 / 120
   );
-  assert.equal(car2022.drsAvailable, true);
-  assert.equal(car2022.drsOpen, true);
+  assert.equal(ferrariCar.drsAvailable, true);
+  assert.equal(ferrariCar.drsOpen, true);
+  assert.equal(ferrariCar.ersActive, true);
+
+  stepVehicleDynamics(
+    f1Car,
+    { steer: 0, throttle: 1, brake: 0, handbrake: false, ersDeploy: true, drsRequest: true, pitRequest: false },
+    ctx,
+    1 / 120
+  );
+  assert.equal(f1Car.drsAvailable, true);
+  assert.equal(f1Car.drsOpen, true);
 
   // Braking must close DRS automatically
   stepVehicleDynamics(
-    car2022,
+    f1Car,
     { steer: 0, throttle: 0, brake: 0.8, handbrake: false, ersDeploy: false, drsRequest: true, pitRequest: false },
     ctx,
     1 / 120
   );
-  assert.equal(car2022.drsOpen, false);
+  assert.equal(f1Car.drsOpen, false);
 });

@@ -1,14 +1,11 @@
 import React, { lazy, Suspense, useMemo, useState } from 'react';
-import { Box, Flag, MapPin, SlidersHorizontal } from 'lucide-react';
+import { Flag, MapPin, Wrench } from 'lucide-react';
 import { loadLapRecord } from '../persistence/lapStore';
 import {
   CameraMode,
   CircuitMeta,
-  GameSettings,
   LiveryOption,
   RaceConfig,
-  SteeringSensitivity,
-  TimePreset,
   TrackData,
 } from '../types/racing';
 import { LaunchBar } from '../ui/LaunchBar';
@@ -17,11 +14,8 @@ import { RaceSetupPanel } from '../ui/RaceSetupPanel';
 import { TrackPicker } from '../ui/TrackPicker';
 import { useDeviceProfile } from '../ui/useDeviceProfile';
 
-const LazyEraShowroomSection = lazy(() =>
-  import('./EraShowroomSection').then((m) => ({ default: m.EraShowroomSection }))
-);
-const LazyTuneAiSection = lazy(() =>
-  import('./TuneAiSection').then((m) => ({ default: m.TuneAiSection }))
+const LazyGarageSection = lazy(() =>
+  import('./GarageSection').then((m) => ({ default: m.GarageSection }))
 );
 
 interface MenuOverlayProps {
@@ -29,51 +23,35 @@ interface MenuOverlayProps {
   loadedTrack: TrackData | null;
   trackLoading: boolean;
   trackError: string | null;
-  steeringSensitivity: SteeringSensitivity;
-  timePreset: TimePreset;
   cameraMode: CameraMode;
   selectedLivery: LiveryOption;
   raceConfig: RaceConfig;
-  settings: GameSettings;
-  driverSkillScore: number;
-  analysisVersion: number;
   tvMode: boolean;
   onSelectCircuit: (circuit: CircuitMeta) => void;
   onRetryTrack: () => void;
   onStartRace: () => void;
   onOpenHome: () => void;
   onChangeRaceConfig: (cfg: RaceConfig) => void;
-  onUpdateSettings: (next: GameSettings) => void;
-  onChangeSteering: (s: SteeringSensitivity) => void;
-  onChangeTime: (t: TimePreset) => void;
   onChangeCamera: (c: CameraMode) => void;
   onChangeLivery: (l: LiveryOption) => void;
 }
 
-type PaddockTab = 'setup' | 'circuits' | 'showroom' | 'strategy';
+type PaddockTab = 'setup' | 'circuits' | 'garage';
 
 export const MenuOverlay: React.FC<MenuOverlayProps> = ({
   selectedCircuit,
   loadedTrack,
   trackLoading,
   trackError,
-  steeringSensitivity,
-  timePreset,
   cameraMode,
   selectedLivery,
   raceConfig,
-  settings,
-  driverSkillScore,
-  analysisVersion,
   tvMode,
   onSelectCircuit,
   onRetryTrack,
   onStartRace,
   onOpenHome,
   onChangeRaceConfig,
-  onUpdateSettings,
-  onChangeSteering,
-  onChangeTime,
   onChangeCamera,
   onChangeLivery,
 }) => {
@@ -94,13 +72,11 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
     ? ([
         { id: 'circuits', label: 'Circuits', Icon: MapPin },
         { id: 'setup', label: 'Race Setup', Icon: Flag },
-        { id: 'showroom', label: '3D Car', Icon: Box },
-        { id: 'strategy', label: 'AI Engineer', Icon: SlidersHorizontal },
+        { id: 'garage', label: 'Garage', Icon: Wrench },
       ] as const)
     : ([
         { id: 'setup', label: 'Race Setup & Circuits', Icon: Flag },
-        { id: 'showroom', label: '3D Car Showroom', Icon: Box },
-        { id: 'strategy', label: 'AI Strategy & Engineer', Icon: SlidersHorizontal },
+        { id: 'garage', label: '3D Garage', Icon: Wrench },
       ] as const);
 
   return (
@@ -151,16 +127,12 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
                 <RaceSetupPanel
                   raceConfig={raceConfig}
-                  steeringSensitivity={steeringSensitivity}
-                  timePreset={timePreset}
                   cameraMode={cameraMode}
                   selectedLivery={selectedLivery}
                   onChangeRaceConfig={onChangeRaceConfig}
-                  onChangeSteering={onChangeSteering}
-                  onChangeTime={onChangeTime}
                   onChangeCamera={onChangeCamera}
                   onChangeLivery={onChangeLivery}
-                  onOpenShowroom={() => setActiveTab('showroom')}
+                  onOpenGarage={() => setActiveTab('garage')}
                 />
               </aside>
 
@@ -171,7 +143,6 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 trackError={trackError}
                 onSelectCircuit={onSelectCircuit}
                 onRetryTrack={onRetryTrack}
-                onOpenTuneAi={() => setActiveTab('strategy')}
               />
             </div>
           )}
@@ -185,7 +156,6 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 trackError={trackError}
                 onSelectCircuit={onSelectCircuit}
                 onRetryTrack={onRetryTrack}
-                onOpenTuneAi={() => setActiveTab('strategy')}
               />
             </div>
           )}
@@ -201,30 +171,26 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
               <RaceSetupPanel
                 raceConfig={raceConfig}
-                steeringSensitivity={steeringSensitivity}
-                timePreset={timePreset}
                 cameraMode={cameraMode}
                 selectedLivery={selectedLivery}
                 onChangeRaceConfig={onChangeRaceConfig}
-                onChangeSteering={onChangeSteering}
-                onChangeTime={onChangeTime}
                 onChangeCamera={onChangeCamera}
                 onChangeLivery={onChangeLivery}
-                onOpenShowroom={() => setActiveTab('showroom')}
+                onOpenGarage={() => setActiveTab('garage')}
               />
             </div>
           )}
 
-          {effectiveDesktopTab === 'showroom' && (
+          {effectiveDesktopTab === 'garage' && (
             <div className="w-full h-full flex min-h-0 overflow-y-auto gorace-scroll">
               <Suspense
                 fallback={
                   <div className="gorace-glass rounded-[22px] p-8 w-full flex items-center justify-center text-sm text-[#4c5258]">
-                    Loading 3D Car Engineering Showroom…
+                    Loading 3D Repair Garage…
                   </div>
                 }
               >
-                <LazyEraShowroomSection
+                <LazyGarageSection
                   selectedEra={raceConfig.carEra}
                   selectedVariantId={raceConfig.carVariantId}
                   selectedLivery={selectedLivery}
@@ -236,29 +202,6 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                     });
                     onChangeLivery(livery);
                   }}
-                />
-              </Suspense>
-            </div>
-          )}
-
-          {effectiveDesktopTab === 'strategy' && (
-            <div className="w-full h-full flex min-h-0 overflow-y-auto gorace-scroll">
-              <Suspense
-                fallback={
-                  <div className="gorace-glass rounded-[22px] p-8 w-full flex items-center justify-center text-sm text-[#4c5258]">
-                    Loading AI Strategy &amp; Telemetry Analysis…
-                  </div>
-                }
-              >
-                <LazyTuneAiSection
-                  circuit={selectedCircuit}
-                  loadedTrack={loadedTrack}
-                  raceConfig={raceConfig}
-                  settings={settings}
-                  driverSkillScore={driverSkillScore}
-                  analysisVersion={analysisVersion}
-                  onUpdateSettings={onUpdateSettings}
-                  onChangeRaceConfig={onChangeRaceConfig}
                 />
               </Suspense>
             </div>

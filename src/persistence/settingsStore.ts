@@ -1,6 +1,5 @@
 import { GameSettings, RaceConfig } from '../types/racing';
 import {
-  DEFAULT_AI_TUNING,
   DEFAULT_CAR_SETUP,
   DEFAULT_RACE_CONFIG,
   DEFAULT_SETTINGS,
@@ -9,7 +8,7 @@ import {
   PERSISTENCE_SCHEMA_VERSION,
 } from './schema';
 
-export { DEFAULT_AI_TUNING, DEFAULT_CAR_SETUP, DEFAULT_RACE_CONFIG, DEFAULT_SETTINGS };
+export { DEFAULT_CAR_SETUP, DEFAULT_RACE_CONFIG, DEFAULT_SETTINGS };
 
 const SETTINGS_KEY = 'jackrace_settings_v2';
 const LEGACY_SETTINGS_KEY = 'jackrace_settings_v1';

@@ -1,23 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
   Camera,
   Eye,
   Gauge,
-  Ghost,
-  Moon,
   MoreHorizontal,
   Pause,
   Play,
-  Radio,
-  RotateCcw,
-  Sun,
   Trophy,
   Volume2,
   VolumeX,
   Wrench,
   X,
 } from 'lucide-react';
+import { resolveWeatherProfile } from '../domain/weather';
 import { formatKeyCode } from '../persistence/settingsStore';
 import {
   CameraMode,
@@ -25,8 +20,8 @@ import {
   GameSettings,
   HudTelemetry,
   LiveryOption,
-  TimePreset,
   TrackData,
+  WeatherMode,
 } from '../types/racing';
 import { RaceAlerts } from '../ui/RaceAlerts';
 import { RacePrimaryHud } from '../ui/RacePrimaryHud';
@@ -40,18 +35,12 @@ interface RacingHudProps {
   telemetry: HudTelemetry;
   livery: LiveryOption;
   cameraMode: CameraMode;
-  timePreset: TimePreset;
+  weather?: WeatherMode;
   settings: GameSettings;
   onTogglePause: () => void;
   onCycleCamera: () => void;
-  onResetCar: () => void;
-  onCycleTime: () => void;
   onToggleMute: () => void;
-  onToggleAutopilot: () => void;
-  onToggleGhost: () => void;
-  onToggleCopilot: () => void;
   onRestoreHud: () => void;
-  onAskPitWall: (query: string) => string;
   onPitStop: () => void;
   onTouchInput: (patch: {
     throttle?: boolean;
@@ -98,18 +87,12 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   telemetry,
   livery,
   cameraMode,
-  timePreset,
+  weather = 'Dry',
   settings,
   onTogglePause,
   onCycleCamera,
-  onResetCar,
-  onCycleTime,
   onToggleMute,
-  onToggleAutopilot,
-  onToggleGhost,
-  onToggleCopilot,
   onRestoreHud,
-  onAskPitWall,
   onPitStop,
   onTouchInput,
   onAnalogInput,
@@ -117,8 +100,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   const device = useDeviceProfile();
   const [activePanel, setActivePanel] = useState<MeasurePanelId | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [radioQuery, setRadioQuery] = useState('');
-  const [radioReply, setRadioReply] = useState<string | null>(null);
   const [visibleBannerSeq, setVisibleBannerSeq] = useState<number>(0);
 
   // Per-control pointerId refs so multi-touch thumbs never cancel each other on slight drift
@@ -167,13 +148,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       });
     }
   }, [telemetry.paused, telemetry.hudHidden, onAnalogInput, onTouchInput]);
-
-  const submitPitQuery = (q: string) => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    setRadioReply(onAskPitWall(trimmed));
-    setRadioQuery('');
-  };
 
   const togglePanel = (id: MeasurePanelId) => {
     setMoreOpen(false);
@@ -271,14 +245,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   const carMapPt = trackDiagrams?.mapPts[carSampleIdx] ?? [50, 50];
   const carElevPt = trackDiagrams?.elevPts[carSampleIdx] ?? [0, 30];
 
-  const ghostMapPt =
-    trackDiagrams && telemetry.ghostProgressT !== null
-      ? trackDiagrams.mapPts[
-          Math.floor(telemetry.ghostProgressT * trackDiagrams.mapPts.length) %
-            trackDiagrams.mapPts.length
-        ]
-      : null;
-
   const showWheelControl = settings.controlScheme === 'wheel';
   const showButtonsControl =
     settings.controlScheme === 'buttons' ||
@@ -295,8 +261,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
     : 'bg-[#0f172a]/82 hover:bg-[#0f172a]/95 text-white border-white/18';
   const iconBtnActive =
     'bg-[#dc2626] hover:bg-[#b91c1c] text-white border-[#fca5a5]/70';
-  const iconBtnAiActive =
-    'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-200/80 shadow-[0_0_12px_rgba(16,185,129,0.5)]';
 
   const showLapBanner =
     visibleBannerSeq > 0 && visibleBannerSeq === telemetry.lapEventSeq && Boolean(telemetry.lapEventTitle);
@@ -308,9 +272,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
     !device.isMobileOrTablet &&
     device.viewportWidth >= 900 &&
     device.viewportHeight >= 560 &&
-    settings.cameraTuning.rearMirror &&
-    cameraMode !== 'Map' &&
-    cameraMode !== 'Top';
+    settings.cameraTuning.rearMirror;
 
   // Proportional + tap-friendly Steer Pad solver
   const updateSteerPadFromClientX = (clientX: number) => {
@@ -351,33 +313,23 @@ export const RacingHud: React.FC<RacingHudProps> = ({
           <StaticMinimapTrack mapPath={trackDiagrams.mapPath} startPt={trackDiagrams.startPt} />
           {telemetry.standings
             .filter((s) => !s.isPlayer)
-            .map((ai) => {
+            .map((rival) => {
               const idx =
-                Math.floor(ai.progressT * trackDiagrams.mapPts.length) %
+                Math.floor(rival.progressT * trackDiagrams.mapPts.length) %
                 trackDiagrams.mapPts.length;
               const pt = trackDiagrams.mapPts[idx];
               return (
                 <circle
-                  key={ai.id}
+                  key={rival.id}
                   cx={pt[0]}
                   cy={pt[1]}
                   r="3.2"
-                  fill={ai.color}
+                  fill={rival.color}
                   stroke="#0f172a"
                   strokeWidth="0.9"
                 />
               );
             })}
-          {ghostMapPt && (
-            <circle
-              cx={ghostMapPt[0]}
-              cy={ghostMapPt[1]}
-              r="4"
-              fill="#38bdf8"
-              stroke="#ffffff"
-              strokeWidth="1.2"
-            />
-          )}
           <circle
             cx={carMapPt[0]}
             cy={carMapPt[1]}
@@ -390,8 +342,63 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       </div>
     ) : null;
 
+  const isOnboardCam = cameraMode === 'Cockpit' || cameraMode === 'Hood' || cameraMode === 'T-Cam';
+  const wpHud = resolveWeatherProfile(weather);
+  const showSpeedVignette = !settings.reducedMotion && !telemetry.paused && telemetry.speedKmh > 265;
+  const speedVignetteAlpha = showSpeedVignette
+    ? Math.min(0.42, ((telemetry.speedKmh - 265) / 90) * 0.34 * (telemetry.drsOpen || telemetry.ersActive ? 1.18 : 1.0))
+    : 0;
+  const showVisorRain =
+    !settings.reducedMotion &&
+    !telemetry.paused &&
+    wpHud.rainIntensity > 0.05 &&
+    telemetry.speedKmh > 55;
+  const visorRainOpacity = showVisorRain
+    ? Math.min(
+        0.54,
+        (0.10 + Math.min(1, (telemetry.speedKmh - 55) / 210) * 0.34) *
+          (0.35 + wpHud.rainIntensity * 0.72) *
+          (isOnboardCam ? 1.0 : 0.52)
+      )
+    : 0;
+
   return (
     <>
+      {showSpeedVignette && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[4] pointer-events-none"
+          style={{
+            background:
+              telemetry.drsOpen || telemetry.ersActive
+                ? `radial-gradient(ellipse at center, rgba(0,0,0,0) 60%, rgba(14,165,233,${(speedVignetteAlpha * 0.28).toFixed(3)}) 84%, rgba(2,6,23,${speedVignetteAlpha.toFixed(3)}) 100%)`
+                : `radial-gradient(ellipse at center, rgba(0,0,0,0) 62%, rgba(2,6,23,${speedVignetteAlpha.toFixed(3)}) 100%)`,
+          }}
+        />
+      )}
+
+      {showVisorRain && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[5] pointer-events-none overflow-hidden"
+          style={{
+            opacity: visorRainOpacity,
+            WebkitMaskImage: 'radial-gradient(ellipse at center, transparent 54%, black 92%)',
+            maskImage: 'radial-gradient(ellipse at center, transparent 54%, black 92%)',
+            backgroundImage: [
+              'radial-gradient(2px 6px at 8% 18%, rgba(226,242,255,0.65) 45%, transparent 100%)',
+              'radial-gradient(2px 7px at 92% 24%, rgba(226,242,255,0.6) 45%, transparent 100%)',
+              'radial-gradient(2px 8px at 14% 78%, rgba(226,242,255,0.55) 45%, transparent 100%)',
+              'radial-gradient(2px 8px at 88% 72%, rgba(226,242,255,0.6) 45%, transparent 100%)',
+              'radial-gradient(1.5px 5px at 22% 10%, rgba(255,255,255,0.5) 45%, transparent 100%)',
+              'radial-gradient(1.5px 5px at 78% 12%, rgba(255,255,255,0.5) 45%, transparent 100%)',
+              'repeating-linear-gradient(108deg, transparent 0px, transparent 34px, rgba(219,234,254,0.16) 35px, transparent 37px)',
+              'repeating-linear-gradient(72deg, transparent 0px, transparent 42px, rgba(219,234,254,0.14) 43px, transparent 45px)',
+            ].join(', '),
+          }}
+        />
+      )}
+
       {showRearMirror && (
         <div
           aria-hidden="true"
@@ -417,26 +424,23 @@ export const RacingHud: React.FC<RacingHudProps> = ({
           style={isCompactHud ? undefined : { transform: `scale(${hudScale})` }}
         >
           {isCompactHud ? (
-            /* COMPACT MOBILE & LANDSCAPE-PHONE TOP HUD (Single strip on landscape, 2 clean rows on portrait) */
+            /* COMPACT LANDSCAPE MOBILE / TABLET TOP HUD */
             <div className="flex flex-col gap-1.5">
               <div className="flex items-start justify-between gap-1.5">
                 {/* Top-Left Minimap */}
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {renderMinimap(isCompactHeight ? 'w-[46px] h-[46px]' : 'w-[62px] h-[62px]')}
+                  {renderMinimap('w-[48px] h-[48px]')}
                 </div>
 
-                {/* In Landscape Mobile, center Primary Telemetry inline to keep total top height <= 48px */}
-                {isCompactHeight && (
-                  <div className="flex-1 min-w-0 flex justify-center">
-                    <RacePrimaryHud
-                      telemetry={telemetry}
-                      livery={livery}
-                      settings={settings}
-                      highContrast={highContrast}
-                      compact
-                    />
-                  </div>
-                )}
+                <div className="flex-1 min-w-0 flex justify-center">
+                  <RacePrimaryHud
+                    telemetry={telemetry}
+                    livery={livery}
+                    settings={settings}
+                    highContrast={highContrast}
+                    compact
+                  />
+                </div>
 
                 {/* Top-Right Compact Controls: [Pit? | Camera | More | Pause] */}
                 <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -484,7 +488,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                               }`}
                             >
                               <Gauge className="w-3.5 h-3.5 shrink-0" />
-                              <span>Sectors</span>
+                              <span>Telemetry</span>
                             </button>
                           )}
 
@@ -505,55 +509,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => togglePanel('engineer')}
-                            className={`min-h-[42px] px-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                              activePanel === 'engineer' ? 'bg-[#dc2626]' : 'bg-white/10 hover:bg-white/15'
-                            }`}
-                          >
-                            <Radio className="w-3.5 h-3.5 shrink-0" />
-                            <span>Engineer</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onResetCar();
-                              setMoreOpen(false);
-                            }}
-                            className="min-h-[42px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                            <span>Reset</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={onCycleTime}
-                            className="min-h-[42px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 flex items-center gap-1.5 cursor-pointer"
-                          >
-                            {timePreset === 'Night' || timePreset === 'Dusk' ? (
-                              <Moon className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <Sun className="w-3.5 h-3.5 shrink-0" />
-                            )}
-                            <span>{timePreset}</span>
-                          </button>
-
-                          {telemetry.raceMode !== 'grandprix' && (
-                            <button
-                              type="button"
-                              onClick={onToggleGhost}
-                              className={`min-h-[42px] px-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                                telemetry.ghostEnabled ? 'bg-[#dc2626]' : 'bg-white/10 hover:bg-white/15'
-                              }`}
-                            >
-                              <Ghost className="w-3.5 h-3.5 shrink-0" />
-                              <span>Ghost</span>
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
                             onClick={onToggleMute}
                             className={`min-h-[42px] px-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer ${
                               telemetry.muted ? 'bg-[#dc2626]' : 'bg-white/10 hover:bg-white/15'
@@ -565,20 +520,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                               <Volume2 className="w-3.5 h-3.5 shrink-0" />
                             )}
                             <span>{telemetry.muted ? 'Muted' : 'Sound'}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onToggleAutopilot();
-                              setMoreOpen(false);
-                            }}
-                            className={`min-h-[42px] px-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                              telemetry.autopilot ? 'bg-emerald-600' : 'bg-white/10 hover:bg-white/15'
-                            }`}
-                          >
-                            <Bot className="w-3.5 h-3.5 shrink-0" />
-                            <span>AI Drive</span>
                           </button>
                         </div>
                       )}
@@ -602,29 +543,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                       telemetry={telemetry}
                       livery={livery}
                       settings={settings}
-                      radioQuery={radioQuery}
-                      radioReply={radioReply}
-                      onChangeRadioQuery={setRadioQuery}
-                      onSubmitPitQuery={submitPitQuery}
-                      onToggleCopilot={onToggleCopilot}
                       onClosePanel={() => setActivePanel(null)}
                     />
                   </div>
                 </div>
               </div>
-
-              {/* Portrait Mobile compact telemetry strip directly under header */}
-              {!isCompactHeight && (
-                <div className="flex justify-center">
-                  <RacePrimaryHud
-                    telemetry={telemetry}
-                    livery={livery}
-                    settings={settings}
-                    highContrast={highContrast}
-                    compact
-                  />
-                </div>
-              )}
             </div>
           ) : (
             /* DESKTOP / TABLET FULL TOP HUD */
@@ -682,8 +605,8 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     <button
                       type="button"
                       onClick={() => togglePanel('telemetry')}
-                      title="Detailed Telemetry & Sectors"
-                      aria-label="Toggle Detailed Telemetry and Sectors"
+                      title="Detailed Telemetry"
+                      aria-label="Toggle Detailed Telemetry"
                       aria-expanded={activePanel === 'telemetry'}
                       className={`${iconBtnBase} ${activePanel === 'telemetry' ? iconBtnActive : iconBtnIdle}`}
                     >
@@ -705,17 +628,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                         <Trophy className="w-4 h-4" />
                       </button>
                     )}
-
-                  <button
-                    type="button"
-                    onClick={() => togglePanel('engineer')}
-                    title="Pit Wall Strategy & Driver Coach"
-                    aria-label="Toggle Pit Wall Strategy and Driver Coach"
-                    aria-expanded={activePanel === 'engineer'}
-                    className={`${iconBtnBase} ${activePanel === 'engineer' ? iconBtnActive : iconBtnIdle}`}
-                  >
-                    <Radio className="w-4 h-4" />
-                  </button>
 
                   {telemetry.canPitHere && !telemetry.pitting && (
                     <button
@@ -741,33 +653,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
 
                   <button
                     type="button"
-                    onClick={onCycleTime}
-                    title={`Time of Day: ${timePreset} (T)`}
-                    aria-label="Cycle Time of Day"
-                    className={`${iconBtnBase} ${iconBtnIdle}`}
-                  >
-                    {timePreset === 'Night' || timePreset === 'Dusk' ? (
-                      <Moon className="w-4 h-4" />
-                    ) : (
-                      <Sun className="w-4 h-4" />
-                    )}
-                  </button>
-
-                  {telemetry.raceMode !== 'grandprix' && (
-                    <button
-                      type="button"
-                      onClick={onToggleGhost}
-                      title={`Ghost Car ${telemetry.ghostEnabled ? 'On' : 'Off'} (G)`}
-                      aria-label="Toggle Ghost Car"
-                      aria-pressed={telemetry.ghostEnabled}
-                      className={`${iconBtnBase} ${telemetry.ghostEnabled ? iconBtnActive : iconBtnIdle}`}
-                    >
-                      <Ghost className="w-4 h-4" />
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
                     onClick={onToggleMute}
                     title={telemetry.muted ? 'Unmute Audio (M)' : 'Mute Audio (M)'}
                     aria-label="Toggle Audio Mute"
@@ -775,17 +660,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     className={`${iconBtnBase} ${telemetry.muted ? iconBtnActive : iconBtnIdle}`}
                   >
                     {telemetry.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onToggleAutopilot}
-                    title={`AI Driver Takeover ${telemetry.autopilot ? 'Active' : 'Off'} (P)`}
-                    aria-label="Toggle AI Driver Takeover"
-                    aria-pressed={telemetry.autopilot}
-                    className={`${iconBtnBase} ${telemetry.autopilot ? iconBtnAiActive : iconBtnIdle}`}
-                  >
-                    <Bot className="w-4 h-4" />
                   </button>
 
                   <button
@@ -806,23 +680,14 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                   telemetry={telemetry}
                   livery={livery}
                   settings={settings}
-                  radioQuery={radioQuery}
-                  radioReply={radioReply}
-                  onChangeRadioQuery={setRadioQuery}
-                  onSubmitPitQuery={submitPitQuery}
-                  onToggleCopilot={onToggleCopilot}
                   onClosePanel={() => setActivePanel(null)}
                 />
               </div>
             </div>
           )}
 
-          {/* Center Start Lights, Transition Banners, One-Tap Resume AI, & Prioritized Alert */}
-          <RaceAlerts
-            telemetry={telemetry}
-            showLapBanner={showLapBanner}
-            onResumeManualDrive={onToggleAutopilot}
-          />
+          {/* Center Start Lights, Transition Banners, & Prioritized Alert */}
+          <RaceAlerts telemetry={telemetry} showLapBanner={showLapBanner} />
         </div>
 
         {/* Bottom Desktop Keybind Legend */}
@@ -833,7 +698,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
               <span>· {formatKeyCode(kb.steerLeft)}/{formatKeyCode(kb.steerRight)} Steer</span>
               {telemetry.ersAllowed && <span>· {formatKeyCode(kb.ers)} {telemetry.ersLabel}</span>}
               {telemetry.drsAllowed && <span>· {formatKeyCode(kb.drs)} DRS</span>}
-              <span>· {formatKeyCode(kb.camera)} Cam · P AI · H Hide HUD</span>
+              <span>· {formatKeyCode(kb.camera)} Cam · H Hide HUD</span>
             </div>
           </div>
         ) : (

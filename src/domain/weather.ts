@@ -1,0 +1,191 @@
+import { TimePreset, WeatherMode } from '../types/racing';
+
+export interface ResolvedWeatherProfile {
+  id: WeatherMode;
+  label: string;
+  isWet: boolean;
+  isRaining: boolean;
+  wetness: number; // 0 (bone dry) .. 1 (soaked)
+  rainIntensity: number; // 0 .. 1 falling precipitation density
+  puddleCoverage: number; // 0 .. 1 standing water puddle presence
+  dryingLineContrast: number; // 0 .. 1 how much faster the racing groove dries
+  cloudCover: number; // 0 .. 1
+  fogMultiplier: number; // multiplier on biome base fog density
+  sprayStrength: number; // 0 .. 1 tire spray plume density
+  ambientTempC: number;
+  gripMultiplier: number; // baseline asphalt weather grip scalar
+  rippleSpeed: number;
+  windStrength: number;
+}
+
+export const WEATHER_OPTIONS_ORDERED: { id: WeatherMode; label: string; shortLabel: string }[] = [
+  { id: 'Dry', label: 'Clear Dry', shortLabel: 'Clear' },
+  { id: 'Overcast', label: 'Overcast Dry', shortLabel: 'Overcast' },
+  { id: 'Drizzle', label: 'Light Drizzle', shortLabel: 'Drizzle' },
+  { id: 'Wet', label: 'Moderate Rain', shortLabel: 'Rain' },
+  { id: 'HeavyRain', label: 'Heavy Rain', shortLabel: 'Heavy' },
+  { id: 'PostRain', label: 'Post-Rain Drying', shortLabel: 'Post-Rain' },
+];
+
+export const TIME_PRESETS_ORDERED: TimePreset[] = [
+  'Auto',
+  'Dawn',
+  'Morning',
+  'Day',
+  'Overcast',
+  'GoldenRain',
+  'Sunset',
+  'Dusk',
+  'Night',
+];
+
+export function formatTimePresetLabel(preset: TimePreset): string {
+  switch (preset) {
+    case 'Day':
+      return 'Midday';
+    case 'GoldenRain':
+      return 'Golden';
+    default:
+      return preset;
+  }
+}
+
+export function normalizeWeatherMode(weather: WeatherMode | string | undefined): WeatherMode {
+  switch (weather) {
+    case 'Clear':
+    case 'Dry':
+      return 'Dry';
+    case 'Overcast':
+      return 'Overcast';
+    case 'Drizzle':
+      return 'Drizzle';
+    case 'Rain':
+    case 'Wet':
+      return 'Wet';
+    case 'HeavyRain':
+      return 'HeavyRain';
+    case 'PostRain':
+      return 'PostRain';
+    default:
+      return 'Dry';
+  }
+}
+
+export function resolveWeatherProfile(weather: WeatherMode | string | undefined): ResolvedWeatherProfile {
+  const id = normalizeWeatherMode(weather);
+  switch (id) {
+    case 'Overcast':
+      return {
+        id: 'Overcast',
+        label: 'Overcast Dry',
+        isWet: false,
+        isRaining: false,
+        wetness: 0.08,
+        rainIntensity: 0,
+        puddleCoverage: 0,
+        dryingLineContrast: 0.1,
+        cloudCover: 0.78,
+        fogMultiplier: 1.24,
+        sprayStrength: 0,
+        ambientTempC: 24,
+        gripMultiplier: 0.96,
+        rippleSpeed: 0,
+        windStrength: 0.45,
+      };
+    case 'Drizzle':
+      return {
+        id: 'Drizzle',
+        label: 'Light Drizzle',
+        isWet: true,
+        isRaining: true,
+        wetness: 0.52,
+        rainIntensity: 0.34,
+        puddleCoverage: 0.28,
+        dryingLineContrast: 0.42,
+        cloudCover: 0.84,
+        fogMultiplier: 1.42,
+        sprayStrength: 0.48,
+        ambientTempC: 21,
+        gripMultiplier: 0.88,
+        rippleSpeed: 0.75,
+        windStrength: 0.55,
+      };
+    case 'Wet':
+      return {
+        id: 'Wet',
+        label: 'Moderate Rain',
+        isWet: true,
+        isRaining: true,
+        wetness: 0.82,
+        rainIntensity: 0.72,
+        puddleCoverage: 0.68,
+        dryingLineContrast: 0.26,
+        cloudCover: 0.92,
+        fogMultiplier: 1.72,
+        sprayStrength: 0.82,
+        ambientTempC: 19,
+        gripMultiplier: 0.83,
+        rippleSpeed: 1.05,
+        windStrength: 0.72,
+      };
+    case 'HeavyRain':
+      return {
+        id: 'HeavyRain',
+        label: 'Heavy Rain',
+        isWet: true,
+        isRaining: true,
+        wetness: 1.0,
+        rainIntensity: 1.0,
+        puddleCoverage: 1.0,
+        dryingLineContrast: 0.12,
+        cloudCover: 0.98,
+        fogMultiplier: 2.15,
+        sprayStrength: 1.0,
+        ambientTempC: 16,
+        gripMultiplier: 0.76,
+        rippleSpeed: 1.45,
+        windStrength: 0.95,
+      };
+    case 'PostRain':
+      return {
+        id: 'PostRain',
+        label: 'Post-Rain Drying',
+        isWet: true,
+        isRaining: false,
+        wetness: 0.66,
+        rainIntensity: 0.04,
+        puddleCoverage: 0.64,
+        dryingLineContrast: 0.85,
+        cloudCover: 0.58,
+        fogMultiplier: 1.32,
+        sprayStrength: 0.56,
+        ambientTempC: 22,
+        gripMultiplier: 0.91,
+        rippleSpeed: 0.35,
+        windStrength: 0.42,
+      };
+    case 'Dry':
+    default:
+      return {
+        id: 'Dry',
+        label: 'Clear Dry',
+        isWet: false,
+        isRaining: false,
+        wetness: 0,
+        rainIntensity: 0,
+        puddleCoverage: 0,
+        dryingLineContrast: 0,
+        cloudCover: 0.24,
+        fogMultiplier: 1.0,
+        sprayStrength: 0,
+        ambientTempC: 31,
+        gripMultiplier: 1.0,
+        rippleSpeed: 0,
+        windStrength: 0.25,
+      };
+  }
+}
+
+export function isWetWeather(weather: WeatherMode | string | undefined): boolean {
+  return resolveWeatherProfile(weather).isWet;
+}

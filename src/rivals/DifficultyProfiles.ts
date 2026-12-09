@@ -1,7 +1,7 @@
-import { AiDifficulty } from '../types/racing';
+import { RivalDifficulty } from '../types/racing';
 
 export interface DifficultyProfile {
-  difficulty: AiDifficulty;
+  difficulty: RivalDifficulty;
   reactionDelaySteps: number; // simulated reaction steps at 120 Hz
   targetPaceScale: number;
   brakingSafetyMargin: number; // >1 = brakes slightly earlier
@@ -10,7 +10,7 @@ export interface DifficultyProfile {
   mistakeProbabilityPerSec: number;
 }
 
-export const DIFFICULTY_PROFILES: Record<AiDifficulty, DifficultyProfile> = {
+export const DIFFICULTY_PROFILES: Record<RivalDifficulty, DifficultyProfile> = {
   Rookie: {
     difficulty: 'Rookie',
     reactionDelaySteps: 14, // ~116 ms reaction
@@ -40,6 +40,6 @@ export const DIFFICULTY_PROFILES: Record<AiDifficulty, DifficultyProfile> = {
   },
 };
 
-export function getDifficultyProfile(diff: AiDifficulty): DifficultyProfile {
+export function getDifficultyProfile(diff: RivalDifficulty): DifficultyProfile {
   return DIFFICULTY_PROFILES[diff] ?? DIFFICULTY_PROFILES.Pro;
 }

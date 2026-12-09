@@ -194,12 +194,6 @@ export class RaceControl {
       }
 
       if (car.inPitLane) {
-        const speedKmh = car.forwardSpeedMs * 3.6;
-        if (car.isPlayer && speedKmh > pitRange.speedLimitKmh + 5 && this.pitViolationCooldownSec <= 0) {
-          this.state.penaltySeconds += 5;
-          out.newPenaltySec = 5;
-          this.pitViolationCooldownSec = 4;
-        }
         // Check pit exit (either crossing pit exit S line or cleanly returning onto main straight after exit)
         const pastExit =
           (car.s > pitRange.exitS && car.s < pitRange.entryS * 0.5) ||

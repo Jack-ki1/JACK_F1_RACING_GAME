@@ -8,6 +8,11 @@ export interface ReplayCarSnapshot {
   heading: number;
   speedKmh: number;
   gear: number;
+  throttle?: number;
+  brake?: number;
+  progressT?: number;
+  drsOpen?: boolean;
+  ersActive?: boolean;
 }
 
 export interface ReplayIncidentMarker {

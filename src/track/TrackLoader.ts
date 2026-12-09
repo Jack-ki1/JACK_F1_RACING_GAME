@@ -32,7 +32,7 @@ export function clearTrackCache(circuitId?: string): void {
 }
 
 export function getCircuitLoadStatus(circuitId: string): { status: TrackSourceStatus; detail: string } {
-  return trackStatusMap.get(circuitId) ?? { status: 'cached', detail: 'Pending load' };
+  return trackStatusMap.get(circuitId) ?? { status: 'ready', detail: 'Pending load' };
 }
 
 function cleanClosedLoop(coords: [number, number][]): [number, number][] {
@@ -89,7 +89,7 @@ async function fetchCircuitCoords(
     };
   }
 
-  // Check local cache first
+  // Check local browser geometry store first
   const cached = safeGetLocalStorage(`${GEO_CACHE_PREFIX}${circuit.id}`);
   if (cached) {
     try {
@@ -97,12 +97,12 @@ async function fetchCircuitCoords(
       if (Array.isArray(parsed) && parsed.length > 10) {
         return {
           coords: cleanClosedLoop(parsed),
-          status: 'cached',
-          detail: 'Loaded from local browser cache',
+          status: 'ready',
+          detail: 'Circuit outline ready',
         };
       }
     } catch {
-      // ignore corrupted cache
+      // ignore corrupted entry
     }
   }
 
@@ -134,8 +134,8 @@ async function fetchCircuitCoords(
   if (embedded && embedded.length > 10) {
     return {
       coords: cleanClosedLoop(embedded),
-      status: 'cached',
-      detail: 'Loaded from offline circuit outline pack',
+      status: 'ready',
+      detail: 'Circuit outline ready',
     };
   }
 
@@ -145,7 +145,7 @@ async function fetchCircuitCoords(
   });
   throw new TrackUnavailableError(
     circuit.id,
-    `No GeoJSON, cached, or embedded outline exists for "${circuit.name}" (${circuit.id}).`
+    `No GeoJSON or embedded outline exists for "${circuit.name}" (${circuit.id}).`
   );
 }
 
@@ -184,7 +184,7 @@ function circularSmooth(values: number[], passes = 3): number[] {
 async function fetchElevations(
   circuit: CircuitMeta,
   coords: [number, number][]
-): Promise<{ elevations: number[]; source: 'open-meteo' | 'cached' | 'procedural' }> {
+): Promise<{ elevations: number[]; source: 'open-meteo' | 'procedural' }> {
   const maxSamples = Math.min(64, coords.length);
   const sampleIndices: number[] = [];
   for (let i = 0; i < maxSamples; i++) {
@@ -192,7 +192,7 @@ async function fetchElevations(
   }
 
   let rawSampledElev: number[] | null = null;
-  let source: 'open-meteo' | 'cached' | 'procedural' = 'procedural';
+  let source: 'open-meteo' | 'procedural' = 'procedural';
 
   const cached = safeGetLocalStorage(`${ELEV_CACHE_PREFIX}${circuit.id}`);
   if (cached) {
@@ -200,7 +200,7 @@ async function fetchElevations(
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed) && parsed.length === maxSamples) {
         rawSampledElev = parsed;
-        source = 'cached';
+        source = 'open-meteo';
       }
     } catch {
       // ignore
@@ -335,7 +335,7 @@ export async function loadValidatedTrack(circuit: CircuitMeta): Promise<TrackDat
 
   let rawCoords: [number, number][] | null = null;
   let elevations: number[] | null = null;
-  let elevSource: 'open-meteo' | 'cached' | 'procedural' = 'procedural';
+  let elevSource: 'open-meteo' | 'procedural' = 'procedural';
   let sourceStatus: TrackSourceStatus = 'ready';
   let statusDetail = 'Ready';
 
@@ -350,18 +350,15 @@ export async function loadValidatedTrack(circuit: CircuitMeta): Promise<TrackDat
     elevations = elevRes.elevations;
     elevSource = elevRes.source;
 
-    if (coordRes.status === 'ready' && elevSource === 'open-meteo') {
+    if (coordRes.status === 'ready') {
       sourceStatus = 'ready';
-      statusDetail = 'Live GeoJSON + Copernicus elevation';
-    } else if (coordRes.status === 'cached' || elevSource === 'cached') {
-      sourceStatus = 'cached';
       statusDetail =
-        elevSource === 'procedural'
-          ? 'Offline circuit outline + procedural elevation fallback'
-          : coordRes.detail;
+        elevSource === 'open-meteo'
+          ? 'Track geometry & elevation ready'
+          : 'Circuit outline + elevation model ready';
     } else {
       sourceStatus = 'procedural';
-      statusDetail = 'Embedded circuit outline + procedural elevation fallback';
+      statusDetail = 'Circuit outline + procedural elevation';
     }
   }
 

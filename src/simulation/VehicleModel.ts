@@ -234,14 +234,9 @@ export function stepVehicleDynamics(
   car.aeroBalancePct = aero.aeroBalancePct;
   car.floorStallFactor = aero.floorStallFactor;
 
-  // Flag / Pit speed limit cap
+  // Flag speed limit cap
   let speedCapMs = (rules.maxSpeedKmh + (ctx.speedBonusKmh ?? 0)) / 3.6;
-  if (car.inPitLane || cmd.pitRequest) {
-    car.pitLimiterActive = true;
-    speedCapMs = Math.min(speedCapMs, ctx.pitSpeedLimitMs);
-  } else {
-    car.pitLimiterActive = false;
-  }
+  car.pitLimiterActive = false;
   if (ctx.flagState === 'SC' || ctx.flagState === 'VSC') {
     speedCapMs = Math.min(speedCapMs, ctx.flagState === 'SC' ? 42 : 52);
   }

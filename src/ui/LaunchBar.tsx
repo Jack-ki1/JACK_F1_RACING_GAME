@@ -35,8 +35,8 @@ export const LaunchBar: React.FC<LaunchBarProps> = ({
           ? 'Drive'
           : raceConfig.mode === 'grandprix'
             ? 'Drive — Start Grand Prix'
-            : raceConfig.mode === 'qualifying'
-              ? 'Drive — Start Qualifying'
+            : raceConfig.mode === 'free'
+              ? 'Drive — Start Free Mode'
               : 'Drive — Start Time Trial';
 
   return (
@@ -58,8 +58,8 @@ export const LaunchBar: React.FC<LaunchBarProps> = ({
         <div className="text-[11px] sm:text-[12px] text-[#4c5258] tabular-nums truncate">
           {raceConfig.mode === 'grandprix'
             ? `${raceConfig.totalLaps}L GP · ${raceConfig.difficulty}`
-            : raceConfig.mode === 'qualifying'
-              ? 'Qualifying'
+            : raceConfig.mode === 'free'
+              ? 'Free Mode'
               : 'Time Trial'}{' '}
           · {raceConfig.weather} · {raceConfig.tireCompound}
         </div>

@@ -1,5 +1,5 @@
+import { normalizeWeatherMode } from '../domain/weather';
 import {
-  AiTuningCapabilities,
   CarTuningSetup,
   GameSettings,
   GhostFrame,
@@ -32,15 +32,6 @@ export const DEFAULT_CAR_SETUP: CarTuningSetup = {
   ersMode: 'Balanced',
 };
 
-export const DEFAULT_AI_TUNING: AiTuningCapabilities = {
-  aggression: 1.0,
-  brakingPrecision: 1.0,
-  apexAdherence: 1.0,
-  tireConservation: 1.0,
-  ersStrategy: 1.0,
-  neuralPaceScale: 1.0,
-};
-
 export const DEFAULT_SETTINGS: GameSettings = {
   controlScheme: 'auto',
   keyBindings: {
@@ -63,7 +54,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   autoThrottle: false,
   stabilityAssist: 'Low',
   brakingAssist: false,
-  copilotAssist: false,
   cameraTuning: {
     fovOffset: 0,
     distanceScale: 1.0,
@@ -85,15 +75,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   masterVolume: 0.8,
   engineVolume: 0.85,
   sfxVolume: 0.8,
+  envVolume: 0.8,
+  musicVolume: 0.35,
   graphicsQuality: 'Auto',
   tvMode: false,
   reducedMotion: false,
   highContrastHud: false,
-  showAiDebugOverlay: false,
   showTrackDebugOverlay: false,
   carSetup: { ...DEFAULT_CAR_SETUP },
-  aiTuning: { ...DEFAULT_AI_TUNING },
-  autoApplyAiRecommendations: false,
 };
 
 export const DEFAULT_RACE_CONFIG: RaceConfig = {
@@ -124,24 +113,19 @@ export function migrateSettings(raw: unknown): GameSettings {
       : (obj as Partial<GameSettings>);
 
   return {
-    ...base,
-    ...payload,
+    controlScheme: payload.controlScheme ?? base.controlScheme,
+    keyBindings: {
+      ...base.keyBindings,
+      ...(payload.keyBindings ?? {}),
+    },
     steeringDeadzone: clampNum(payload.steeringDeadzone, 0, 0.25, base.steeringDeadzone),
     steeringLinearity: clampNum(payload.steeringLinearity, 0.5, 2.0, base.steeringLinearity),
     wheelMaxAngleDeg: clampNum(payload.wheelMaxAngleDeg, 90, 180, base.wheelMaxAngleDeg),
     tiltMaxAngleDeg: clampNum(payload.tiltMaxAngleDeg, 12, 60, base.tiltMaxAngleDeg ?? 34),
     tiltZeroOffsetDeg: clampNum(payload.tiltZeroOffsetDeg, -45, 45, base.tiltZeroOffsetDeg ?? 0),
-    masterVolume: clampNum(payload.masterVolume, 0, 1, base.masterVolume),
-    engineVolume: clampNum(payload.engineVolume, 0, 1, base.engineVolume),
-    sfxVolume: clampNum(payload.sfxVolume, 0, 1, base.sfxVolume),
-    reducedMotion: Boolean(payload.reducedMotion),
-    highContrastHud: Boolean(payload.highContrastHud),
-    showAiDebugOverlay: Boolean(payload.showAiDebugOverlay),
-    showTrackDebugOverlay: Boolean(payload.showTrackDebugOverlay),
-    keyBindings: {
-      ...base.keyBindings,
-      ...(payload.keyBindings ?? {}),
-    },
+    autoThrottle: typeof payload.autoThrottle === 'boolean' ? payload.autoThrottle : base.autoThrottle,
+    stabilityAssist: payload.stabilityAssist ?? base.stabilityAssist,
+    brakingAssist: typeof payload.brakingAssist === 'boolean' ? payload.brakingAssist : base.brakingAssist,
     cameraTuning: {
       ...base.cameraTuning,
       ...(payload.cameraTuning ?? {}),
@@ -150,21 +134,35 @@ export function migrateSettings(raw: unknown): GameSettings {
       ...base.hudLayout,
       ...(payload.hudLayout ?? {}),
     },
+    speedUnit: payload.speedUnit ?? base.speedUnit,
+    masterVolume: clampNum(payload.masterVolume, 0, 1, base.masterVolume),
+    engineVolume: clampNum(payload.engineVolume, 0, 1, base.engineVolume),
+    sfxVolume: clampNum(payload.sfxVolume, 0, 1, base.sfxVolume),
+    envVolume: clampNum(payload.envVolume, 0, 1, base.envVolume),
+    musicVolume: clampNum(payload.musicVolume, 0, 1, base.musicVolume),
+    graphicsQuality: payload.graphicsQuality ?? base.graphicsQuality,
+    tvMode: typeof payload.tvMode === 'boolean' ? payload.tvMode : base.tvMode,
+    reducedMotion: Boolean(payload.reducedMotion),
+    highContrastHud: Boolean(payload.highContrastHud),
+    showTrackDebugOverlay: Boolean(payload.showTrackDebugOverlay),
     carSetup: {
       ...DEFAULT_CAR_SETUP,
       ...(payload.carSetup ?? {}),
     },
-    aiTuning: {
-      ...DEFAULT_AI_TUNING,
-      ...(payload.aiTuning ?? {}),
-    },
   };
 }
+
+const VALID_CAR_ERAS = new Set(['2026', 'ferrari', 'porsche', 'mclaren', 'valkyrie']);
+const VALID_GAME_MODES = new Set(['grandprix', 'timetrial', 'free']);
 
 export function migrateRaceConfig(raw: unknown): RaceConfig {
   const base = structuredClone(DEFAULT_RACE_CONFIG);
   if (!raw || typeof raw !== 'object') return base;
-  const parsed = raw as Partial<Omit<RaceConfig, 'difficulty'>> & { difficulty?: string };
+  const parsed = raw as Partial<Omit<RaceConfig, 'difficulty' | 'mode' | 'carEra'>> & {
+    difficulty?: string;
+    mode?: string;
+    carEra?: string;
+  };
   const rawDiff = parsed.difficulty;
   const diff =
     rawDiff === 'F1 Ace' || rawDiff === 'Ace'
@@ -172,17 +170,31 @@ export function migrateRaceConfig(raw: unknown): RaceConfig {
       : rawDiff === 'Rookie'
         ? 'Rookie'
         : 'Pro';
+  const safeMode =
+    parsed.mode && VALID_GAME_MODES.has(parsed.mode)
+      ? (parsed.mode as RaceConfig['mode'])
+      : parsed.mode === 'qualifying'
+        ? 'free'
+        : base.mode;
+  const safeCarEra =
+    parsed.carEra && VALID_CAR_ERAS.has(parsed.carEra)
+      ? (parsed.carEra as RaceConfig['carEra'])
+      : '2026';
   const safeVariantId =
     parsed.carVariantId && !DEPRECATED_VARIANTS.has(parsed.carVariantId)
       ? parsed.carVariantId
-      : 'jr26-studio';
+      : safeCarEra === '2026'
+        ? 'jr26-studio'
+        : undefined;
 
   return {
     ...base,
     ...parsed,
+    mode: safeMode,
+    weather: normalizeWeatherMode(parsed.weather),
     difficulty: diff,
     totalLaps: clampNum(parsed.totalLaps, 1, 78, base.totalLaps),
-    carEra: parsed.carEra ?? '2026',
+    carEra: safeCarEra,
     carVariantId: safeVariantId,
   };
 }

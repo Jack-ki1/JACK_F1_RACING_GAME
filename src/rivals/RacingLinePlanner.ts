@@ -29,7 +29,7 @@ export function planRacingLine(params: {
   wetGripFactor: number;
   paceScale: number;
   brakingSafetyMargin: number;
-  apexAdherence: number;
+  apexAdherence?: number;
 }): RacingLinePlan {
   const {
     track,
@@ -39,7 +39,7 @@ export function planRacingLine(params: {
     wetGripFactor,
     paceScale,
     brakingSafetyMargin,
-    apexAdherence,
+    apexAdherence = 1.0,
   } = params;
 
   const dsgnNow = track.design ? getDesignSampleAtS(track, s) : null;

@@ -26,11 +26,7 @@ export interface InputActionHandlers {
   isRacing: () => boolean;
   onTogglePause: () => void;
   onCycleCamera: () => void;
-  onCycleTimePreset: () => void;
-  onResetCar: () => void;
   onTriggerPit: () => void;
-  onToggleAutopilot: () => void;
-  onToggleGhost: () => void;
   onAdjustSteeringSensitivity: (delta: -1 | 1) => void;
   onToggleMute: () => void;
   onToggleHud: () => void;
@@ -62,6 +58,7 @@ export class InputController {
   private gamepadConnected = false;
   private prevGamepadCamBtn = false;
   private gamepadPollCounter = 0;
+  private lastRumbleMs = 0;
   private isMobileOrTablet: boolean;
   private handlers: InputActionHandlers;
 
@@ -92,6 +89,48 @@ export class InputController {
 
   public isGamepadConnected(): boolean {
     return this.gamepadConnected;
+  }
+
+  public triggerRumble(strongMagnitude: number, weakMagnitude: number, durationMs = 90): void {
+    if (!this.gamepadConnected) return;
+    const now = performance.now();
+    if (now - this.lastRumbleMs < 85) return;
+    this.lastRumbleMs = now;
+    try {
+      const pads = navigator.getGamepads?.();
+      if (!pads) return;
+      for (const pad of pads) {
+        if (!pad || !pad.connected) continue;
+        const actuator = (
+          pad as Gamepad & {
+            vibrationActuator?: {
+              playEffect?: (
+                type: string,
+                params: {
+                  startDelay: number;
+                  duration: number;
+                  weakMagnitude: number;
+                  strongMagnitude: number;
+                }
+              ) => Promise<string>;
+            };
+          }
+        ).vibrationActuator;
+        if (actuator?.playEffect) {
+          void actuator
+            .playEffect('dual-rumble', {
+              startDelay: 0,
+              duration: Math.max(40, Math.min(300, Math.round(durationMs))),
+              weakMagnitude: Math.max(0, Math.min(1, weakMagnitude)),
+              strongMagnitude: Math.max(0, Math.min(1, strongMagnitude)),
+            })
+            .catch(() => {});
+        }
+        break;
+      }
+    } catch {
+      // Gamepad haptics unsupported
+    }
   }
 
   public setTouchInput(patch: Partial<TouchButtonState>): void {
@@ -167,16 +206,8 @@ export class InputController {
 
     if (e.code === kb.camera || e.code === 'KeyC') {
       this.handlers.onCycleCamera();
-    } else if (e.code === 'KeyT') {
-      this.handlers.onCycleTimePreset();
-    } else if (e.code === kb.reset && this.handlers.isRacing()) {
-      this.handlers.onResetCar();
     } else if (e.code === kb.pit && this.handlers.isRacing()) {
       this.handlers.onTriggerPit();
-    } else if (e.code === 'KeyP' && this.handlers.isRacing()) {
-      this.handlers.onToggleAutopilot();
-    } else if (e.code === 'KeyG') {
-      this.handlers.onToggleGhost();
     } else if (e.code === 'BracketLeft') {
       this.handlers.onAdjustSteeringSensitivity(-1);
     } else if (e.code === 'BracketRight') {

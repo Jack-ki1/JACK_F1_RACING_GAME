@@ -1,9 +1,10 @@
 import React from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, RotateCw, Smartphone } from 'lucide-react';
 
 interface AppShellProps {
   reducedMotion?: boolean;
   highContrastHud?: boolean;
+  isPortrait?: boolean;
   contextLost: boolean;
   onRetryContext: () => void;
   children: React.ReactNode;
@@ -12,6 +13,7 @@ interface AppShellProps {
 export const AppShell: React.FC<AppShellProps> = ({
   reducedMotion = false,
   highContrastHud = false,
+  isPortrait = false,
   contextLost,
   onRetryContext,
   children,
@@ -27,6 +29,32 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <main className={rootClasses}>
       {children}
+
+      {isPortrait && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="landscape-required-title"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0f172a]/96 text-white p-6 pointer-events-auto select-none"
+        >
+          <div className="max-w-sm w-full rounded-[24px] bg-[#172033] border border-white/18 p-7 text-center shadow-2xl">
+            <div className="mx-auto mb-5 w-16 h-16 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center relative">
+              <Smartphone className="w-7 h-7 text-sky-300 -rotate-90" />
+              <RotateCw className="w-4 h-4 text-amber-300 absolute -top-1.5 -right-1.5" />
+            </div>
+            <h2
+              id="landscape-required-title"
+              className="text-[20px] font-semibold tracking-tight text-white"
+            >
+              Rotate Device to Landscape
+            </h2>
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-white/75">
+              This motorsport simulator runs exclusively in landscape orientation across phones,
+              tablets, and desktop windows. Turn your screen horizontally to continue.
+            </p>
+          </div>
+        </div>
+      )}
 
       {contextLost && (
         <div

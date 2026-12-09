@@ -31,7 +31,7 @@ export interface TrackAssetDocument {
   minElevationM: number;
   maxElevationM: number;
   elevationDeltaM: number;
-  elevationSource: 'open-meteo' | 'cached' | 'procedural';
+  elevationSource: 'open-meteo' | 'procedural';
   sourceStatus: TrackSourceStatus;
   statusDetail: string;
   drsZones: TrackZone[];

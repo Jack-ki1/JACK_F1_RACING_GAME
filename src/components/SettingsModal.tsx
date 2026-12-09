@@ -5,12 +5,11 @@ import {
   LayoutGrid,
   Play,
   RotateCcw,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { getCarEraSpec } from '../data/cars';
 import { getEraRuleset } from '../domain/rulesets';
-import { buildTrackAiAnalysisReport } from '../engine/ai/trackLearningAnalyzer';
 import { evaluateAero } from '../simulation/AeroModel';
 import {
   exportProfileBundle,
@@ -41,7 +40,6 @@ import {
   RaceConfig,
   SpeedUnit,
   SteeringSensitivity,
-  TrackData,
 } from '../types/racing';
 import { ModalShell } from '../ui/ModalShell';
 import { TouchControlCalibration } from '../ui/TouchControlCalibration';
@@ -49,7 +47,6 @@ import { TouchControlCalibration } from '../ui/TouchControlCalibration';
 interface SettingsModalProps {
   settings: GameSettings;
   circuit: CircuitMeta;
-  loadedTrack: TrackData | null;
   raceConfig: RaceConfig;
   cameraMode: CameraMode;
   steeringSensitivity: SteeringSensitivity;
@@ -75,7 +72,7 @@ const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
   { id: 'tilt', label: 'Tilt / Gyro', desc: 'Tilt mobile/tablet device to steer' },
 ];
 
-const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-cam', 'Cockpit', 'Hood', 'TV Pod', 'Top', 'Map'];
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood'];
 const GEAR_RATIOS: GearRatioPreset[] = ['Short', 'Balanced', 'Tall'];
 const ERS_MODES: ErsDeployMode[] = ['Harvest', 'Balanced', 'Attack', 'Quali'];
 
@@ -89,13 +86,11 @@ const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
   { key: 'handbrake', label: 'Handbrake' },
   { key: 'pit', label: 'Pit Box' },
   { key: 'camera', label: 'Cycle Camera' },
-  { key: 'reset', label: 'Reset Car' },
 ];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   circuit,
-  loadedTrack,
   raceConfig,
   cameraMode,
   steeringSensitivity,
@@ -116,11 +111,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const eraRules = useMemo(() => getEraRuleset(raceConfig.carEra), [raceConfig.carEra]);
-
-  const aiReport = useMemo(
-    () => buildTrackAiAnalysisReport(circuit, loadedTrack, raceConfig, settings.carSetup, settings.aiTuning),
-    [circuit, loadedTrack, raceConfig, settings.carSetup, settings.aiTuning]
-  );
 
   const handleSelectControlScheme = async (scheme: ControlScheme) => {
     setGyroNotice(null);
@@ -324,7 +314,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-black/[0.08] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div>
           <div className="text-[10px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
-            {inRace ? 'RACE PAUSED' : 'GARAGE & CONTROLS'} · {circuit.name} · JR-{raceConfig.carEra.slice(-2)}
+            {inRace ? 'RACE PAUSED' : 'GARAGE & CONTROLS'} · {circuit.name} · {getCarEraSpec(raceConfig.carEra).code}
           </div>
           <h2 id="settings-modal-title" className="text-[19px] sm:text-[26px] font-light tracking-[-0.02em] leading-tight">
             Car Setup &amp; Game Settings
@@ -382,28 +372,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="flex-1 overflow-y-auto gorace-scroll p-4 sm:p-6 space-y-5">
         {tab === 'tuning' && (
           <>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex flex-wrap gap-1.5">
-                {CAR_SETUP_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => updateCarSetup(preset.setup)}
-                    title={preset.desc}
-                    className="px-3 min-h-[36px] rounded-xl bg-white/75 hover:bg-white text-[12px] font-medium border border-black/10 transition-colors cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => updateCarSetup(aiReport.recommendedSetup)}
-                className="px-3.5 min-h-[38px] rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Apply Recommended {circuit.name} Setup</span>
-              </button>
+            <div className="flex flex-wrap gap-1.5">
+              {CAR_SETUP_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => updateCarSetup(preset.setup)}
+                  title={preset.desc}
+                  className="px-3 min-h-[36px] rounded-xl bg-white/75 hover:bg-white text-[12px] font-medium border border-black/10 transition-colors cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
 
             <div className="p-4 rounded-[16px] bg-white/60 grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -613,8 +593,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ) : (
                   <p className="text-[11.5px] text-[#4c5258] bg-black/[0.05] rounded-xl p-2.5">
                     {eraRules.hasKersOnly
-                      ? '2009 KERS era: fixed 6.7 s push-button discharge per lap with no MGU-H harvesting map.'
-                      : '2004 V10 era: naturally aspirated engine without electrical hybrid deployment.'}
+                      ? 'Hybrid KERS spec: push-button electrical boost per lap with automatic harvest (no manual map).'
+                      : 'Pure combustion powertrain without electrical hybrid battery deployment.'}
                   </p>
                 )}
               </div>
@@ -743,7 +723,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
-                <h4 className="text-[13px] font-semibold">Driving Assists</h4>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-[13px] font-semibold">Driving Assists</h4>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.07]">
+                    {(
+                      [
+                        {
+                          id: 'Beginner',
+                          patch: {
+                            brakingAssist: true,
+                            stabilityAssist: 'High' as AssistLevel,
+                            autoThrottle: false,
+                          },
+                        },
+                        {
+                          id: 'Balanced',
+                          patch: {
+                            brakingAssist: true,
+                            stabilityAssist: 'Low' as AssistLevel,
+                            autoThrottle: false,
+                          },
+                        },
+                        {
+                          id: 'Sim Pro',
+                          patch: {
+                            brakingAssist: false,
+                            stabilityAssist: 'Off' as AssistLevel,
+                            autoThrottle: false,
+                          },
+                        },
+                      ] as const
+                    ).map((preset) => {
+                      const active =
+                        settings.brakingAssist === preset.patch.brakingAssist &&
+                        settings.stabilityAssist === preset.patch.stabilityAssist &&
+                        settings.autoThrottle === preset.patch.autoThrottle;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => onUpdateSettings({ ...settings, ...preset.patch })}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-[#1a1d20] text-white font-semibold shadow-xs'
+                              : 'text-[#4c5258] hover:text-[#1a1d20]'
+                          }`}
+                        >
+                          {preset.id}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
                   <div>
@@ -774,23 +805,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     checked={settings.brakingAssist}
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, brakingAssist: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                  />
-                </label>
-
-                <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
-                  <div>
-                    <div className="text-[13px] font-medium">Adaptive Co-Pilot Assist</div>
-                    <div className="text-[11px] text-[#555b62]">
-                      Deterministic stability &amp; line-safety intervention during oversteer risk
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.copilotAssist}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, copilotAssist: e.target.checked })
                     }
                     className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
@@ -1034,7 +1048,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-black/10">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-black/10">
                 <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
                   <input
                     type="checkbox"
@@ -1057,18 +1071,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
                   />
                   <span>Reduced Motion UI</span>
-                </label>
-
-                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.showAiDebugOverlay)}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, showAiDebugOverlay: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                  />
-                  <span>AI Planner Debug</span>
                 </label>
 
                 <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
@@ -1158,6 +1160,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="w-full accent-[#1a1d20] cursor-pointer"
                   />
                 </div>
+
+                <div>
+                  <div className="flex justify-between text-[12px] mb-1">
+                    <span>Environment, Rain &amp; Wind Ambience</span>
+                    <span className="font-mono-tabular">
+                      {Math.round(settings.envVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.envVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, envVolume: +e.target.value })
+                    }
+                    className="w-full accent-[#1a1d20] cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[12px] mb-1">
+                    <span>Paddock Ambient Synth</span>
+                    <span className="font-mono-tabular">
+                      {Math.round(settings.musicVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={settings.musicVolume}
+                    onChange={(e) =>
+                      onUpdateSettings({ ...settings, musicVolume: +e.target.value })
+                    }
+                    className="w-full accent-[#1a1d20] cursor-pointer"
+                  />
+                </div>
               </div>
 
               <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
@@ -1237,7 +1279,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div>
                   <h3 className="text-[14px] font-semibold">Profile Backup &amp; Storage</h3>
                   <p className="text-[11.5px] text-[#555b62]">
-                    Personal bests &amp; ghosts persist locally in IndexedDB with localStorage metadata fallback.
+                    Personal bests &amp; telemetry traces persist locally in IndexedDB with localStorage metadata fallback.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -1275,14 +1317,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   <Trash2 className="w-3 h-3" />
                   <span>Clear Lap Records</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleClearScope('ghosts', 'Ghost laps')}
-                  className="px-3 min-h-[36px] rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Clear Ghosts</span>
                 </button>
                 <button
                   type="button"

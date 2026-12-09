@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getCarEraSpec } from '../data/cars';
 import {
+  applyGpuTireDeformation,
   CAR_ASSET_CONTRACT,
   CAR_LOD_THRESHOLDS,
   computeBrakeGlowIntensity,
-  computeContactSquashScale,
+  computeTireContactPatchParams,
   ERA_SILHOUETTES,
+  TireDeformUniforms,
 } from '../rendering/CarAssetContract';
 import { CarEraId, LiveryOption, TireCompound } from '../types/racing';
 import { getDeviceProfile } from './deviceProfile';
@@ -18,7 +20,7 @@ export interface F1CarRig {
   bodyTiltGroup: THREE.Group;
   frontLeftSteer: THREE.Group;
   frontRightSteer: THREE.Group;
-  wheelMeshes: THREE.Mesh[];
+  wheelMeshes: THREE.Object3D[];
   brakeDiscMats: THREE.MeshStandardMaterial[];
   ersLightMat: THREE.MeshStandardMaterial;
   steeringWheelGroup: THREE.Group;
@@ -36,7 +38,8 @@ export interface F1CarRig {
     brakeTempC?: number | readonly number[],
     wheelLoadsN?: readonly number[],
     wheelBumpOffsetsM?: readonly number[],
-    rideHeightDeltaM?: number
+    rideHeightDeltaM?: number,
+    lateralSlipNorm?: number | readonly number[]
   ) => void;
   updateCockpitDisplay: (
     speedKmh: number,
@@ -419,7 +422,7 @@ export function createF1Car(
     : useFastShaders
       ? trackMat(
           new THREE.MeshStandardMaterial({
-            map: isLightweightAi ? undefined : textures.carbonMap,
+            ...(isLightweightAi ? {} : { map: textures.carbonMap }),
             color: isLightweightAi ? 0x20242c : 0x2e333d,
             metalness: 0.34,
             roughness: 0.42,
@@ -464,7 +467,7 @@ export function createF1Car(
     ? paintMat
     : trackMat(
         new THREE.MeshStandardMaterial({
-          map: spec.hasGroovedTires ? textures.tireGroovedMap : undefined,
+          ...(spec.hasGroovedTires ? { map: textures.tireGroovedMap } : {}),
           color: 0x16171a,
           roughness: 0.84,
           metalness: 0.04,
@@ -568,7 +571,7 @@ export function createF1Car(
   }
 
   // 2. Sculpted Carbon Venturi Floor, Edge Wing Curls, Throat Fences & Rear Diffuser
-  const floorHalfW = spec.id === '2026' ? 0.76 : spec.id === '2022' || spec.id === '2017' ? 0.86 : 0.74;
+  const floorHalfW = 0.76;
   const floorShape = new THREE.Shape();
   floorShape.moveTo(-0.26, 1.32 * bodyScaleLen);
   floorShape.lineTo(0.26, 1.32 * bodyScaleLen);
@@ -621,17 +624,15 @@ export function createF1Car(
       edgeWing.rotation.z = side * -0.22;
       bodyTiltGroup.add(edgeWing);
 
-      // 2022/2026 titanium rear floor stay tie-rod
-      if (spec.id === '2026' || spec.id === '2022') {
-        const stayRod = buildSuspensionRod(
-          [side * (floorHalfW - 0.05), 0.115, rearAxleZ + 0.12],
-          [side * 0.16, 0.34, rearAxleZ + 0.22],
-          0.006,
-          metallicTitaniumMat
-        );
-        trackGeo(stayRod.geometry);
-        bodyTiltGroup.add(stayRod);
-      }
+      // 2026 titanium rear floor stay tie-rod
+      const stayRod = buildSuspensionRod(
+        [side * (floorHalfW - 0.05), 0.115, rearAxleZ + 0.12],
+        [side * 0.16, 0.34, rearAxleZ + 0.22],
+        0.006,
+        metallicTitaniumMat
+      );
+      trackGeo(stayRod.geometry);
+      bodyTiltGroup.add(stayRod);
     } else {
       const edgeWingGeo = trackGeo(new THREE.BoxGeometry(0.042, 0.046, 1.38 * bodyScaleLen));
       const edgeWing = new THREE.Mesh(edgeWingGeo, carbonMat);
@@ -657,64 +658,33 @@ export function createF1Car(
       bodyTiltGroup.add(fence);
     }
 
-    // 2026/2022 Inwash Wake Boards / 2017 Multi-Vane Curved Bargeboards & Boomerangs
-    if (spec.id === '2017') {
-      for (let b = 0; b < 3; b++) {
-        const bShape = new THREE.Shape();
-        bShape.moveTo(0, 0);
-        bShape.lineTo(0.35 - b * 0.05, 0);
-        bShape.quadraticCurveTo(0.24 - b * 0.03, 0.25 - b * 0.03, 0.03, 0.21 - b * 0.03);
-        bShape.closePath();
-        const bargeGeo = trackGeo(
-          new THREE.ExtrudeGeometry(bShape, { depth: 0.012, bevelEnabled: !isLightweightAi, bevelThickness: 0.003, bevelSize: 0.003 })
-        );
-        bargeGeo.rotateY(Math.PI / 2);
-        const barge = new THREE.Mesh(bargeGeo, carbonMat);
-        barge.position.set(side * (0.42 + b * 0.12), 0.095, 0.75 * bodyScaleLen - b * 0.15);
-        barge.rotation.y = side * (-0.22 + b * 0.04);
-        bodyTiltGroup.add(barge);
-      }
-      const boomGeo = trackGeo(buildAirfoilGeometry(0.11, 0.016, 0.3, 0.04, 0.01, !isLightweightAi));
-      const boom = new THREE.Mesh(boomGeo, carbonMat);
-      boom.position.set(side * 0.52, 0.31, 0.85 * bodyScaleLen);
-      boom.rotation.z = side * 0.12;
-      bodyTiltGroup.add(boom);
-    } else if (spec.id === '2026' || spec.id === '2022') {
-      const wakeShape = new THREE.Shape();
-      wakeShape.moveTo(0, 0);
-      wakeShape.lineTo(0.48, 0);
-      wakeShape.quadraticCurveTo(0.42, 0.26, 0.04, 0.17);
-      wakeShape.closePath();
-      const wakeGeo = trackGeo(
-        new THREE.ExtrudeGeometry(wakeShape, {
-          depth: 0.016,
-          bevelEnabled: !isLightweightAi,
-          bevelThickness: 0.003,
-          bevelSize: 0.003,
-        })
-      );
-      wakeGeo.rotateY(Math.PI / 2);
-      const wake = new THREE.Mesh(wakeGeo, carbonMat);
-      wake.position.set(side * (floorHalfW - 0.15), 0.105, 0.64 * bodyScaleLen);
-      wake.rotation.y = side * -0.16;
-      bodyTiltGroup.add(wake);
-    }
+    // 2026 Inwash Wake Boards
+    const wakeShape = new THREE.Shape();
+    wakeShape.moveTo(0, 0);
+    wakeShape.lineTo(0.48, 0);
+    wakeShape.quadraticCurveTo(0.42, 0.26, 0.04, 0.17);
+    wakeShape.closePath();
+    const wakeGeo = trackGeo(
+      new THREE.ExtrudeGeometry(wakeShape, {
+        depth: 0.016,
+        bevelEnabled: !isLightweightAi,
+        bevelThickness: 0.003,
+        bevelSize: 0.003,
+      })
+    );
+    wakeGeo.rotateY(Math.PI / 2);
+    const wake = new THREE.Mesh(wakeGeo, carbonMat);
+    wake.position.set(side * (floorHalfW - 0.15), 0.105, 0.64 * bodyScaleLen);
+    wake.rotation.y = side * -0.16;
+    bodyTiltGroup.add(wake);
   }
 
-  // Up-swept Multi-Channel Rear Diffuser (with 2009 Double-Diffuser Twin Deck)
+  // Up-swept Multi-Channel Rear Diffuser
   const diffDeckGeo = trackGeo(buildAirfoilGeometry(0.56, 0.022, 0.94, 0.02, 0.012, !isLightweightAi));
   const diffDeck = new THREE.Mesh(diffDeckGeo, carbonMat);
   diffDeck.position.set(0, 0.175, rearAxleZ - 0.36);
   diffDeck.rotation.x = 0.24;
   bodyTiltGroup.add(diffDeck);
-
-  if (spec.id === '2009' && !isLightweightAi) {
-    const doubleDeckGeo = trackGeo(buildAirfoilGeometry(0.32, 0.018, 0.58, 0.02, 0.008, true));
-    const doubleDeck = new THREE.Mesh(doubleDeckGeo, carbonMat);
-    doubleDeck.position.set(0, 0.255, rearAxleZ - 0.42);
-    doubleDeck.rotation.x = 0.3;
-    bodyTiltGroup.add(doubleDeck);
-  }
 
   for (let i = -3; i <= 3; i++) {
     if (i === 0) continue;
@@ -734,15 +704,13 @@ export function createF1Car(
   }
 
   // 3. Seamless High-Res Superellipse Lofted Monocoque, Nosecone & Survival Cell
-  const highNose = spec.id === '2009';
-  const spoonNose = spec.id === '2004';
   const radialSegs = isLightweightAi ? 14 : 32;
   const hullGeo = trackGeo(
     buildSuperellipseLoft(
       [
-        [frontAxleZ + (spoonNose ? 0.86 : 0.94), 0.05, highNose ? 0.31 : spoonNose ? 0.112 : 0.155, highNose ? 0.39 : spoonNose ? 0.178 : 0.215, 2.3],
-        [frontAxleZ + 0.55, 0.108, highNose ? 0.28 : 0.145, highNose ? 0.42 : 0.285, 2.4],
-        [frontAxleZ + 0.05, 0.155, highNose ? 0.21 : 0.135, highNose ? 0.47 : 0.375, 2.5],
+        [frontAxleZ + 0.94, 0.05, 0.155, 0.215, 2.3],
+        [frontAxleZ + 0.55, 0.108, 0.145, 0.285, 2.4],
+        [frontAxleZ + 0.05, 0.155, 0.135, 0.375, 2.5],
         [1.15 * bodyScaleLen, 0.215, 0.12, 0.47, 2.6],
         [0.62 * bodyScaleLen, 0.29, 0.12, 0.565, 2.6],
         [0.2, 0.325, 0.12, 0.595, 2.45],
@@ -786,8 +754,8 @@ export function createF1Car(
   if (!isLightweightAi) {
     // Nosecone titanium pitot probe + telemetry antenna mast
     const pitotMast = buildSuspensionRod(
-      [0, highNose ? 0.43 : 0.36, frontAxleZ + 0.14],
-      [0, highNose ? 0.49 : 0.42, frontAxleZ + 0.17],
+      [0, 0.36, frontAxleZ + 0.14],
+      [0, 0.42, frontAxleZ + 0.17],
       0.004,
       metallicTitaniumMat
     );
@@ -797,23 +765,23 @@ export function createF1Car(
     // Nose side optical track-temp camera blisters
     for (const side of [-1, 1]) {
       const camBlister = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.02, 0.075)), carbonMat);
-      camBlister.position.set(side * 0.145, highNose ? 0.36 : 0.26, frontAxleZ + 0.42);
+      camBlister.position.set(side * 0.145, 0.26, frontAxleZ + 0.42);
       bodyTiltGroup.add(camBlister);
     }
   }
 
   const noseStripeGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.014, 0.82));
   const noseStripe = new THREE.Mesh(noseStripeGeo, liveryStyle === 1 ? secondaryMat : accentMat);
-  noseStripe.position.set(0, highNose ? 0.39 : spoonNose ? 0.25 : 0.29, frontAxleZ + 0.48);
-  noseStripe.rotation.x = spoonNose ? 0.22 : 0.16;
+  noseStripe.position.set(0, 0.29, frontAxleZ + 0.48);
+  noseStripe.rotation.x = 0.16;
   bodyTiltGroup.add(noseStripe);
 
   // Contrasting sculpted nosecone tip block
   const noseTipGeo = trackGeo(
     buildSuperellipseLoft(
       [
-        [frontAxleZ + (spoonNose ? 0.87 : 0.95), 0.052, highNose ? 0.308 : spoonNose ? 0.11 : 0.152, highNose ? 0.392 : spoonNose ? 0.182 : 0.218, 2.3],
-        [frontAxleZ + 0.72, 0.086, highNose ? 0.29 : 0.148, highNose ? 0.408 : 0.252, 2.35],
+        [frontAxleZ + 0.95, 0.052, 0.152, 0.218, 2.3],
+        [frontAxleZ + 0.72, 0.086, 0.148, 0.252, 2.35],
       ],
       isLightweightAi ? 12 : 24
     )
@@ -923,8 +891,8 @@ export function createF1Car(
       bodyTiltGroup.add(radCore);
     }
 
-    // Sidepod top cooling louver gills (2022/2026) or 2004 sculpted V10 chimneys + aero flip-ups + periscope exhausts
-    if (!isLightweightAi && (spec.id === '2026' || spec.id === '2022')) {
+    // Sidepod top cooling louver gills (2026 Spec)
+    if (!isLightweightAi) {
       for (let gIdx = 0; gIdx < 6; gIdx++) {
         const gillGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.01, 0.045));
         const gill = new THREE.Mesh(gillGeo, carbonMat);
@@ -932,33 +900,6 @@ export function createF1Car(
         gill.rotation.x = 0.28;
         bodyTiltGroup.add(gill);
       }
-    } else if (!isLightweightAi && spec.id === '2004') {
-      const chimneyGeo = trackGeo(
-        buildSuperellipseLoft(
-          [
-            [-0.1, 0.06, 0.38, 0.52, 2.2],
-            [-0.24, 0.055, 0.42, 0.57, 2.2],
-            [-0.36, 0.045, 0.44, 0.55, 2.2],
-          ],
-          16
-        )
-      );
-      const chimney = new THREE.Mesh(chimneyGeo, paintMat);
-      chimney.position.set(side * 0.39, 0, 0);
-      bodyTiltGroup.add(chimney);
-
-      // 2004 iconic rear sidepod curved aero flip-up winglet ahead of rear wheel
-      const flipGeo = trackGeo(buildAirfoilGeometry(0.11, 0.016, 0.22, 0.03, 0.018, true));
-      const flip = new THREE.Mesh(flipGeo, paintMat);
-      flip.position.set(side * 0.48, 0.44, -0.78);
-      flip.rotation.z = side * 0.28;
-      bodyTiltGroup.add(flip);
-
-      const periscopeGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.044, 0.24, 14));
-      periscopeGeo.rotateX(Math.PI / 2 - 0.24);
-      const periscope = new THREE.Mesh(periscopeGeo, metallicTitaniumMat);
-      periscope.position.set(side * 0.36, 0.46, -0.62);
-      bodyTiltGroup.add(periscope);
     }
 
     // Sculpted aero wing mirrors on dual carbon stalks + mirror turn-vane
@@ -1019,7 +960,7 @@ export function createF1Car(
   bodyTiltGroup.add(airboxMouth);
 
   if (spec.hasSharkFin) {
-    const finTailY = isLightweightAi && finStyle === 1 ? 0.84 : isLightweightAi && finStyle === 2 ? 0.56 : spec.id === '2017' ? 0.86 : 0.68;
+    const finTailY = isLightweightAi && finStyle === 1 ? 0.84 : isLightweightAi && finStyle === 2 ? 0.56 : 0.68;
     const finLen = isLightweightAi && finStyle === 2 ? 0.92 : 1.18;
     const sharkShape = new THREE.Shape();
     sharkShape.moveTo(0, 0.83);
@@ -1043,14 +984,6 @@ export function createF1Car(
     sharkFin.position.set(-0.009, 0.02, -0.22);
     sharkFin.castShadow = allowCastShadow;
     bodyTiltGroup.add(sharkFin);
-
-    // 2017 signature coat-hanger cambered T-wing atop the shark fin
-    if (spec.id === '2017') {
-      const twGeo = trackGeo(buildAirfoilGeometry(0.095, 0.014, 0.74, 0.04, 0.016, !isLightweightAi));
-      const twMesh = new THREE.Mesh(twGeo, carbonMat);
-      twMesh.position.set(0, 0.92, -1.26 * bodyScaleLen);
-      bodyTiltGroup.add(twMesh);
-    }
   }
 
   // Yellow Broadcast T-Cam
@@ -1175,9 +1108,9 @@ export function createF1Car(
   fwTopFlap.rotation.x = 0.28;
   bodyTiltGroup.add(fwTopFlap);
 
-  // Twin nose-to-mainplane front wing pylons (tall slender struts for 2009 high-nose)
-  const pylonHeight = highNose ? 0.22 : 0.11;
-  const pylonY = highNose ? 0.215 : 0.16;
+  // Twin nose-to-mainplane front wing pylons
+  const pylonHeight = 0.11;
+  const pylonY = 0.16;
   for (const side of [-1, 1]) {
     const pylonGeo = trackGeo(new THREE.BoxGeometry(0.022, pylonHeight, 0.16));
     const pylon = new THREE.Mesh(pylonGeo, carbonMat);
@@ -1187,7 +1120,7 @@ export function createF1Car(
     const endShape = new THREE.Shape();
     endShape.moveTo(0, 0);
     endShape.lineTo(0.46, 0);
-    if (fwStyle === 1 || spec.id === '2022') {
+    if (fwStyle === 1) {
       // Smooth curved swept gull endplate
       endShape.quadraticCurveTo(0.44, 0.26, 0.34, 0.31);
       endShape.quadraticCurveTo(0.16, 0.3, 0, 0.14);
@@ -1281,16 +1214,10 @@ export function createF1Car(
     const rwEndShape = new THREE.Shape();
     rwEndShape.moveTo(0, 0);
     rwEndShape.lineTo(0.45, 0);
-    if (spec.id === '2022' || spec.id === '2026') {
-      // Swept curved ground-effect rear endplate silhouette
-      rwEndShape.quadraticCurveTo(0.46, rwHeight - 0.32, 0.38, rwHeight - 0.22);
-      rwEndShape.quadraticCurveTo(0.2, rwHeight - 0.17, 0.06, rwHeight - 0.21);
-      rwEndShape.quadraticCurveTo(0.02, (rwHeight - 0.24) * 0.45, 0, 0);
-    } else {
-      rwEndShape.lineTo(0.42, rwHeight - 0.22);
-      rwEndShape.lineTo(0.06, rwHeight - 0.18);
-      rwEndShape.lineTo(0.02, (rwHeight - 0.22) * 0.35);
-    }
+    // Swept curved ground-effect rear endplate silhouette
+    rwEndShape.quadraticCurveTo(0.46, rwHeight - 0.32, 0.38, rwHeight - 0.22);
+    rwEndShape.quadraticCurveTo(0.2, rwHeight - 0.17, 0.06, rwHeight - 0.21);
+    rwEndShape.quadraticCurveTo(0.02, (rwHeight - 0.24) * 0.45, 0, 0);
     rwEndShape.closePath();
     const rwEndGeo = trackGeo(
       new THREE.ExtrudeGeometry(rwEndShape, {
@@ -1310,36 +1237,14 @@ export function createF1Car(
     rwEnd.position.set(side * (rwWidth * 0.5 + 0.008), 0.34, rwZ - 0.21);
     rwEnd.castShadow = allowCastShadow;
     bodyTiltGroup.add(rwEnd);
-
-    // Classic angled rear endplate aero slots (2017 / 2009 / 2004)
-    if (!isLightweightAi && spec.id !== '2022' && spec.id !== '2026') {
-      for (let slot = 0; slot < 3; slot++) {
-        const slotMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.03, 0.012, 0.12)), carbonMat);
-        slotMesh.position.set(side * (rwWidth * 0.5 + 0.018), rwHeight - 0.05 - slot * 0.036, rwZ + 0.08);
-        slotMesh.rotation.x = -0.35;
-        bodyTiltGroup.add(slotMesh);
-      }
-    }
   }
 
-  // Heat-tinted central Inconel exhaust tailpipe (omitted on 2004 top-exit periscope architecture) + 2017 wastegates
-  if (spec.id !== '2004') {
-    const exhaustGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.24, 14));
-    exhaustGeo.rotateX(Math.PI / 2);
-    const exhaust = new THREE.Mesh(exhaustGeo, metallicTitaniumMat);
-    exhaust.position.set(0, 0.36, rearAxleZ - 0.44);
-    bodyTiltGroup.add(exhaust);
-
-    if (spec.id === '2017') {
-      for (const s of [-1, 1]) {
-        const wgGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.024, 0.2, 10));
-        wgGeo.rotateX(Math.PI / 2);
-        const wg = new THREE.Mesh(wgGeo, metallicTitaniumMat);
-        wg.position.set(s * 0.065, 0.35, rearAxleZ - 0.43);
-        bodyTiltGroup.add(wg);
-      }
-    }
-  }
+  // Heat-tinted central Inconel exhaust tailpipe
+  const exhaustGeo = trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.24, 14));
+  exhaustGeo.rotateX(Math.PI / 2);
+  const exhaust = new THREE.Mesh(exhaustGeo, metallicTitaniumMat);
+  exhaust.position.set(0, 0.36, rearAxleZ - 0.44);
+  bodyTiltGroup.add(exhaust);
 
   const ersLightMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -1523,6 +1428,8 @@ export function createF1Car(
   // 11. Lathe-Contoured Tires, Stepped Deep-Dish Rims, 3D Forged Spokes / Aero Wheel Covers, Drilled Discs & Calipers
   const wheelMeshes: THREE.Mesh[] = [];
   const brakeDiscMats: THREE.MeshStandardMaterial[] = [];
+  const cornerSidewallMats: THREE.MeshStandardMaterial[] = [];
+  const wheelTireDeformUniforms: TireDeformUniforms[][] = [];
 
   const createWheel = (radius: number, width: number, isFront: boolean, sideSign: number) => {
     const rimRadius = spec.hasWheelCovers ? radius * 0.64 : radius * 0.54;
@@ -1538,7 +1445,24 @@ export function createF1Car(
     ];
     const geo = trackGeo(new THREE.LatheGeometry(tireProfile, isLightweightAi ? 16 : 36));
     geo.rotateZ(Math.PI / 2);
-    const mesh = new THREE.Mesh(geo, tireMat);
+
+    const useDeformShader = !isGhost && !isLightweightAi;
+    const cornerTireMat = useDeformShader ? trackMat(tireMat.clone()) : tireMat;
+    const cornerSidewallMat = useDeformShader ? trackMat(sidewallMat.clone()) : sidewallMat;
+    if (useDeformShader) {
+      cornerSidewallMats.push(cornerSidewallMat as THREE.MeshStandardMaterial);
+      const treadUniforms = applyGpuTireDeformation(cornerTireMat, {
+        tireRadiusM: radius,
+        rimRadiusM: rimRadius,
+      });
+      const sideUniforms = applyGpuTireDeformation(cornerSidewallMat, {
+        tireRadiusM: radius,
+        rimRadiusM: rimRadius,
+      });
+      wheelTireDeformUniforms.push([treadUniforms, sideUniforms]);
+    }
+
+    const mesh = new THREE.Mesh(geo, cornerTireMat);
     mesh.castShadow = allowCastShadow;
 
     // Merged Sidewall compound rings on inner & outer wheel faces (1 draw call instead of 2)
@@ -1549,12 +1473,18 @@ export function createF1Car(
     const outerRing = new THREE.RingGeometry(rimRadius * 1.02, radius * 0.88, ringSegs);
     outerRing.rotateY(Math.PI / 2);
     outerRing.translate(width * 0.503, 0, 0);
-    const mergedRings = mergeGeometries([innerRing.toNonIndexed(), outerRing.toNonIndexed()], false);
+    const mergedRings = mergeGeometries(
+      [
+        innerRing.index ? innerRing.toNonIndexed() : innerRing,
+        outerRing.index ? outerRing.toNonIndexed() : outerRing,
+      ],
+      false
+    );
     innerRing.dispose();
     outerRing.dispose();
     if (mergedRings) {
       trackGeo(mergedRings);
-      mesh.add(new THREE.Mesh(mergedRings, sidewallMat));
+      mesh.add(new THREE.Mesh(mergedRings, cornerSidewallMat));
     }
 
     // Stepped Lathe Rim Barrel + Chamfered Outer Metallic Lip
@@ -1596,7 +1526,7 @@ export function createF1Car(
             sg.translate(0, rimRadius * 0.54, 0);
             sg.rotateX(ang);
             sg.translate(sideSign * (width * 0.36), 0, 0);
-            spokeParts.push(sg.toNonIndexed());
+            spokeParts.push(sg.index ? sg.toNonIndexed() : sg.clone());
             sg.dispose();
           }
         }
@@ -1667,8 +1597,8 @@ export function createF1Car(
       mesh.userData.ductMesh = duct;
     }
 
-    // Over-wheel aero deflector brow (2022/2026 eras)
-    if (!isLightweightAi && isFront && (spec.id === '2026' || spec.id === '2022')) {
+    // Over-wheel aero deflector brow (2026 spec)
+    if (!isLightweightAi && isFront) {
       const browCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(-sideSign * (width * 0.56), radius * 0.55, 0.25),
         new THREE.Vector3(-sideSign * (width * 0.52), radius + 0.055, 0.04),
@@ -1781,7 +1711,6 @@ export function createF1Car(
   if (ersGlowSprite) dynamicBodySet.add(ersGlowSprite);
   mergeStaticChildrenByMaterial(bodyTiltGroup, dynamicBodySet, trackGeo);
 
-  const wheelSquashTargets = [flWheel, frWheel, rearLeftWheel, rearRightWheel];
   const wheelUprightGroups = [frontLeftSteer, frontRightSteer, rearLeftUpright, rearRightUpright];
   const wheelBaseUprightY = [
     spec.wheelRadiusFront,
@@ -1822,6 +1751,9 @@ export function createF1Car(
       if (isGhost) return;
       const hex = compound === 'Soft' ? '#ef4444' : compound === 'Medium' ? '#facc15' : '#f8fafc';
       (sidewallMat as THREE.MeshStandardMaterial).color.set(hex);
+      for (let i = 0; i < cornerSidewallMats.length; i++) {
+        cornerSidewallMats[i].color.set(hex);
+      }
     },
     updateVisuals: (
       wheelSpinAngle,
@@ -1835,7 +1767,8 @@ export function createF1Car(
       brakeTempC?: number | readonly number[],
       wheelLoadsN?: readonly number[],
       wheelBumpOffsetsM?: readonly number[],
-      rideHeightDeltaM = 0
+      rideHeightDeltaM = 0,
+      lateralSlipNorm?: number | readonly number[]
     ) => {
       frontLeftSteer.rotation.y = steerAngle;
       frontRightSteer.rotation.y = steerAngle;
@@ -1843,10 +1776,21 @@ export function createF1Car(
       for (let i = 0; i < wheelMeshes.length; i++) {
         wheelMeshes[i].rotation.x = wheelSpinAngle;
       }
-      if (wheelLoadsN && wheelLoadsN.length >= 4) {
+      if (wheelTireDeformUniforms.length >= 4) {
         for (let i = 0; i < 4; i++) {
-          const sy = computeContactSquashScale(wheelLoadsN[i]);
-          wheelSquashTargets[i].scale.set(1, sy, 1);
+          const loadN = wheelLoadsN && i < wheelLoadsN.length ? wheelLoadsN[i] : 1950;
+          const slipVal = Array.isArray(lateralSlipNorm)
+            ? lateralSlipNorm[i] ?? lateralSlipNorm[0] ?? 0
+            : (lateralSlipNorm as number | undefined) ?? 0;
+          const cp = computeTireContactPatchParams(loadN, slipVal);
+          const uList = wheelTireDeformUniforms[i];
+          for (let k = 0; k < uList.length; k++) {
+            const u = uList[k];
+            u.uWheelSpinAngle.value = wheelSpinAngle;
+            u.uVerticalCompress.value = THREE.MathUtils.lerp(u.uVerticalCompress.value, cp.verticalCompressM, 0.35);
+            u.uSidewallBulge.value = THREE.MathUtils.lerp(u.uSidewallBulge.value, cp.sidewallBulgeM, 0.35);
+            u.uLateralShift.value = THREE.MathUtils.lerp(u.uLateralShift.value, cp.lateralShiftM, 0.35);
+          }
         }
       }
       if (wheelBumpOffsetsM && wheelBumpOffsetsM.length >= 4) {
