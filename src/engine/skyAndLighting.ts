@@ -57,7 +57,7 @@ const PRESETS: Record<Exclude<TimePreset, 'Auto'>, LightingConfig> = {
     cloudTint: new THREE.Color('#ffffff'),
     sunColor: new THREE.Color('#fff6e3'),
     sunIntensity: 3.22,
-    sunElevationDeg: 38,
+    sunElevationDeg: 34,
     sunAzimuthDeg: 48,
     hemiSky: new THREE.Color('#98ccf5'),
     hemiGround: new THREE.Color('#4f5738'),
@@ -312,8 +312,8 @@ export function createSkyAndLighting(
   sunLight.shadow.camera.bottom = -d;
   sunLight.shadow.camera.near = 5;
   sunLight.shadow.camera.far = 420;
-  sunLight.shadow.bias = -0.00022;
-  sunLight.shadow.normalBias = 0.014;
+  sunLight.shadow.bias = -0.00018;
+  sunLight.shadow.normalBias = 0.012;
   scene.add(sunLight);
   scene.add(sunLight.target);
 

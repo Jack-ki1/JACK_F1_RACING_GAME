@@ -17,13 +17,13 @@ import { getDeviceProfile, getRecommendedAnisotropy } from './deviceProfile';
 import { F1CarRig } from './f1CarBuilder';
 import { ProceduralTexturePack } from './proceduralTextures';
 
-const CAR_GLB_URLS: Record<CarEraId, string> = {
+const CAR_GLB_URLS: Partial<Record<CarEraId, string>> = {
   '2026': '/models/car_model.glb',
-  ferrari: '/models/ferrari.glb',
-  porsche: '/models/porsche.glb',
-  mclaren: '/models/mclaren.glb',
-  valkyrie: '/models/valkyrie.glb',
 };
+
+export function hasGlbAssetForEra(eraId: CarEraId): boolean {
+  return Boolean(CAR_GLB_URLS[eraId]);
+}
 
 const cachedGlbPromises = new Map<CarEraId, Promise<GLTF>>();
 const tintedPaintCache = new Map<string, THREE.CanvasTexture>();
@@ -40,6 +40,11 @@ function getSharedDracoLoader(): DRACOLoader {
 }
 
 export function preloadCarGlb(eraId: CarEraId = '2026'): Promise<GLTF> {
+  const url = CAR_GLB_URLS[eraId];
+  if (!url) {
+    return Promise.reject(new Error(`No GLB asset bundled for era "${eraId}"`));
+  }
+
   const existing = cachedGlbPromises.get(eraId);
   if (existing) return existing;
 
@@ -51,7 +56,6 @@ export function preloadCarGlb(eraId: CarEraId = '2026'): Promise<GLTF> {
     // Optional meshopt decoder setup fallback
   }
 
-  const url = CAR_GLB_URLS[eraId] ?? CAR_GLB_URLS['2026'];
   const promise = loader.loadAsync(url);
   cachedGlbPromises.set(eraId, promise);
   return promise;

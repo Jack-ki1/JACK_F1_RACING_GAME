@@ -27,7 +27,7 @@ import {
 } from '../types/racing';
 import { TrafficWakeContext } from './carPhysics';
 import { F1CarRig } from './f1CarBuilder';
-import { createGlbF1CarRig } from './glbCarRig';
+import { createGlbF1CarRig, hasGlbAssetForEra } from './glbCarRig';
 import { ProceduralTexturePack } from './proceduralTextures';
 import { createVehicleRig } from './supercarBuilder';
 
@@ -122,6 +122,7 @@ export class RivalFieldManager {
     textures: ProceduralTexturePack,
     maxAnisotropy: number
   ): Promise<void> {
+    if (!hasGlbAssetForEra(eraId)) return;
     const seq = ++this.eraLoadSeq;
     try {
       const glbRigs = await Promise.all(

@@ -1014,6 +1014,8 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     bridgeMask,
     leftTecproMask,
     rightTecproMask,
+    leftBarrierMask,
+    rightBarrierMask,
     trackHalfWidth,
     runoffHalfWidth,
     safeLateralOffset,
@@ -1436,6 +1438,86 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       const signMesh = new THREE.Mesh(turnBoardGeo, turnMat);
       signMesh.position.set(tx, cs.position.y + 2.35, tz);
       signMesh.rotation.y = tYaw;
+      group.add(signMesh);
+    }
+  }
+
+  // ── 3c. Trackside Barrier Sponsor Hoardings & Pit Entry/Exit Speed Signs ───
+  pool.resetMatrixScratch('barrierHoardings');
+  const hDummy = new THREE.Object3D();
+  const hoardingStep = Math.max(4, Math.round(14.0 / segLen));
+  for (let i = 8; i < n - 8; i += hoardingStep) {
+    if (bridgeMask[i]) continue;
+    const s = samples[i];
+    if (Math.abs(s.curvature) > 0.009) continue;
+    const d = designSamples[i];
+    const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+    for (const side of [-1, 1] as const) {
+      // Cluster hoardings naturally in 3-board runs separated by gaps
+      if (((Math.floor(i / hoardingStep) + (side > 0 ? 2 : 0)) % 5) >= 3) continue;
+      const bMask = side < 0 ? leftBarrierMask : rightBarrierMask;
+      const tMask = side < 0 ? leftTecproMask : rightTecproMask;
+      if (!bMask[i] || tMask[i]) continue;
+      const bOff = side < 0 ? -d.barrierLeftOffsetM : d.barrierRightOffsetM;
+      const off = safeLateralOffset(bOff - side * 0.06, s.curvature, 3.0);
+      if (!isOffsetClearOfTrack(samples, i, off, trackHalfWidth + 2.8)) continue;
+      hDummy.position.set(s.position.x + s.right.x * off, s.position.y + 1.44, s.position.z + s.right.z * off);
+      // Orient box so long edge (X=6.2m) runs along track tangent: rotate Y by +PI/2
+      hDummy.rotation.set(0, yaw + (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5), 0);
+      hDummy.scale.set(1, 1, 1);
+      hDummy.updateMatrix();
+      pool.pushMatrixScratch('barrierHoardings', hDummy.matrix);
+    }
+  }
+  const hoardingScratch = pool.getMatrixScratch('barrierHoardings');
+  if (hoardingScratch.count > 0) {
+    const hoardingGeo = pool.getGeometry('prop:barrierHoarding', () => new THREE.BoxGeometry(6.2, 0.72, 0.12));
+    const hoardingMat = pool.getMaterial(
+      'prop:barrierHoardingMat',
+      () => new THREE.MeshStandardMaterial({ map: textures.bannerMap, roughness: 0.46, metalness: 0.14 })
+    );
+    const hoardings = pool.acquireInstancedMesh('im:barrierHoardings', hoardingGeo, hoardingMat, hoardingScratch.count);
+    for (let idx = 0; idx < hoardingScratch.count; idx++) hoardings.setMatrixAt(idx, hoardingScratch.list[idx]);
+    hoardings.instanceMatrix.needsUpdate = true;
+    hoardings.computeBoundingSphere();
+    group.add(hoardings);
+  }
+
+  if (design.pitPath.length >= 4) {
+    const makePitSignMat = (key: string, title: string, accent: string) =>
+      pool.getMaterial(key, () => {
+        const cv = document.createElement('canvas');
+        cv.width = 256;
+        cv.height = 128;
+        const ctx = cv.getContext('2d')!;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, 256, 128);
+        ctx.fillStyle = accent;
+        ctx.fillRect(0, 0, 256, 18);
+        ctx.fillRect(0, 110, 256, 18);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 40px Inter, system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, 128, 66);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.36 });
+      });
+
+    const pitSignGeo = pool.getGeometry('prop:pitGateSign', () => new THREE.BoxGeometry(2.1, 1.05, 0.12));
+    const pitNodes = [
+      { node: design.pitPath[0], mat: makePitSignMat('prop:pitEntrySign', 'PIT IN 80', '#f59e0b') },
+      { node: design.pitPath[design.pitPath.length - 1], mat: makePitSignMat('prop:pitExitSign', 'PIT EXIT', '#38bdf8') },
+    ];
+    for (const item of pitNodes) {
+      const pIdx = Math.floor((((item.node.sRatio % 1) + 1) % 1) * n) % n;
+      const ps = samples[pIdx];
+      const lat = item.node.lateralOffsetM + (design.pitSide < 0 ? -3.4 : 3.4);
+      if (!isOffsetClearOfTrack(samples, pIdx, lat, trackHalfWidth + 1.5)) continue;
+      const signMesh = new THREE.Mesh(pitSignGeo, item.mat);
+      signMesh.position.set(ps.position.x + ps.right.x * lat, ps.position.y + 2.1, ps.position.z + ps.right.z * lat);
+      signMesh.rotation.y = Math.atan2(ps.tangent.x, ps.tangent.z);
       group.add(signMesh);
     }
   }

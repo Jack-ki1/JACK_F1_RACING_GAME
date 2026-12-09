@@ -8,16 +8,16 @@ Built around a deterministic **120 Hz fixed-step simulation core** (`src/simulat
 
 ## Key Features
 
-- **Under-30-Second Quick Race & Focused Paddock:** Launch straight into a 3-lap Monza race from `HomePage` via **Quick Race**, or enter the Paddock for full circuit, car era, strategy, and 3D showroom inspection.
+- **Under-30-Second Quick Race & Paddock / 3D Garage:** Launch straight into a Monza session from `HomePage` via **Quick Race**, inspect and repair components in the interactive 3D **Garage**, or configure circuits, cars, weather, and laps in **Race Setup**.
 - **Deterministic 120 Hz Fixed-Step Simulation & Shared Vehicle Dynamics:** `SimulationClock` (`1/120 s` fixed step) drives both the player car and rival cars through the same 4-wheel `VehicleModel`, `WheelContact`, `TireModel`, `Powertrain`, `AeroModel`, and `CollisionWorld`.
-- **Enforced Era Rulesets (`src/domain/rulesets.ts`):**
-  - `JR-26` (**2026 Game Spec**): Explicitly labeled game-spec active aero + 350 kW MGU-K hybrid + DRS.
-  - `JR-22` (**2022–2025**): Ground-effect Venturi aero + ERS + DRS.
-  - `JR-17` (**2017–2021**): Wide-track high-downforce aero + ERS + DRS.
-  - `JR-09` (**2009–2013**): KERS-only (6.7 s/lap) without DRS, V8 audio synthesis.
-  - `JR-04` (**2000–2005**): 600 kg V10 with grooved tires, no DRS, and no hybrid deployment.
-- **30 Circuits (`25` GP + `5` Multi-Level Custom Venues):** Loads validated GeoJSON geometry + Open-Meteo Copernicus DEM elevation in a Web Worker (`TrackWorker.ts`) with **35 embedded offline fallback outlines** (`src/data/fallbackOutlines.ts`), spatial hash bridge disambiguation (`TrackSpatialIndex`), explicit source status badges (`ready | cached | procedural | unavailable`), and zero silent track swaps.
-- **Race Control, Replay Telemetry & Local IndexedDB Persistence:** 5-light start sequence + reaction time/jump-start penalties, track-limit warnings, Yellow/VSC/SC/Blue flags, post-race telemetry scrubber with incident jumps & replay JSON export, and IndexedDB profile/ghost backup & restore.
+- **Car Classes (`src/data/cars.ts` & `src/domain/rulesets.ts`):**
+  - `JR-26` (**Formula 1 2026**): Active front & rear low-drag aero, 350 kW MGU-K hybrid, and DRS.
+  - `SF90-XX` (**Ferrari SF90 XX Stradale**): 4.0L twin-turbo V8 + tri-motor PHEV hypercar.
+  - `GT3-RS` (**Porsche 911 GT3 RS**): High-revving naturally aspirated flat-6 track coupe with active DRS wing.
+  - `MCL-750S` (**McLaren 750S**): Lightweight carbon-monocoque twin-turbo V8 supercar.
+  - `VALKYRIE` (**Aston Martin Valkyrie**): Cosworth 6.5L NA V12 hypercar with extreme Venturi downforce.
+- **2025–2026 Grand Prix & Multi-Level Custom Venues:** Loads validated GeoJSON geometry + Open-Meteo Copernicus DEM elevation in a Web Worker (`TrackWorker.ts`) with embedded offline fallback outlines (`src/data/fallbackOutlines.ts`) and spatial bridge disambiguation (`TrackSpatialIndex`).
+- **Race Control, Replay Telemetry & Local IndexedDB Persistence:** 5-light start sequence + reaction time/jump-start penalties, track-limit warnings, Yellow/VSC/SC/Blue flags, post-race telemetry scrubber with incident jumps & replay JSON export, and IndexedDB profile/garage backup & restore.
 - **Multi-Device Controls:** Keyboard, Gamepad API, Touch Control Buttons, Rotary On-Screen Steering Wheel, and calibrated Tilt/Gyro controls, plus `ModalShell` focus trapping, reduced-motion, and high-contrast HUD options.
 
 ---
@@ -45,20 +45,21 @@ npm run build
 
 ```text
 ├── .github/workflows/ci.yml   # GitHub Actions npm test + lint + build CI
-├── vercel.json                # Vercel Vite build, SPA rewrite, /models caching & headers
+├── vercel.json                # Vercel Vite build, asset-safe SPA rewrite, /draco & /models headers
+├── public/draco/gltf/         # Self-hosted Three.js Draco WebAssembly GLB decoders
 ├── public/models/             # Bundled logo-free 2026 GLB mesh (car_model.glb)
 ├── NOTICE.md & LEGAL.md       # Asset provenance, non-affiliation & open-data licenses
 ├── tests/                     # Node.js test runner specs (simulation, rules, track, persistence)
 └── src/
     ├── app/                   # AppShell, onboardingStore
-    ├── domain/                # Authoritative vehicle, track, timing, race state & era rulesets
+    ├── domain/                # Authoritative vehicle, track, timing, race state & rulesets
     ├── simulation/            # 120 Hz clock, VehicleModel, WheelContact, TireModel, RaceControl, ReplayRecorder
     ├── rivals/                # RacingLinePlanner, RacecraftPlanner, RivalDriverController, DifficultyProfiles
     ├── track/                 # TrackAssetSchema, TrackValidator, TrackSpatialIndex, TrackWorker, TrackLoader
     ├── rendering/             # Three.js CameraRig, Effects, MaterialFactory, SceneEnvironment, TrackGeometryBuilder
-    ├── engine/                # RaceEngine coordinator, physics/rival/track adapters & Web Audio
-    ├── persistence/           # Schema migrations, IndexedDB lapStore, settingsStore & JSON export/import
-    └── ui/ & components/      # Persistent HUD, alerts, modal shell, calibration, paddock & showroom
+    ├── engine/                # RaceEngine coordinator, track/terrain/foliage/car builders & Web Audio
+    ├── persistence/           # Schema migrations, IndexedDB lapStore, garageStore, settingsStore & JSON export/import
+    └── ui/ & components/      # Persistent HUD, alerts, modal shell, calibration, setup & 3D garage
 ```
 
 ---

@@ -39,7 +39,7 @@ import { RivalFieldManager } from './rivalField';
 import { NearbyAudioCar, ProceduralAudioEngine } from './audioEngine';
 import { CarInputState, F1PhysicsController, TrafficWakeContext } from './carPhysics';
 import { F1CarRig } from './f1CarBuilder';
-import { createGlbF1CarRig, preloadCarGlb } from './glbCarRig';
+import { createGlbF1CarRig, hasGlbAssetForEra, preloadCarGlb } from './glbCarRig';
 import { createVehicleRig } from './supercarBuilder';
 import { recordSessionWear } from '../persistence/garageStore';
 import {
@@ -364,8 +364,10 @@ export class RaceEngine {
 
     const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
     void this.selectCircuit(monza);
-    void preloadCarGlb(this.raceConfig.carEra);
-    void this.loadGlbPlayerCar(this.raceConfig.carEra);
+    if (hasGlbAssetForEra(this.raceConfig.carEra)) {
+      void preloadCarGlb(this.raceConfig.carEra);
+      void this.loadGlbPlayerCar(this.raceConfig.carEra);
+    }
 
     this.lastTime = performance.now();
     this.tabHidden = typeof document !== 'undefined' ? document.hidden : false;
@@ -449,6 +451,7 @@ export class RaceEngine {
   }
 
   private async loadGlbPlayerCar(eraId: CarEraId): Promise<void> {
+    if (!hasGlbAssetForEra(eraId)) return;
     const seq = ++this.playerCarLoadSeq;
     try {
       const glbRig = await createGlbF1CarRig(
@@ -487,8 +490,10 @@ export class RaceEngine {
     this.playerCar.setTireCompound(this.raceConfig.tireCompound);
     this.scene.add(this.playerCar.group);
 
-    void preloadCarGlb(eraId);
-    void this.loadGlbPlayerCar(eraId);
+    if (hasGlbAssetForEra(eraId)) {
+      void preloadCarGlb(eraId);
+      void this.loadGlbPlayerCar(eraId);
+    }
   }
 
   public async selectCircuit(circuit: CircuitMeta, forceReload = false): Promise<void> {

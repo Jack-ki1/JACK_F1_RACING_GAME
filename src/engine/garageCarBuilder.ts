@@ -8,7 +8,7 @@ import {
   LiveryOption,
 } from '../types/racing';
 import { F1CarRig } from './f1CarBuilder';
-import { createGlbF1CarRig } from './glbCarRig';
+import { createGlbF1CarRig, hasGlbAssetForEra } from './glbCarRig';
 import { ProceduralTexturePack } from './proceduralTextures';
 import { createVehicleRig } from './supercarBuilder';
 
@@ -372,6 +372,7 @@ export function createGarageCarModel(
       return pickableMeshes;
     },
     upgradeGlbModel: async (maxAnisotropy, isDisposed) => {
+      if (!hasGlbAssetForEra(eraId)) return false;
       try {
         const glbRig = await createGlbF1CarRig(livery, textures, eraId, maxAnisotropy);
         if (isDisposed()) {

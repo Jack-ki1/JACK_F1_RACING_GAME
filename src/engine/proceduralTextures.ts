@@ -230,7 +230,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     return NOISE_FLOAT_LUT[lutCursor];
   };
 
-  // 1. Asphalt Albedo Map (crisp multi-mineral basalt/granite tarmac + weathered FIA track-limit lines)
+  // 1. Asphalt Albedo Map (rich mineral basalt/granite tarmac; crisp FIA edge lines rendered via SDF in asphalt shader)
   const aSize = compact ? 256 : 512;
   const aScale = aSize / 512;
   const asphaltCanvas = document.createElement('canvas');
@@ -244,19 +244,22 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     for (let x = 0; x < aSize; x++) {
       const u = x / aSize;
       const macro = toroidalFbm(u, v, 4, 2, 19);
-      const microFbm = toroidalFbm(u, v, 16, 2, 73);
+      const microFbm = toroidalFbm(u, v, 18, 2, 73);
       const grain = toroidalHash((x * 17 + y * 11) | 0, (y * 23 - x * 7) | 0, 512, 41);
-      const groove = Math.exp(-Math.pow((u - 0.5) / 0.25, 2));
+      // Twin-track tire wear darkening + outer edge marbles zone
+      const trackL = Math.exp(-Math.pow((u - 0.37) / 0.14, 2));
+      const trackR = Math.exp(-Math.pow((u - 0.63) / 0.14, 2));
+      const groove = (trackL + trackR) * 0.72 + Math.exp(-Math.pow((u - 0.5) / 0.24, 2)) * 0.28;
       const shoulderDark = Math.exp(-Math.pow((u - 0.08) / 0.075, 2)) + Math.exp(-Math.pow((u - 0.92) / 0.075, 2));
-      const base = 62 + (macro - 0.5) * 11 + (microFbm - 0.5) * 12 + (grain - 0.5) * 24 - groove * 12 - shoulderDark * 7;
+      const base = 53 + (macro - 0.5) * 10 + (microFbm - 0.5) * 14 + (grain - 0.5) * 26 - groove * 10 - shoulderDark * 8;
       const idx = (y * aSize + x) * 4;
-      aData[idx] = Math.max(24, Math.min(116, base + 1)) | 0;
-      aData[idx + 1] = Math.max(25, Math.min(118, base + 2)) | 0;
-      aData[idx + 2] = Math.max(28, Math.min(122, base + 4)) | 0;
+      aData[idx] = Math.max(22, Math.min(108, base + 1)) | 0;
+      aData[idx + 1] = Math.max(23, Math.min(110, base + 2)) | 0;
+      aData[idx + 2] = Math.max(26, Math.min(115, base + 4)) | 0;
       aData[idx + 3] = 255;
     }
   }
-  const stoneCount = compact ? 12000 : 44000;
+  const stoneCount = compact ? 14000 : 52000;
   for (let i = 0; i < stoneCount; i++) {
     const c1 = (i * 73) & LUT_MASK;
     const c2 = (i * 197 + 31) & LUT_MASK;
@@ -267,37 +270,22 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const r = ASPHALT_STONE_LUT[toneIdx];
     const g = ASPHALT_STONE_LUT[toneIdx + 1];
     const b = ASPHALT_STONE_LUT[toneIdx + 2];
-    splatPixelLut(aData, aSize, aSize, x, y, r, g, b, 72);
+    splatPixelLut(aData, aSize, aSize, x, y, r, g, b, 78);
   }
-  const marbleCount = compact ? 240 : 840;
+  const marbleCount = compact ? 320 : 1120;
   for (let i = 0; i < marbleCount; i++) {
     const f1 = NOISE_FLOAT_LUT[(i * 97) & LUT_MASK];
     const f2 = NOISE_FLOAT_LUT[(i * 251 + 13) & LUT_MASK];
-    const edge = ((i & 1) === 0 ? 18 + f1 * 54 : 440 + f1 * 54) * aScale;
+    const edge = ((i & 1) === 0 ? 16 + f1 * 62 : 434 + f1 * 62) * aScale;
     const my = f2 * aSize;
     for (let dy = 0; dy < 3; dy++) {
-      splatPixelLut(aData, aSize, aSize, edge, my + dy, 10, 11, 14, 84);
+      splatPixelLut(aData, aSize, aSize, edge, my + dy, 9, 10, 13, 92);
     }
   }
   actx.putImageData(aImg, 0, 0);
-
-  // Crisp FIA-style white track-limit lines with subtle tire scuffing
-  const linePad = Math.max(4, Math.round(7 * aScale));
-  const lineW = Math.max(5, Math.round(10 * aScale));
-  actx.fillStyle = '#edf1f7';
-  actx.fillRect(linePad, 0, lineW, aSize);
-  actx.fillRect(aSize - linePad - lineW, 0, lineW, aSize);
-  actx.fillStyle = 'rgba(26, 30, 36, 0.14)';
-  for (let wy = 0; wy < aSize; wy += Math.max(6, Math.round(12 * aScale))) {
-    const hBand = Math.max(2, Math.round(4 * aScale));
-    if (((wy * 7) & 3) === 0) {
-      actx.fillRect(linePad, wy, lineW, hBand);
-      actx.fillRect(aSize - linePad - lineW, (wy + 17) % aSize, lineW, hBand);
-    }
-  }
   const asphaltMap = register(new THREE.CanvasTexture(asphaltCanvas), true, 1, 1);
 
-  // 1b. Asphalt Fine Aggregate Normal Map (pure high-frequency crushed stone micro-relief — ZERO low-freq waves!)
+  // 1b. Asphalt Fine Aggregate Normal Map (crisp high-frequency crushed basalt micro-relief)
   const nSize = compact ? 256 : 512;
   const normCanvas = document.createElement('canvas');
   normCanvas.width = nSize;
@@ -310,11 +298,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const v = y / nSize;
     for (let x = 0; x < nSize; x++) {
       const u = x / nSize;
-      // High-frequency crushed basalt pebbles + fine sharp sand grain (prevents macro oil-blob glare)
-      const vor = toroidalVoronoiEdge(u, v, compact ? 44 : 64, 77);
+      const vor = toroidalVoronoiEdge(u, v, compact ? 48 : 72, 77);
       const microA = NOISE_FLOAT_LUT[((y * 53 + x * 19) ^ (x * 11)) & LUT_MASK];
       const microB = NOISE_FLOAT_LUT[((y * 17 - x * 41) ^ (y * 29)) & LUT_MASK];
-      nHeight[y * nSize + x] = vor.edge * 0.42 + (vor.cellId - 0.5) * 0.22 + microA * 0.24 + microB * 0.12;
+      nHeight[y * nSize + x] = vor.edge * 0.45 + (vor.cellId - 0.5) * 0.24 + microA * 0.21 + microB * 0.10;
     }
   }
   for (let y = 0; y < nSize; y++) {
@@ -325,8 +312,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const hR = nHeight[y * nSize + ((x + 1) & nMask)];
       const hU = nHeight[yU * nSize + x];
       const hD = nHeight[yD * nSize + x];
-      const ix = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hL - hR) * 20) + SOBEL_HALF));
-      const iy = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hU - hD) * 20) + SOBEL_HALF));
+      const ix = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hL - hR) * 25) + SOBEL_HALF));
+      const iy = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hU - hD) * 25) + SOBEL_HALF));
       const lutOff = (iy * SOBEL_BINS + ix) * 3;
       const idx = (y * nSize + x) * 4;
       nImg.data[idx] = SOBEL_NORMAL_LUT[lutOff];
@@ -338,7 +325,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   nctx.putImageData(nImg, 0, 0);
   const asphaltNormalMap = register(new THREE.CanvasTexture(normCanvas), false, 1, 1);
 
-  // 1c. Asphalt Fine Aggregate Roughness Map (clean micro-stone contrast + subtly polished central racing zone)
+  // 1c. Asphalt Fine Aggregate Roughness Map (micro-stone contrast + polished twin racing tracks)
   const rSize = compact ? 256 : 512;
   const roughCanvas = document.createElement('canvas');
   roughCanvas.width = rSize;
@@ -350,10 +337,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const v = y / rSize;
     for (let x = 0; x < rSize; x++) {
       const u = x / rSize;
-      const groove = Math.exp(-Math.pow((u - 0.5) / 0.24, 2));
+      const gL = Math.exp(-Math.pow((u - 0.37) / 0.13, 2));
+      const gR = Math.exp(-Math.pow((u - 0.63) / 0.13, 2));
+      const groove = (gL + gR) * 0.75 + Math.exp(-Math.pow((u - 0.5) / 0.24, 2)) * 0.25;
       const fineNoise = toroidalFbm(u, v, 24, 2, 131);
       const gr = NOISE_FLOAT_LUT[(y * 41 + x * 17) & LUT_MASK];
-      const rv = Math.max(145, Math.min(246, 224 - groove * 34 + (fineNoise - 0.5) * 22 + (gr - 0.5) * 24)) | 0;
+      const rv = Math.max(140, Math.min(244, 220 - groove * 38 + (fineNoise - 0.5) * 24 + (gr - 0.5) * 24)) | 0;
       const idx = (y * rSize + x) * 4;
       rData[idx] = rv;
       rData[idx + 1] = rv;
@@ -364,39 +353,47 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rctx.putImageData(rImg, 0, 0);
   const asphaltRoughnessMap = register(new THREE.CanvasTexture(roughCanvas), false, 1, 1);
 
-  // 2. Red & White Painted Sawtooth Apex Curbs + Normal/Roughness Maps
+  // 2. Weathered FIA Red & Off-White Painted Sawtooth Concrete Curbs + Rubber Scuffs
   const curbCanvas = document.createElement('canvas');
   curbCanvas.width = 128;
   curbCanvas.height = 256;
   const cctx = curbCanvas.getContext('2d')!;
-  cctx.fillStyle = '#cf2424';
+  cctx.fillStyle = '#c42121';
   cctx.fillRect(0, 0, 128, 128);
-  cctx.fillStyle = '#e8ecf2';
+  cctx.fillStyle = '#e6e9ef';
   cctx.fillRect(0, 128, 128, 128);
-  // Concrete block expansion grooves & sawtooth bevel shading
+  // Concrete block expansion grooves, sawtooth lip highlight & shadowed drainage recess
   for (let y = 0; y < 256; y += 32) {
-    cctx.fillStyle = 'rgba(0,0,0,0.32)';
-    cctx.fillRect(0, y + 26, 128, 6);
-    cctx.fillStyle = 'rgba(255,255,255,0.22)';
+    cctx.fillStyle = 'rgba(8, 10, 14, 0.42)';
+    cctx.fillRect(0, y + 25, 128, 7);
+    cctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
     cctx.fillRect(0, y, 128, 4);
   }
+  // Darkened kerb outer drainage lip & weathered road grime along edges
   const curbEdgeGrad = cctx.createLinearGradient(0, 0, 128, 0);
-  curbEdgeGrad.addColorStop(0, 'rgba(18, 20, 24, 0.26)');
-  curbEdgeGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.0)');
-  curbEdgeGrad.addColorStop(0.84, 'rgba(0, 0, 0, 0.0)');
-  curbEdgeGrad.addColorStop(1, 'rgba(24, 22, 18, 0.34)');
+  curbEdgeGrad.addColorStop(0, 'rgba(14, 16, 20, 0.34)');
+  curbEdgeGrad.addColorStop(0.14, 'rgba(0, 0, 0, 0.0)');
+  curbEdgeGrad.addColorStop(0.86, 'rgba(0, 0, 0, 0.0)');
+  curbEdgeGrad.addColorStop(1, 'rgba(20, 18, 14, 0.42)');
   cctx.fillStyle = curbEdgeGrad;
   cctx.fillRect(0, 0, 128, 256);
 
   const cImg = cctx.getImageData(0, 0, 128, 256);
   const cData = cImg.data;
-  for (let i = 0; i < 920; i++) {
-    const sx = (NOISE_FLOAT_LUT[(i * 43) & LUT_MASK] * 116) | 0;
+  // Concrete aggregate speckle + dark rubber apex scuff marks
+  for (let i = 0; i < 1600; i++) {
+    const sx = (NOISE_FLOAT_LUT[(i * 43) & LUT_MASK] * 114) | 0;
     const sy = (NOISE_FLOAT_LUT[(i * 89) & LUT_MASK] * 254) | 0;
-    const alpha = i % 3 === 0 ? 64 : 36;
-    for (let dx = 0; dx < 11; dx++) {
-      splatPixelLut(cData, 128, 256, sx + dx, sy, 15, 17, 21, alpha);
+    const alpha = i % 3 === 0 ? 72 : 38;
+    for (let dx = 0; dx < 12; dx++) {
+      splatPixelLut(cData, 128, 256, sx + dx, sy, 14, 16, 20, alpha);
     }
+  }
+  for (let i = 0; i < 950; i++) {
+    const px = (NOISE_FLOAT_LUT[(i * 131 + 5) & LUT_MASK] * 127) | 0;
+    const py = (NOISE_FLOAT_LUT[(i * 67 + 19) & LUT_MASK] * 255) | 0;
+    const tone = (i & 1) === 0 ? 220 : 32;
+    splatPixelLut(cData, 128, 256, px, py, tone, tone, tone, 26);
   }
   cctx.putImageData(cImg, 0, 0);
   const curbMap = register(new THREE.CanvasTexture(curbCanvas), true, 1, 1);
@@ -418,10 +415,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const sawH = sawPhase < 0.78 ? sawPhase / 0.78 : (1 - sawPhase) / 0.22;
     for (let x = 0; x < 128; x++) {
       const gr = NOISE_FLOAT_LUT[(y * 37 + x * 19) & LUT_MASK];
-      const concrete = 0.5 + (gr - 0.5) * 0.28 + sawH * 0.55;
+      const concrete = 0.5 + (gr - 0.5) * 0.30 + sawH * 0.62;
       curbH[y * 128 + x] = concrete;
       const scuff = Math.sin(y * 0.14 + x * 0.05) * 0.5 + 0.5;
-      const rv = Math.max(110, Math.min(235, 178 - scuff * 32 + (gr - 0.5) * 28)) | 0;
+      const rv = Math.max(105, Math.min(238, 182 - scuff * 34 + (gr - 0.5) * 28)) | 0;
       const idx = (y * 128 + x) * 4;
       crImg.data[idx] = rv;
       crImg.data[idx + 1] = rv;
@@ -437,8 +434,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const hR = curbH[y * 128 + ((x + 1) & 127)];
       const hU = curbH[yU * 128 + x];
       const hD = curbH[yD * 128 + x];
-      const ix = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hL - hR) * 24) + SOBEL_HALF));
-      const iy = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hU - hD) * 24) + SOBEL_HALF));
+      const ix = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hL - hR) * 26) + SOBEL_HALF));
+      const iy = Math.max(0, Math.min(SOBEL_BINS - 1, Math.round((hU - hD) * 26) + SOBEL_HALF));
       const lutOff = (iy * SOBEL_BINS + ix) * 3;
       const idx = (y * 128 + x) * 4;
       cnImg.data[idx] = SOBEL_NORMAL_LUT[lutOff];
@@ -480,7 +477,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const brush = toroidalFbm(u * 3.0, v * 0.5, 18, 2, 311);
       const gr = NOISE_FLOAT_LUT[(y * 29 + x * 47) & LUT_MASK];
       const joint = (x % (ccSize >> 1) < 2 || y % (ccSize >> 1) < 2) ? 1 : 0;
-      const val = 136 + (n1 - 0.5) * 28 + (brush - 0.5) * 18 + (gr - 0.5) * 16 - joint * 34;
+      const val = 132 + (n1 - 0.5) * 28 + (brush - 0.5) * 18 + (gr - 0.5) * 16 - joint * 36;
       const idx = (y * ccSize + x) * 4;
       ccImg.data[idx] = Math.max(40, Math.min(220, val + 2)) | 0;
       ccImg.data[idx + 1] = Math.max(40, Math.min(218, val)) | 0;
@@ -520,48 +517,56 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const concreteNormalMap = register(new THREE.CanvasTexture(ccNormCanvas), false, 1, 1);
   const concreteRoughnessMap = register(new THREE.CanvasTexture(ccRoughCanvas), false, 1, 1);
 
-  // 3. Crimson-Red Painted Double-Rail Corrugated Motorsport Armco + Concrete Plinth + Normal Map
+  // 3. Galvanized Steel Triple-Wave W-Beam Motorsport Armco + Concrete Jersey Plinth + FIA Top Trim
   const barrierCanvas = document.createElement('canvas');
   barrierCanvas.width = 256;
   barrierCanvas.height = 128;
   const bctx = barrierCanvas.getContext('2d')!;
   const armcoBg = bctx.createLinearGradient(0, 0, 0, 128);
-  armcoBg.addColorStop(0, '#dc2626');
-  armcoBg.addColorStop(0.55, '#b91c1c');
-  armcoBg.addColorStop(0.84, '#7f1d1d');
-  armcoBg.addColorStop(1, '#64748b');
+  armcoBg.addColorStop(0, '#5a6472');
+  armcoBg.addColorStop(0.55, '#47505d');
+  armcoBg.addColorStop(0.84, '#37404c');
+  armcoBg.addColorStop(1, '#78828e');
   bctx.fillStyle = armcoBg;
   bctx.fillRect(0, 0, 256, 128);
-  // Two crisp horizontal corrugated Armco steel guardrails painted motorsport crimson
-  for (const ry of [16, 62]) {
-    const beamG = bctx.createLinearGradient(0, ry, 0, ry + 34);
-    beamG.addColorStop(0, '#f87171');
-    beamG.addColorStop(0.28, '#dc2626');
-    beamG.addColorStop(0.58, '#991b1b');
-    beamG.addColorStop(0.85, '#ef4444');
-    beamG.addColorStop(1, '#7f1d1d');
+  // Two crisp horizontal galvanized corrugated W-beam steel guardrails
+  for (const ry of [14, 60]) {
+    const beamG = bctx.createLinearGradient(0, ry, 0, ry + 36);
+    beamG.addColorStop(0, '#cbd5e1');
+    beamG.addColorStop(0.24, '#94a3b8');
+    beamG.addColorStop(0.48, '#475569');
+    beamG.addColorStop(0.74, '#b8c3d0');
+    beamG.addColorStop(1, '#64748b');
     bctx.fillStyle = beamG;
-    bctx.fillRect(0, ry, 256, 34);
-    bctx.fillStyle = 'rgba(255,255,255,0.22)';
+    bctx.fillRect(0, ry, 256, 36);
+    bctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
     bctx.fillRect(0, ry + 3, 256, 3);
-    bctx.fillStyle = 'rgba(15,23,42,0.34)';
-    bctx.fillRect(0, ry + 15, 256, 4);
+    bctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+    bctx.fillRect(0, ry + 16, 256, 4);
   }
-  // Subtle lower concrete curb plinth & clean dark steel post seams with bolt rivets
-  bctx.fillStyle = '#94a3b8';
-  bctx.fillRect(0, 108, 256, 20);
-  bctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-  bctx.fillRect(0, 106, 256, 4);
-  bctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+  // Subtle FIA red-and-white top safety cap rail (clean motorsport visual rhythm without solid red wall clutter)
+  bctx.fillStyle = '#c81e1e';
+  bctx.fillRect(0, 2, 128, 8);
+  bctx.fillStyle = '#e2e8f0';
+  bctx.fillRect(128, 2, 128, 8);
+  // Concrete base kerb plinth & recessed splice plates with hex bolts
+  bctx.fillStyle = '#8b95a3';
+  bctx.fillRect(0, 106, 256, 22);
+  bctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+  bctx.fillRect(0, 104, 256, 4);
   for (let bx = 14; bx < 256; bx += 64) {
-    bctx.fillRect(bx, 12, 5, 96);
+    bctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+    bctx.fillRect(bx, 12, 6, 94);
     bctx.fillStyle = '#e2e8f0';
-    bctx.fillRect(bx + 1, 22, 3, 3);
+    bctx.fillRect(bx + 1, 20, 3, 3);
     bctx.fillRect(bx + 1, 41, 3, 3);
-    bctx.fillRect(bx + 1, 68, 3, 3);
+    bctx.fillRect(bx + 1, 66, 3, 3);
     bctx.fillRect(bx + 1, 87, 3, 3);
-    bctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
   }
+  // Subtle weathered tire scuff streaks along steel rail ribs
+  bctx.fillStyle = 'rgba(12, 15, 20, 0.22)';
+  bctx.fillRect(36, 28, 48, 8);
+  bctx.fillRect(156, 72, 66, 9);
   const barrierMap = register(new THREE.CanvasTexture(barrierCanvas), true, 1, 1);
 
   const bnCanvas = document.createElement('canvas');
@@ -572,16 +577,16 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const bH = new Float32Array(256 * 128);
   for (let y = 0; y < 128; y++) {
     let rib = 0;
-    for (const ry of [16, 62]) {
-      if (y >= ry && y < ry + 34) {
-        const t = (y - ry) / 34;
-        // Double-crest corrugated W-beam profile
+    for (const ry of [14, 60]) {
+      if (y >= ry && y < ry + 36) {
+        const t = (y - ry) / 36;
         rib = Math.sin(t * Math.PI * 2) * 0.45 + Math.sin(t * Math.PI) * 0.65;
       }
     }
     for (let x = 0; x < 256; x++) {
-      const seam = (x % 64) >= 14 && (x % 64) <= 18 ? -0.35 : 0;
-      bH[y * 256 + x] = rib + seam;
+      const seam = (x % 64) >= 14 && (x % 64) <= 19 ? -0.35 : 0;
+      const grain = NOISE_FLOAT_LUT[(y * 23 + x * 41) & LUT_MASK] * 0.08;
+      bH[y * 256 + x] = rib + seam + grain;
     }
   }
   for (let y = 0; y < 128; y++) {
@@ -605,37 +610,38 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   bNormCtx.putImageData(bnImg, 0, 0);
   const barrierNormalMap = register(new THREE.CanvasTexture(bnCanvas), false, 1, 1);
 
-  // 3b. Red & White Interlocking TecPro Corner Impact Barrier
+  // 3b. Red & White Interlocking TecPro Corner Impact Barrier with Molded Seams & Scuffs
   const tecCanvas = document.createElement('canvas');
   tecCanvas.width = 256;
   tecCanvas.height = 128;
   const tpctx = tecCanvas.getContext('2d')!;
-  tpctx.fillStyle = '#d92121';
+  tpctx.fillStyle = '#cf2020';
   tpctx.fillRect(0, 0, 128, 128);
-  tpctx.fillStyle = '#edf1f7';
+  tpctx.fillStyle = '#e8edf3';
   tpctx.fillRect(128, 0, 128, 128);
-  tpctx.fillStyle = 'rgba(0,0,0,0.28)';
+  tpctx.fillStyle = 'rgba(0,0,0,0.34)';
   tpctx.fillRect(122, 0, 10, 128);
   tpctx.fillRect(246, 0, 10, 128);
-  tpctx.fillRect(0, 56, 256, 5);
+  tpctx.fillRect(0, 56, 256, 6);
   tpctx.fillRect(0, 114, 256, 14);
-  tpctx.fillStyle = 'rgba(255,255,255,0.2)';
+  tpctx.fillStyle = 'rgba(255,255,255,0.22)';
   tpctx.fillRect(0, 4, 256, 7);
-  tpctx.fillStyle = 'rgba(20, 22, 26, 0.14)';
-  tpctx.fillRect(28, 74, 62, 18);
-  tpctx.fillRect(156, 68, 54, 16);
+  tpctx.fillStyle = 'rgba(20, 22, 26, 0.20)';
+  tpctx.fillRect(26, 72, 64, 18);
+  tpctx.fillRect(156, 66, 56, 18);
   const tecproMap = register(new THREE.CanvasTexture(tecCanvas), true, 1, 1);
 
-  // 3c. Fine High-Resolution FIA Steel Catch-Fence Mesh & Tension Cables
-  const fcSize = 256;
+  // 3c. High-Resolution FIA Woven Steel Catch-Fence Mesh & Tension Cables
+  const fcSize = compact ? 256 : 512;
+  const fcStep = compact ? 14 : 20;
   const fenceCanvas = document.createElement('canvas');
   fenceCanvas.width = fcSize;
   fenceCanvas.height = fcSize;
   const fctx = fenceCanvas.getContext('2d')!;
   fctx.clearRect(0, 0, fcSize, fcSize);
-  fctx.strokeStyle = 'rgba(182, 194, 210, 0.72)';
-  fctx.lineWidth = 1.6;
-  for (let i = -fcSize; i < fcSize * 2; i += 14) {
+  fctx.strokeStyle = 'rgba(204, 214, 228, 0.86)';
+  fctx.lineWidth = compact ? 1.8 : 2.1;
+  for (let i = -fcSize; i < fcSize * 2; i += fcStep) {
     fctx.beginPath();
     fctx.moveTo(i, 0);
     fctx.lineTo(i + fcSize, fcSize);
@@ -645,11 +651,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     fctx.lineTo(i, fcSize);
     fctx.stroke();
   }
-  // Tensioned horizontal steel safety cables
-  for (const cy of [28, 78, 128, 178, 228]) {
-    fctx.fillStyle = '#64748b';
-    fctx.fillRect(0, cy, fcSize, 3);
-    fctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+  // Tensioned horizontal galvanized steel safety cables
+  for (const frac of [0.11, 0.30, 0.50, 0.70, 0.89]) {
+    const cy = Math.round(frac * fcSize);
+    fctx.fillStyle = '#475569';
+    fctx.fillRect(0, cy, fcSize, compact ? 3 : 4);
+    fctx.fillStyle = 'rgba(241, 245, 249, 0.72)';
     fctx.fillRect(0, cy, fcSize, 1);
   }
   const catchFenceMap = register(new THREE.CanvasTexture(fenceCanvas), true, 1, 1);
@@ -675,45 +682,42 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const chevronMap = register(new THREE.CanvasTexture(chevCanvas), true, 1, 1);
 
-  // 3e. Dark Asphalt Corner Runoff Apron with Rubber Wear & FIA High-Grip Friction Stripes
+  // 3e. Dark Anti-Skid Charcoal Asphalt Runoff Apron with Restrained FIA Friction Chevrons & Rubber Skid Marks
   const roSize = compact ? 128 : 256;
   const roScale = roSize / 256;
   const runoffCanvas = document.createElement('canvas');
   runoffCanvas.width = roSize;
   runoffCanvas.height = roSize;
   const roctx = runoffCanvas.getContext('2d')!;
-  roctx.fillStyle = '#20242b';
+  roctx.fillStyle = '#1e222a';
   roctx.fillRect(0, 0, roSize, roSize);
-  // Subtle dark asphalt aggregate gradient
   const roGrad = roctx.createLinearGradient(0, 0, roSize, 0);
-  roGrad.addColorStop(0, 'rgba(12, 14, 18, 0.36)');
-  roGrad.addColorStop(0.5, 'rgba(34, 38, 46, 0.08)');
-  roGrad.addColorStop(1, 'rgba(14, 16, 20, 0.3)');
+  roGrad.addColorStop(0, 'rgba(10, 12, 16, 0.42)');
+  roGrad.addColorStop(0.5, 'rgba(30, 34, 42, 0.12)');
+  roGrad.addColorStop(1, 'rgba(12, 14, 18, 0.36)');
   roctx.fillStyle = roGrad;
   roctx.fillRect(0, 0, roSize, roSize);
 
-  const roStep = Math.round(44 * roScale);
+  // Restrained FIA slate-blue & motorsport crimson outer deceleration chevrons (not rainbow stripes!)
+  const roStep = Math.round(52 * roScale);
   for (let i = -roSize; i < roSize * 2; i += roStep) {
     const bandIdx = Math.floor(i / roStep);
     roctx.fillStyle =
-      bandIdx % 3 === 0
-        ? 'rgba(21, 128, 61, 0.72)'
-        : (bandIdx & 1) === 0
-          ? 'rgba(29, 78, 216, 0.68)'
-          : 'rgba(185, 28, 28, 0.70)';
+      (bandIdx & 1) === 0
+        ? 'rgba(37, 99, 235, 0.44)'
+        : 'rgba(185, 28, 28, 0.44)';
     roctx.beginPath();
-    roctx.moveTo(roSize * 0.22, i);
-    roctx.lineTo(roSize, i + 110 * roScale);
-    roctx.lineTo(roSize, i + 132 * roScale);
-    roctx.lineTo(roSize * 0.22, i + 22 * roScale);
+    roctx.moveTo(roSize * 0.28, i);
+    roctx.lineTo(roSize * 0.94, i + 96 * roScale);
+    roctx.lineTo(roSize * 0.94, i + 114 * roScale);
+    roctx.lineTo(roSize * 0.28, i + 18 * roScale);
     roctx.closePath();
     roctx.fill();
   }
-  // Subtle drainage slot line along inner runoff edge
-  roctx.fillStyle = 'rgba(10, 12, 16, 0.55)';
+  // Inner drainage channel slot + curved rubber recovery skid marks
+  roctx.fillStyle = 'rgba(10, 12, 16, 0.62)';
   roctx.fillRect(Math.round(8 * roScale), 0, Math.max(2, Math.round(5 * roScale)), roSize);
-  // Curved rubber skid arcs across runoff
-  roctx.strokeStyle = 'rgba(10, 11, 14, 0.36)';
+  roctx.strokeStyle = 'rgba(9, 10, 14, 0.42)';
   roctx.lineWidth = Math.max(2, Math.round(4 * roScale));
   for (let rIdx = 0; rIdx < 3; rIdx++) {
     roctx.beginPath();
@@ -723,9 +727,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const roImg = roctx.getImageData(0, 0, roSize, roSize);
   const roData = roImg.data;
-  const roCount = compact ? 1400 : 4800;
+  const roCount = compact ? 1800 : 6200;
   for (let i = 0; i < roCount; i++) {
-    const shade = (i & 1) === 0 ? 18 : 225;
+    const shade = (i & 1) === 0 ? 16 : 210;
     splatPixelLut(
       roData,
       roSize,
@@ -735,7 +739,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       shade,
       shade,
       shade,
-      20
+      24
     );
   }
   roctx.putImageData(roImg, 0, 0);
