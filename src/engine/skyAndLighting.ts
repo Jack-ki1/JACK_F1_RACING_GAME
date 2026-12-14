@@ -20,128 +20,52 @@ interface LightingConfig {
   nightFactor: number;
 }
 
-const PRESETS: Record<Exclude<TimePreset, 'Auto'>, LightingConfig> = {
-  Dawn: {
-    zenith: new THREE.Color('#214275'),
-    horizon: new THREE.Color('#efa47a'),
-    cloudTint: new THREE.Color('#ffd0ae'),
-    sunColor: new THREE.Color('#ffaa66'),
-    sunIntensity: 2.35,
-    sunElevationDeg: 11,
-    sunAzimuthDeg: 75,
-    hemiSky: new THREE.Color('#8cb1de'),
-    hemiGround: new THREE.Color('#4d4136'),
-    hemiIntensity: 0.64,
-    fogDensity: 0.00044,
-    exposure: 1.05,
-    nightFactor: 0.25,
-  },
-  Morning: {
-    zenith: new THREE.Color('#275b9e'),
-    horizon: new THREE.Color('#dce6ee'),
-    cloudTint: new THREE.Color('#fff5e6'),
-    sunColor: new THREE.Color('#ffe2b4'),
-    sunIntensity: 2.75,
-    sunElevationDeg: 22,
-    sunAzimuthDeg: 95,
-    hemiSky: new THREE.Color('#9fc8ec'),
-    hemiGround: new THREE.Color('#425138'),
-    hemiIntensity: 0.68,
-    fogDensity: 0.00038,
-    exposure: 1.04,
-    nightFactor: 0.06,
-  },
-  Day: {
-    zenith: new THREE.Color('#2c6fb8'),
-    horizon: new THREE.Color('#d8e5ef'),
-    cloudTint: new THREE.Color('#ffffff'),
-    sunColor: new THREE.Color('#fff6e3'),
-    sunIntensity: 3.22,
-    sunElevationDeg: 34,
-    sunAzimuthDeg: 48,
-    hemiSky: new THREE.Color('#98ccf5'),
-    hemiGround: new THREE.Color('#4f5738'),
-    hemiIntensity: 0.68,
-    fogDensity: 0.00033,
-    exposure: 1.07,
-    nightFactor: 0.0,
-  },
-  Overcast: {
-    zenith: new THREE.Color('#5a6a7d'),
-    horizon: new THREE.Color('#9aa6b4'),
-    cloudTint: new THREE.Color('#bcc6d0'),
-    sunColor: new THREE.Color('#dce4ec'),
-    sunIntensity: 1.68,
-    sunElevationDeg: 28,
-    sunAzimuthDeg: 130,
-    hemiSky: new THREE.Color('#98a7b8'),
-    hemiGround: new THREE.Color('#363e38'),
-    hemiIntensity: 0.84,
-    fogDensity: 0.00052,
-    exposure: 1.02,
-    nightFactor: 0.12,
-  },
-  GoldenRain: {
-    zenith: new THREE.Color('#33425c'),
-    horizon: new THREE.Color('#c89c78'),
-    cloudTint: new THREE.Color('#d2b093'),
-    sunColor: new THREE.Color('#ffba73'),
-    sunIntensity: 2.32,
-    sunElevationDeg: 12,
-    sunAzimuthDeg: 242,
-    hemiSky: new THREE.Color('#8c98ac'),
-    hemiGround: new THREE.Color('#38332c'),
-    hemiIntensity: 0.68,
-    fogDensity: 0.00056,
-    exposure: 1.06,
-    nightFactor: 0.22,
-  },
-  Sunset: {
-    zenith: new THREE.Color('#1f2c58'),
-    horizon: new THREE.Color('#ee8d5c'),
-    cloudTint: new THREE.Color('#ffb587'),
-    sunColor: new THREE.Color('#ff8f4d'),
-    sunIntensity: 2.45,
-    sunElevationDeg: 10,
-    sunAzimuthDeg: 248,
-    hemiSky: new THREE.Color('#7b86ba'),
-    hemiGround: new THREE.Color('#3a2e2b'),
-    hemiIntensity: 0.60,
-    fogDensity: 0.00046,
-    exposure: 1.05,
-    nightFactor: 0.52,
-  },
-  Dusk: {
-    zenith: new THREE.Color('#1b1f47'),
-    horizon: new THREE.Color('#e87555'),
-    cloudTint: new THREE.Color('#ff9b75'),
-    sunColor: new THREE.Color('#ff7b47'),
-    sunIntensity: 2.15,
-    sunElevationDeg: 8,
-    sunAzimuthDeg: 254,
-    hemiSky: new THREE.Color('#6470ab'),
-    hemiGround: new THREE.Color('#32272c'),
-    hemiIntensity: 0.56,
-    fogDensity: 0.00048,
-    exposure: 1.04,
-    nightFactor: 0.72,
-  },
-  Night: {
-    zenith: new THREE.Color('#050914'),
-    horizon: new THREE.Color('#111f36'),
-    cloudTint: new THREE.Color('#223352'),
-    sunColor: new THREE.Color('#8eb5ec'),
-    sunIntensity: 0.85,
-    sunElevationDeg: 35,
-    sunAzimuthDeg: 210,
-    hemiSky: new THREE.Color('#2d4570'),
-    hemiGround: new THREE.Color('#141b19'),
-    hemiIntensity: 0.54,
-    fogDensity: 0.00058,
-    exposure: 1.14,
-    nightFactor: 1.0,
-  },
+type PresetTuple = [
+  zenith: string,
+  horizon: string,
+  cloudTint: string,
+  sunColor: string,
+  sunIntensity: number,
+  sunElevationDeg: number,
+  sunAzimuthDeg: number,
+  hemiSky: string,
+  hemiGround: string,
+  hemiIntensity: number,
+  fogDensity: number,
+  exposure: number,
+  nightFactor: number,
+];
+
+const mkPreset = (t: PresetTuple): LightingConfig => ({
+  zenith: new THREE.Color(t[0]),
+  horizon: new THREE.Color(t[1]),
+  cloudTint: new THREE.Color(t[2]),
+  sunColor: new THREE.Color(t[3]),
+  sunIntensity: t[4],
+  sunElevationDeg: t[5],
+  sunAzimuthDeg: t[6],
+  hemiSky: new THREE.Color(t[7]),
+  hemiGround: new THREE.Color(t[8]),
+  hemiIntensity: t[9],
+  fogDensity: t[10],
+  exposure: t[11],
+  nightFactor: t[12],
+});
+
+const PRESET_TUPLES: Record<Exclude<TimePreset, 'Auto'>, PresetTuple> = {
+  Dawn: ['#214275', '#efa47a', '#ffd0ae', '#ffaa66', 2.35, 11, 75, '#8cb1de', '#4d4136', 0.64, 0.00044, 1.05, 0.25],
+  Morning: ['#275b9e', '#dce6ee', '#fff5e6', '#ffe2b4', 2.75, 22, 95, '#9fc8ec', '#425138', 0.68, 0.00038, 1.04, 0.06],
+  Day: ['#1e54a3', '#c9dff4', '#ffffff', '#fff7e6', 3.42, 37, 52, '#96cbf5', '#3f4b30', 0.68, 0.00022, 1.08, 0.0],
+  Overcast: ['#5a6a7d', '#9aa6b4', '#bcc6d0', '#dce4ec', 1.68, 28, 130, '#98a7b8', '#363e38', 0.84, 0.00052, 1.02, 0.12],
+  GoldenRain: ['#33425c', '#c89c78', '#d2b093', '#ffba73', 2.32, 12, 242, '#8c98ac', '#38332c', 0.68, 0.00056, 1.06, 0.22],
+  Sunset: ['#1f2c58', '#ee8d5c', '#ffb587', '#ff8f4d', 2.45, 10, 248, '#7b86ba', '#3a2e2b', 0.6, 0.00046, 1.05, 0.52],
+  Dusk: ['#1b1f47', '#e87555', '#ff9b75', '#ff7b47', 2.15, 8, 254, '#6470ab', '#32272c', 0.56, 0.00048, 1.04, 0.72],
+  Night: ['#050914', '#13223b', '#253858', '#9ec2f5', 1.08, 38, 210, '#3d5c92', '#1a2220', 0.68, 0.00052, 1.18, 1.0],
 };
+
+const PRESETS = Object.fromEntries(
+  (Object.entries(PRESET_TUPLES) as [Exclude<TimePreset, 'Auto'>, PresetTuple][]).map(([k, v]) => [k, mkPreset(v)])
+) as Record<Exclude<TimePreset, 'Auto'>, LightingConfig>;
 
 export function resolveTimePreset(preset: TimePreset): Exclude<TimePreset, 'Auto'> {
   if (preset !== 'Auto') return preset;
@@ -164,6 +88,13 @@ export interface SkyLightingRig {
   readonly sunColor: THREE.Color;
   readonly cloudCover: number;
   applyPreset: (preset: TimePreset, renderer: THREE.WebGLRenderer, weather?: WeatherMode, biome?: VenueBiome) => void;
+  applyProgressiveDuskToNight: (
+    startPreset: TimePreset,
+    progress01: number,
+    renderer: THREE.WebGLRenderer,
+    weather?: WeatherMode,
+    biome?: VenueBiome
+  ) => void;
   setShadowQuality: (quality: GraphicsQuality) => void;
   updateAnchor: (carPos: THREE.Vector3, carForward: THREE.Vector3) => void;
   dispose: () => void;
@@ -174,7 +105,7 @@ export function createSkyAndLighting(
   isSoftwareGl: boolean
 ): SkyLightingRig {
   const profile = getDeviceProfile();
-  const fbmOctaves = profile.isMobileOrTablet ? 2 : 3;
+  const fbmOctaves = profile.isMobileOrTablet ? 3 : 5;
 
   const skyUniforms = {
     topColor: { value: new THREE.Color('#4a86c6') },
@@ -185,6 +116,7 @@ export function createSkyAndLighting(
     sunColor: { value: new THREE.Color('#fff5e0') },
     uTime: { value: 0 },
     nightFactor: { value: 0 },
+    uLightning: { value: 0 },
   };
 
   const skyGeo = new THREE.SphereGeometry(5800, profile.isMobileOrTablet ? 24 : 32, profile.isMobileOrTablet ? 14 : 20);
@@ -210,6 +142,7 @@ export function createSkyAndLighting(
       uniform vec3 sunColor;
       uniform float uTime;
       uniform float nightFactor;
+      uniform float uLightning;
       varying vec3 vWorldDir;
 
       float hash21(vec2 p) {
@@ -270,20 +203,30 @@ export function createSkyAndLighting(
         col += sunColor * pow(sunDot, 64.0) * 0.42 * (1.0 - nightFactor * 0.6);
         col += sunColor * pow(sunDot, 480.0) * 1.25;
 
-        // Dual-layer GTA coastal clouds: wispy upper cirrus + silver-lined cumulus deck
+        // Dual-layer sculpted cumulus + high cirrus clouds with sunward underside shading
         if (dir.y > 0.02) {
           float horFade = smoothstep(0.02, 0.22, dir.y);
-          vec2 cirrusUv = dir.xz / (dir.y + 0.28) * vec2(0.85, 2.1) + vec2(uTime * 0.004, uTime * 0.002);
+          vec2 cirrusUv = dir.xz / (dir.y + 0.28) * vec2(0.85, 2.1) + vec2(uTime * 0.0035, uTime * 0.0018);
           float cirrusN = fbm(cirrusUv + vec2(4.1, 1.3));
-          float cirrusMask = smoothstep(0.58 - cloudCover * 0.22, 0.86, cirrusN) * horFade * 0.34;
-          col = mix(col, mix(cloudColor, sunColor, 0.28), cirrusMask);
+          float cirrusMask = smoothstep(0.58 - cloudCover * 0.22, 0.86, cirrusN) * horFade * 0.28;
+          col = mix(col, mix(cloudColor, sunColor, 0.26), cirrusMask);
 
-          vec2 uv = dir.xz / (dir.y + 0.14) * 1.35 + vec2(uTime * 0.0085, uTime * 0.0042);
+          vec2 uv = dir.xz / (dir.y + 0.16) * 1.28 + vec2(uTime * 0.007, uTime * 0.0035);
           float n = fbm(uv + vec2(1.7, 3.2));
-          float mask = smoothstep(0.64 - cloudCover * 0.34, 0.87, n) * horFade;
-          float silverLining = pow(sunDot, 5.0) * (1.0 - smoothstep(0.68, 0.88, n)) * 0.55;
-          vec3 litCloud = mix(cloudColor * 0.72, cloudColor * 1.06 + sunColor * silverLining, pow(sunDot, 2.5) * 0.55 + 0.45);
-          col = mix(col, litCloud, mask * 0.74);
+          float nSun = fbm(uv + vec2(1.7, 3.2) + sunDir.xz * 0.036);
+          float mask = smoothstep(0.58 - cloudCover * 0.34, 0.85, n) * horFade;
+          float selfShade = smoothstep(-0.08, 0.14, n - nSun);
+          float thickCore = smoothstep(0.60, 0.90, n);
+          float silverLining = pow(sunDot, 5.5) * (1.0 - smoothstep(0.62, 0.86, n)) * 0.62;
+          vec3 cloudUnder = cloudColor * mix(vec3(0.42, 0.50, 0.62), vec3(0.66, 0.72, 0.80), 1.0 - thickCore * 0.65);
+          vec3 cloudTop = cloudColor * 1.06 + sunColor * silverLining;
+          float sunFace = clamp((1.0 - selfShade * 0.75) * (0.48 + 0.52 * pow(sunDot, 1.6)), 0.0, 1.0);
+          vec3 litCloud = mix(cloudUnder, cloudTop, sunFace);
+          col = mix(col, litCloud, mask * 0.86);
+          if (uLightning > 0.005) {
+            float stormEdge = (1.0 - smoothstep(0.45, 0.92, n)) * 0.5 + 0.5;
+            col += vec3(0.76, 0.88, 1.0) * uLightning * (0.26 + mask * stormEdge * 0.92) * smoothstep(0.02, 0.42, dir.y);
+          }
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -302,10 +245,10 @@ export function createSkyAndLighting(
 
   const sunLight = new THREE.DirectionalLight(0xfff2d6, 3.1);
   sunLight.castShadow = shouldEnableShadows('Auto', isSoftwareGl, profile);
-  const initShadowSize = profile.isMobileOrTablet ? 1024 : 2048;
+  const initShadowSize = profile.isMobilePhone ? 512 : profile.isTablet ? 1024 : 2048;
   sunLight.shadow.mapSize.width = initShadowSize;
   sunLight.shadow.mapSize.height = initShadowSize;
-  const d = profile.isMobileOrTablet ? 28 : 48;
+  const d = profile.isMobilePhone ? 12 : profile.isTablet ? 28 : 48;
   sunLight.shadow.camera.left = -d;
   sunLight.shadow.camera.right = d;
   sunLight.shadow.camera.top = d;
@@ -324,7 +267,7 @@ export function createSkyAndLighting(
   scene.add(bounceFillLight);
 
   // Night track illumination cone ahead of car
-  const carHeadlight = new THREE.SpotLight(0xfff7e6, 0, 120, Math.PI / 4, 0.55, 1.2);
+  const carHeadlight = new THREE.SpotLight(0xfff6e5, 0, 155, Math.PI / 3.8, 0.55, 1.15);
   carHeadlight.castShadow = false;
   scene.add(carHeadlight);
   scene.add(carHeadlight.target);
@@ -332,9 +275,14 @@ export function createSkyAndLighting(
   const sunDirOffset = new THREE.Vector3(60, 110, 60);
   const lastShadowAnchor = new THREE.Vector3(Infinity, Infinity, Infinity);
   let currentNightFactor = 0;
+  let currentWeather: WeatherMode = 'Dry';
+  let baseSunIntensity = 3.1;
+  let baseHemiIntensity = 0.64;
 
+  const _sceneBgColor = new THREE.Color('#c8e1f5');
   const overcastTint = new THREE.Color('#8e9baa');
   const wetTint = new THREE.Color('#5a6775');
+  const stormTint = new THREE.Color('#2d3846');
   const desertHorizonTint = new THREE.Color('#ead2ab');
   const alpineHorizonTint = new THREE.Color('#cde3f7');
   const desertGround = new THREE.Color('#705a40');
@@ -460,25 +408,41 @@ export function createSkyAndLighting(
     }
 
     const wp = resolveWeatherProfile(weather);
-    const stormScale = wp.id === 'Overcast' ? 0.52 : wp.isWet ? 0.45 + wp.rainIntensity * 0.45 : 0;
+    currentWeather = wp.id;
+    const stormScale = wp.id === 'Overcast' ? 0.56 : wp.isWet ? 0.45 + wp.rainIntensity * 0.45 : 0;
     const isWarmLowSun = resolved === 'GoldenRain' || resolved === 'Sunset' || resolved === 'Dawn';
 
     if (wp.id === 'Overcast') {
-      zenith.lerp(overcastTint, isWarmLowSun ? 0.42 : 0.58);
-      horizon.lerp(overcastTint, isWarmLowSun ? 0.32 : 0.48);
-      cloudCol.lerp(overcastTint, 0.48);
-      sunMul *= 0.58;
+      zenith.lerp(overcastTint, isWarmLowSun ? 0.46 : 0.68);
+      horizon.lerp(overcastTint, isWarmLowSun ? 0.36 : 0.58);
+      cloudCol.lerp(overcastTint, 0.62);
+      sunMul *= 0.48;
       fogMul *= wp.fogMultiplier * 1.12;
       cover = wp.cloudCover;
+    } else if (wp.id === 'HeavyRain') {
+      zenith.lerp(stormTint, isWarmLowSun ? 0.72 : 0.88);
+      horizon.lerp(wetTint, isWarmLowSun ? 0.68 : 0.84);
+      cloudCol.lerp(stormTint, 0.78);
+      sunMul *= 0.22 * (isWarmLowSun ? 1.18 : 1.0);
+      fogMul *= wp.fogMultiplier * 1.16;
+      cover = 0.99;
+    } else if (wp.id === 'PostRain') {
+      zenith.lerp(wetTint, isWarmLowSun ? 0.30 : 0.44);
+      horizon.lerp(cfg.sunColor, 0.14);
+      cloudCol.lerp(cfg.sunColor, 0.24);
+      sunMul *= 0.78;
+      fogMul *= wp.fogMultiplier;
+      cover = wp.cloudCover;
     } else if (wp.isWet) {
-      zenith.lerp(wetTint, Math.min(0.84, stormScale * (isWarmLowSun ? 0.78 : 0.92)));
-      horizon.lerp(wetTint, Math.min(0.76, stormScale * (isWarmLowSun ? 0.62 : 0.85)));
-      cloudCol.lerp(wetTint, Math.min(0.74, stormScale * 0.82));
-      sunMul *= Math.max(0.28, 0.62 - wp.rainIntensity * 0.34) * (isWarmLowSun ? 1.15 : 1.0);
+      zenith.lerp(wetTint, Math.min(0.84, stormScale * (isWarmLowSun ? 0.74 : 0.90)));
+      horizon.lerp(wetTint, Math.min(0.76, stormScale * (isWarmLowSun ? 0.58 : 0.82)));
+      cloudCol.lerp(wetTint, Math.min(0.76, stormScale * 0.82));
+      sunMul *= Math.max(0.28, 0.58 - wp.rainIntensity * 0.30) * (isWarmLowSun ? 1.15 : 1.0);
       fogMul *= wp.fogMultiplier * 1.08;
       cover = wp.cloudCover;
     } else {
-      cover = resolved === 'Overcast' ? 0.82 : resolved === 'GoldenRain' ? 0.72 : wp.cloudCover + 0.14;
+      fogMul *= 0.90;
+      cover = resolved === 'Overcast' ? 0.82 : resolved === 'GoldenRain' ? 0.72 : Math.max(0.18, wp.cloudCover + 0.12);
     }
 
     skyUniforms.topColor.value.copy(zenith);
@@ -487,17 +451,12 @@ export function createSkyAndLighting(
     skyUniforms.cloudCover.value = cover;
     skyUniforms.sunColor.value.copy(cfg.sunColor);
 
-    const elevRad = THREE.MathUtils.degToRad(cfg.sunElevationDeg);
-    const azimRad = THREE.MathUtils.degToRad(cfg.sunAzimuthDeg);
-    const sx = Math.cos(elevRad) * Math.sin(azimRad);
-    const sy = Math.sin(elevRad);
-    const sz = Math.cos(elevRad) * Math.cos(azimRad);
-    skyUniforms.sunDir.value.set(sx, sy, sz).normalize();
-    sunDirOffset.set(sx * 165, sy * 165, sz * 165);
+    const { sx, sz } = applySunAngles(cfg.sunElevationDeg, cfg.sunAzimuthDeg);
 
     fog.color.copy(horizon);
     fog.density = cfg.fogDensity * fogMul;
-    scene.background = horizon.clone();
+    _sceneBgColor.copy(horizon);
+    scene.background = _sceneBgColor;
 
     const envKey = `${resolved}:${wp.id}:${biome ?? 'default'}`;
     scene.environment = getOrBakeOutdoorEnv(
@@ -513,19 +472,35 @@ export function createSkyAndLighting(
     );
 
     sunLight.color.copy(cfg.sunColor);
-    sunLight.intensity = cfg.sunIntensity * sunMul;
+    baseSunIntensity = cfg.sunIntensity * sunMul;
+    sunLight.intensity = baseSunIntensity;
     hemiLight.color.copy(cfg.hemiSky);
     hemiLight.groundColor.copy(groundCol);
-    hemiLight.intensity = cfg.hemiIntensity * (wp.isWet ? 0.84 + wp.dryingLineContrast * 0.12 : 1.0);
-    bounceFillLight.color.copy(cfg.hemiSky);
-    bounceFillLight.intensity = (resolved === 'Night' ? 0.22 : 0.38) * (wp.isWet ? 0.85 : 1.0);
+    baseHemiIntensity =
+      cfg.hemiIntensity *
+      (wp.id === 'Overcast' ? 1.16 : wp.isWet ? 0.84 + wp.dryingLineContrast * 0.14 : 1.0);
+    hemiLight.intensity = baseHemiIntensity;
+    bounceFillLight.color.copy(cfg.hemiSky).lerp(new THREE.Color(0xffe0b2), cfg.nightFactor * 0.72);
+    bounceFillLight.intensity = (resolved === 'Night' ? 0.42 : 0.38) * (wp.isWet ? 0.88 : 1.0);
     bounceFillLight.position.set(-sx * 85, 55, -sz * 85);
 
     renderer.toneMappingExposure = cfg.exposure + exposureBoost;
     currentNightFactor = cfg.nightFactor;
     skyUniforms.nightFactor.value = cfg.nightFactor;
-    carHeadlight.intensity = cfg.nightFactor > 0.45 ? cfg.nightFactor * 48 : 0;
+    skyUniforms.uLightning.value = 0;
+    carHeadlight.intensity = cfg.nightFactor > 0.42 ? cfg.nightFactor * 68 : 0;
   };
+
+  function applySunAngles(elevDeg: number, azimDeg: number): { sx: number; sz: number } {
+    const elevRad = THREE.MathUtils.degToRad(elevDeg);
+    const azimRad = THREE.MathUtils.degToRad(azimDeg);
+    const sx = Math.cos(elevRad) * Math.sin(azimRad);
+    const sy = Math.sin(elevRad);
+    const sz = Math.cos(elevRad) * Math.cos(azimRad);
+    skyUniforms.sunDir.value.set(sx, sy, sz).normalize();
+    sunDirOffset.set(sx * 165, sy * 165, sz * 165);
+    return { sx, sz };
+  }
 
   function resolveAutoTime(): Exclude<TimePreset, 'Auto'> {
     return resolveTimePreset('Auto');
@@ -556,6 +531,100 @@ export function createSkyAndLighting(
     }
   };
 
+  const _progZenith = new THREE.Color();
+  const _progHorizon = new THREE.Color();
+  const _progCloud = new THREE.Color();
+  const _progGround = new THREE.Color();
+  const _progSun = new THREE.Color();
+  const _progHemi = new THREE.Color();
+  let lastProgKey = '';
+
+  const applyProgressiveDuskToNight = (
+    startPreset: TimePreset,
+    progress01: number,
+    renderer: THREE.WebGLRenderer,
+    weather: WeatherMode = 'Dry',
+    biome?: VenueBiome
+  ) => {
+    const tStep = Math.max(0, Math.min(12, Math.round(progress01 * 12)));
+    const resolvedStart = startPreset === 'Auto' ? resolveAutoTime() : startPreset;
+    const wp = resolveWeatherProfile(weather);
+    currentWeather = wp.id;
+    const key = `${resolvedStart}:${tStep}:${wp.id}:${biome ?? 'default'}`;
+    if (key === lastProgKey) return;
+    lastProgKey = key;
+
+    const t = tStep / 12;
+    const startCfg = PRESETS[resolvedStart];
+    const endCfg = PRESETS.Night;
+
+    _progZenith.copy(startCfg.zenith).lerp(endCfg.zenith, t);
+    _progHorizon.copy(startCfg.horizon).lerp(endCfg.horizon, t);
+    _progCloud.copy(startCfg.cloudTint).lerp(endCfg.cloudTint, t);
+    _progGround.copy(startCfg.hemiGround).lerp(endCfg.hemiGround, t);
+    _progSun.copy(startCfg.sunColor).lerp(endCfg.sunColor, t);
+    _progHemi.copy(startCfg.hemiSky).lerp(endCfg.hemiSky, t);
+
+    let sunMul = 1.0;
+    let fogMul = 1.0;
+    let cover = wp.isWet ? wp.cloudCover : wp.id === 'Overcast' ? wp.cloudCover : 0.42;
+    if (wp.id === 'Overcast') {
+      _progZenith.lerp(overcastTint, 0.58);
+      _progHorizon.lerp(overcastTint, 0.48);
+      _progCloud.lerp(overcastTint, 0.56);
+      sunMul *= 0.48;
+      fogMul *= wp.fogMultiplier;
+    } else if (wp.isWet) {
+      _progZenith.lerp(wp.id === 'HeavyRain' ? stormTint : wetTint, Math.min(0.86, 0.45 + wp.rainIntensity * 0.42));
+      _progHorizon.lerp(wetTint, Math.min(0.76, 0.38 + wp.rainIntensity * 0.38));
+      sunMul *= Math.max(0.22, 0.60 - wp.rainIntensity * 0.38);
+      fogMul *= wp.fogMultiplier * 1.08;
+    }
+
+    skyUniforms.topColor.value.copy(_progZenith);
+    skyUniforms.bottomColor.value.copy(_progHorizon);
+    skyUniforms.cloudColor.value.copy(_progCloud);
+    skyUniforms.cloudCover.value = cover;
+    skyUniforms.sunColor.value.copy(_progSun);
+
+    applySunAngles(
+      THREE.MathUtils.lerp(startCfg.sunElevationDeg, endCfg.sunElevationDeg, t),
+      THREE.MathUtils.lerp(startCfg.sunAzimuthDeg, endCfg.sunAzimuthDeg, t)
+    );
+
+    const nf = THREE.MathUtils.lerp(startCfg.nightFactor, endCfg.nightFactor, t);
+    fog.color.copy(_progHorizon);
+    fog.density = THREE.MathUtils.lerp(startCfg.fogDensity, endCfg.fogDensity, t) * fogMul;
+    _sceneBgColor.copy(_progHorizon);
+    scene.background = _sceneBgColor;
+
+    scene.environment = getOrBakeOutdoorEnv(
+      renderer,
+      `prog:${key}`,
+      _progZenith,
+      _progHorizon,
+      _progGround,
+      _progSun,
+      skyUniforms.sunDir.value,
+      nf,
+      cover
+    );
+
+    sunLight.color.copy(_progSun);
+    baseSunIntensity = THREE.MathUtils.lerp(startCfg.sunIntensity, endCfg.sunIntensity, t) * sunMul;
+    sunLight.intensity = baseSunIntensity;
+    hemiLight.color.copy(_progHemi);
+    hemiLight.groundColor.copy(_progGround);
+    baseHemiIntensity = THREE.MathUtils.lerp(startCfg.hemiIntensity, endCfg.hemiIntensity, t);
+    hemiLight.intensity = baseHemiIntensity;
+    bounceFillLight.color.copy(_progHemi);
+    bounceFillLight.intensity = THREE.MathUtils.lerp(0.38, 0.22, t);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(startCfg.exposure, endCfg.exposure, t);
+    currentNightFactor = nf;
+    skyUniforms.nightFactor.value = nf;
+    carHeadlight.intensity = nf > 0.45 ? nf * 48 : 0;
+  };
+
   return {
     sunLight,
     hemiLight,
@@ -576,10 +645,29 @@ export function createSkyAndLighting(
       return skyUniforms.cloudCover.value;
     },
     applyPreset,
+    applyProgressiveDuskToNight,
     setShadowQuality,
     updateAnchor: (carPos: THREE.Vector3, carForward: THREE.Vector3) => {
-      skyUniforms.uTime.value = performance.now() * 0.001;
+      const nowSec = performance.now() * 0.001;
+      skyUniforms.uTime.value = nowSec;
       skyDome.position.set(carPos.x, 0, carPos.z);
+
+      if (currentWeather === 'HeavyRain') {
+        const phase = nowSec % 11.4;
+        let flash = 0;
+        if (phase >= 2.2 && phase <= 2.34) {
+          flash = 0.82 * Math.sin(((phase - 2.2) / 0.14) * Math.PI);
+        } else if (phase >= 2.42 && phase <= 2.66) {
+          flash = Math.sin(((phase - 2.42) / 0.24) * Math.PI);
+        }
+        skyUniforms.uLightning.value = flash;
+        sunLight.intensity = baseSunIntensity + flash * 1.85;
+        hemiLight.intensity = baseHemiIntensity + flash * 0.44;
+      } else if (skyUniforms.uLightning.value > 0) {
+        skyUniforms.uLightning.value = 0;
+        sunLight.intensity = baseSunIntensity;
+        hemiLight.intensity = baseHemiIntensity;
+      }
 
       if (sunLight.castShadow && carPos.distanceToSquared(lastShadowAnchor) > 0.16) {
         lastShadowAnchor.copy(carPos);

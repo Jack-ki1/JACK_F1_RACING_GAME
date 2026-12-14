@@ -7,6 +7,7 @@ import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehic
 import { loadLapRecord, saveLapRecord } from '../persistence/lapStore';
 import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { FIXED_DT } from '../simulation/SimulationClock';
+import { DEFAULT_HANDLING_TUNING, HandlingTuning } from '../simulation/HandlingTuning';
 import { RaceControl } from '../simulation/RaceControl';
 import { TrackEvolutionField } from '../simulation/TrackEvolution';
 import { createVehicleState, getInterpolatedPose, stepVehicleDynamics } from '../simulation/VehicleModel';
@@ -27,6 +28,7 @@ import {
   TrackData,
   WeatherMode,
 } from '../types/racing';
+import { getCircuitVenueProfile } from './terrainBuilder';
 import { TRACK_HALF_WIDTH } from './trackMeshBuilder';
 
 export interface CarInputState {
@@ -44,6 +46,8 @@ export interface PhysicsTuning {
   linearity: number;
   autoThrottle: boolean;
   stabilityAssist: AssistLevel;
+  tractionControl?: AssistLevel;
+  absEnabled?: boolean;
   brakingAssist: boolean;
   weather: WeatherMode;
   carSetup?: CarTuningSetup;
@@ -161,6 +165,7 @@ export class F1PhysicsController {
 
   public steeringSensitivity: SteeringSensitivity = 3;
   public ghostEnabled = false;
+  public handlingTuning: HandlingTuning = { ...DEFAULT_HANDLING_TUNING };
 
   public ghostPosition = new THREE.Vector3();
   public ghostQuaternion = new THREE.Quaternion();
@@ -438,6 +443,8 @@ export class F1PhysicsController {
         weather: tuning.weather,
         setup: carSetup,
         stabilityAssist: tuning.stabilityAssist,
+        tractionControl: tuning.tractionControl,
+        absEnabled: tuning.absEnabled,
         trackRubberLevel: this.trackRubberPct / 100,
         flagState,
         raceStarted: canMove,
@@ -448,6 +455,8 @@ export class F1PhysicsController {
         pitSpeedLimitMs: (raceControl?.state.pitSpeedLimitKmh ?? 80) / 3.6,
         downforceBias: variantSpec?.downforceBias ?? 1.0,
         speedBonusKmh: variantSpec?.speedBonusKmh ?? 0,
+        handlingTuning: this.handlingTuning,
+        biome: getCircuitVenueProfile(this.track.circuit).biome,
       },
       dt
     );
@@ -623,8 +632,7 @@ export class F1PhysicsController {
       0.5;
     this.slipAmount = Math.min(1, avgLatSlip * 3.2 + (this.vehicle.offTrack && speedKmh > 40 ? 0.25 : 0));
 
-    this.ghostVisible = false;
-    this.ghostProgressT = null;
+    this.updateGhostPlayback();
   }
 
   /**
@@ -723,7 +731,7 @@ export class F1PhysicsController {
     return null;
   }
 
-  private updateGhostPlayback(): void {
+  public updateGhostPlayback(): void {
     const frames = this.lapRecord.ghostFrames;
     if (!this.ghostEnabled || this.isOutLap || !frames || frames.length < 2) {
       this.ghostVisible = false;

@@ -1,10 +1,13 @@
 import React from 'react';
-import { RefreshCw, RotateCw, Smartphone } from 'lucide-react';
+import { RefreshCw, RotateCw, Smartphone, WifiOff } from 'lucide-react';
 
 interface AppShellProps {
   reducedMotion?: boolean;
   highContrastHud?: boolean;
   isPortrait?: boolean;
+  isOnline?: boolean;
+  swUpdateReady?: boolean;
+  onApplySwUpdate?: () => void;
   contextLost: boolean;
   onRetryContext: () => void;
   children: React.ReactNode;
@@ -14,6 +17,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   reducedMotion = false,
   highContrastHud = false,
   isPortrait = false,
+  isOnline = true,
+  swUpdateReady = false,
+  onApplySwUpdate,
   contextLost,
   onRetryContext,
   children,
@@ -29,6 +35,27 @@ export const AppShell: React.FC<AppShellProps> = ({
   return (
     <main className={rootClasses}>
       {children}
+
+      {(!isOnline || swUpdateReady) && (
+        <div className="fixed bottom-3 left-3 z-30 flex items-center gap-2 pointer-events-auto">
+          {!isOnline && (
+            <div className="px-3 py-1.5 rounded-full bg-[#0f172a]/88 text-white border border-white/18 text-[11px] font-medium inline-flex items-center gap-1.5 shadow-lg">
+              <WifiOff className="w-3.5 h-3.5 text-amber-300" />
+              <span>Offline Mode</span>
+            </div>
+          )}
+          {swUpdateReady && onApplySwUpdate && (
+            <button
+              type="button"
+              onClick={onApplySwUpdate}
+              className="px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Update Available</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {isPortrait && (
         <div

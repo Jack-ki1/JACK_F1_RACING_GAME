@@ -1,0 +1,575 @@
+
+
+You are a senior game engineer, technical director and game designer working on `JACK_F1_RACING_GAME` (internal name `jack-race`, in-game title "Jack Race"). I built the whole game in Google AI Studio and keep improving it here.
+
+Your job is to execute the improvement plan below **one task at a time**, keeping the game playable after every change. I will add my own ideas before anything is built. Do not build anything I have not asked for in the current message.
+
+Be honest. If something I ask for is a bad idea, say so before building it. No flattery. If you cannot verify something, say `[Unknown]` rather than guess.
+
+## 2. Ground truth: what the game is today
+
+| Area | Fact | Label |
+|---|---|---|
+| Stack | React 19, TypeScript, Vite 8, Three.js 0.187, Tailwind 4. Tests use the Node test runner via `tsx` | [Verified] |
+| Size | About 39k lines across `src/` and `tests/`. 17 test files, 53 tests. CI (`.github/workflows/ci.yml`) runs test, then `tsc --noEmit`, then build | [Verified] |
+| Game loop | Fixed 120 Hz step: `FIXED_HZ = 120`, `MAX_CATCHUP_STEPS = 8` (`src/simulation/SimulationClock.ts:1-4`). Slow-device "performance mode" flips on after 18 consecutive frames over 45 ms (`:41-47`). `RaceEngine` advances the clock at `src/engine/RaceEngine.ts:1088` and renders through `EffectComposer` at `:1627` | [Verified] |
+| Vehicle model | One shared `VehicleModel` (`src/simulation/VehicleModel.ts`) drives the player and all 10 rivals. Uses per-wheel loads (`WheelContact.ts`), tyre patches with relaxation (`TireModel.ts`), aero with ride height and floor stall (`AeroModel.ts`), powertrain with ERS (`Powertrain.ts`) | [Verified] |
+| Track frame | Cars are positioned in track coordinates (`car.s`, `car.lateralOffsetM`). Surfaces and kerbs are looked up from the authored `TrackDesign` tables (`getDesignSampleAtS`, `evaluateWheelCornerSurface`), **not** from the visual mesh. A prettier mesh does not change how the car drives | [Verified] |
+| Handling fudge factors | Steering taper `speedSteerTaper` (`VehicleModel.ts:299`); traction floor `tractionLimitedDrive` (`:453`); stability damping and an always-on lateral velocity damper `stabDamping` / `latDriftDamp` / `netLatForceN` (`:458-461`); kinematic yaw target blended with tyre yaw torque, `maxGripYaw` (`:464-470`) | [Verified] |
+| Collisions | Circle vs circle, `radiusSum = 2.05 m` (`src/simulation/CollisionWorld.ts:122-123`) for a ~1.9 m × 5.2 m car | [Verified] |
+| Rivals | `rivalField.ts:78` (10 rivals), `RacingLinePlanner.ts`, `RacecraftPlanner.ts` (states clear/attack/defend/caution/recover), `RivalDriverController.ts`, 3 difficulty profiles with mistake rates (`DifficultyProfiles.ts:21-39`). No `Math.random` in sim or rivals | [Verified] |
+| Tracks | 30 circuits in `src/data/circuits.ts:23-565`: 25 GP circuits plus 5 fantasy ones (`custom-skyhelix`, `custom-caldera`, `custom-abyss`, `custom-glacier`, `custom-mobius`, lines 375-565). Only 14 GP circuits have authored designs (`trackDesigns.ts`, `trackBlueprintsExtra.ts`) | [Verified] |
+| Track source | Real centerlines fetched **at race start** from `raw.githubusercontent.com` (`src/track/TrackLoader.ts:110-113`, 4.5 s timeout) and elevation from `api.open-meteo.com` (`:214-215`), with embedded fallbacks (`fallbackOutlines.ts`) | [Verified] |
+| Track mesh | Generated at runtime by `src/engine/trackMeshBuilder.ts` (3,197 lines): ribbons, swept asphalt, profiled kerbs, barriers. Scenery is generated from primitives in `foliageAndProps.ts` (2,489 lines). Textures are generated in code (`proceduralTextures.ts`, 1,708 lines) | [Verified] |
+| Cars | 5 classes in `src/data/cars.ts`: `2026` (F1-style), `ferrari` (SF90 XX), `porsche` (911 GT3 RS), `mclaren` (750S), `valkyrie`. **Only `2026` has a GLB** (`src/engine/glbCarRig.ts:21-23`). The other four are built from primitives (`supercarBuilder.ts`, 779 lines) | [Verified] |
+| F1 GLB | `public/models/car_model.glb`: 21.6 MB, 231k triangles, 177k vertices, 205 nodes, 83 meshes, 18 materials, 28 PNG textures, **no compression** (only `KHR_materials_specular`). Node names include `SUSP_*`, `WHEEL_*`, `TYRE_*`, `FWING`, `RWING`, `hub_caliper_*`, `disc_*`. Materials include `GENERIC_LCD`, `CLEARLED`, `REAR_LIGHT`, `APXGP_paint/decals/number/steeringwheel` | [Verified] |
+| Draco | `glbCarRig.ts:32-39` preloads a Draco decoder (`/draco/gltf/`) even though the GLB has no Draco data | [Verified] |
+| Rival car cost | Whether the 10 rivals clone the 231k-triangle mesh or use a lower LOD (`CAR_LOD_THRESHOLDS` exists in `src/rendering/CarAssetContract.ts`) | [Unknown] |
+| Audio | 100% synthesised with oscillators and noise (`src/engine/audioEngine.ts:29-47, 179`). No audio sample files exist anywhere | [Verified] |
+| Rendering | `WebGLRenderer`, AgX tone mapping, bloom + custom lens pass + output pass (`RaceEngine.ts:270-323`), planar reflection, device-profile-driven shadows and pixel ratio (`deviceProfile.ts`) | [Verified] |
+| Bundle | About 447 KB gzipped JS across `index`, `three-vendor`, `react-vendor` chunks, before the GLB | [Verified] |
+| Modes and phases | `GamePhase = 'home' \| 'menu' \| 'racing' \| 'results'`; `GameMode = 'grandprix' \| 'timetrial' \| 'free'` (`src/types/racing.ts:16-17`). No championship, no qualifying, no networking code | [Verified] |
+| Car identity | `CarEraId = '2026' \| 'ferrari' \| 'porsche' \| 'mclaren' \| 'valkyrie'` (`types/racing.ts:34`): car identity and rules era are the same thing | [Verified] |
+| Persistence | IndexedDB stores (`persistence/`), schema migrations in `schema.ts`, replay JSON export | [Verified] |
+| Controls | Keyboard, Gamepad API, touch buttons, rotary on-screen wheel (`OnScreenSteeringWheel.tsx`), tilt calibration (`TouchControlCalibration.tsx`) | [Verified] |
+| Accessibility | `ModalShell.tsx` focus trap, reduced-motion and high-contrast options (README). Viewport blocks zoom (`index.html:5`). Gamepad/D-pad menu navigation and a TV 10-foot UI | [Verified] / [Unknown] |
+| Hygiene | `tsconfig.json` has **no `"strict": true`**; `metadata.json` still says `"gorace"` with a Gemini capability; `.env.example` has a placeholder `APP_URL`; package name `jack-race` vs repo `JACK_F1_RACING_GAME` | [Verified] |
+| God files | `trackMeshBuilder.ts` 3,197; `foliageAndProps.ts` 2,489; `f1CarBuilder.ts` 1,849; `terrainBuilder.ts` 1,836; `RaceEngine.ts` 1,727 (~125 members); `proceduralTextures.ts` 1,708; `SettingsModal.tsx` 1,370; `glbCarRig.ts` 1,363 | [Verified] |
+
+## 3. Scorecard (so you know where the weaknesses are)
+
+Scores marked (p) are provisional because the game could not be run in a browser during the audit.
+
+| Area | Score | Biggest problem |
+|---|---|---|
+| Gameplay and game feel | 5 (p) | One race is the whole loop |
+| Physics and controls | 6 | Assist-heavy model, crude contact, surfaces come from data tables |
+| Visuals and art direction | 5 (p) | Procedural sameness; four cars that don't read as real machines |
+| Audio | 4 | Synthesised engine sounds toy-like |
+| In-race HUD/UX | 6 (p) | 989-line `RacingHud.tsx`; small-screen layout unverified |
+| Performance | 4 (p) | 21.6 MB uncompressed car, runtime network fetches at race start |
+| Code architecture | 7 | God files, strict mode off, era id doubles as car id |
+| Content and progression | 3 | No season, unlocks or consequence between races |
+| AI/opponents | 7 (p) | No driver personalities or strategy variety |
+| Accessibility, mobile, TV | 6 | TV navigation unverified, zoom locked |
+| Assets, licensing, IP | 4 | Best asset is not licensed for commercial use |
+| Testing/build/deploy | 7 | Nothing verifies the game renders and runs at speed |
+| Race weekend and multiplayer | 2 | No qualifying, no networking |
+
+## 4. Hard rules (apply to every task)
+
+1. **Playable after every task.** Quick Race on Monza must still start, run a lap and finish. If a change could break that, put it behind a feature flag with the old path as default until verified.
+2. **Do not change code outside the task.** Minimal diffs. Do not reformat files. Do not rename exports unless the task says so.
+3. **Determinism is sacred.** The sim has no `Math.random`. Keep it that way. Use a seeded PRNG (see task `P1-4b`). Do not read wall-clock time inside simulation steps. No per-frame allocations inside the fixed step (the code uses module-level scratch objects like `_pos`, `_tan`, `_proj`: follow that pattern).
+4. **Keep tests green.** Do not delete or weaken tests. If behavior intentionally changes, update the test and say why. Add tests for new logic. The existing suite is 53 tests; run `npm test`, `npm run lint` and `npm run build` if you can. If you cannot run them, list exactly which should be run and what each should assert.
+5. **Owner focus: the racing itself.** Do **not** work on `HomePage.tsx`, `MenuOverlay.tsx`, `GarageSection.tsx`, `garageCarBuilder.ts` or paddock screens, except to keep them compiling. One coupling to protect: `RaceEngine.ts` imports `recordSessionWear` from `persistence/garageStore`.
+6. **No new dependencies without asking.** List the package, its license and why. Prefer what is already installed (Three.js addons include `KTX2Loader`, `MeshoptDecoder`, `GLTFLoader`).
+7. **Licensing.** Never add copyrighted assets, real team liveries, real driver names or real car marques. Audio and models must be CC0, original, or licensed for commercial use, and each must be recorded in `NOTICE.md` with source and license. Do not copy code or assets from Apex GP, Project Endurance or any other game: take ideas and feature structure only.
+8. **Mobile first for budgets.** Assume a mid-range Android phone is the slowest device that must work (see section 6).
+9. **Offline-safe.** The game must start a race with no network. No third-party fetches at race start after `P0-3`.
+10. **Ask before large decisions.** If a task has two reasonable designs with different costs, state both in 3-4 lines and recommend one, then proceed with the recommendation unless I say otherwise.
+
+## 5. Owner directives and assumptions
+
+**Directives (from me):**
+1. Cars and tracks are hard-coded and not proper 3D. Improve them. *(Audit refinement: the F1 car is already a real GLB; what is hard-coded is the four supercars, the procedural fallback F1, and all track data and scenery. See tasks `P0-2`, `P1-6`, `P1-8`, `P2-6`, `P3-1`.)*
+2. Do not focus on the homepage and paddock page. Focus on the racing itself.
+
+**Assumptions: edit these before sending if wrong:**
+- [ ] The game stays **non-commercial** for now. *(If it will ever earn money, move task `P3-1` and `P0-7` earlier.)*
+- [ ] **Single-player first**; online multiplayer is later. Async ghosts and leaderboards come before live rooms.
+- [ ] The slowest target device is a **mid-range Android phone**, 30-60 fps in race.
+- [ ] TV support means a TV browser or casting a laptop/phone, with gamepad and phone-as-controller.
+
+## 6. Budgets and targets
+
+| Metric | Target | Notes |
+|---|---|---|
+| Initial JS (gzipped) | ≤ 450 KB (current ~447 KB) | No growth without a reason |
+| Car GLB (hero) | ≤ 4 MB, ≤ 80k tris LOD0, ~25k LOD1, ~6k LOD2 | My targets; adjust after profiling |
+| Track scene GLB | ≤ 8 MB per flagship circuit, KTX2 + meshopt | |
+| Audio | ≤ 6 MB total, Opus/OGG | |
+| Frame rate | 60 fps desktop, 30-60 fps mid-range phone | Fixed-step sim must never spiral (existing cap stays) |
+| Time to first race | Menu to green lights ≤ 20 s on mid-range phone, warm cache ≤ 8 s | |
+| Draw calls | Measure first (`?perf=1`, task `P0-6`), then set a budget | |
+
+## 7. Benchmarks: ideas to borrow (features, not code)
+
+From Apex GP's public page (v6.6): 22 cars and 11 teams, quick race / single race / championship / online race by room code, podium ceremony, replays, setup tuning, rain and night, DRS and slipstream, tyre wear, tilt/touch/keyboard/gamepad, racing-line assist, team radio, delta time, FPS toggle, vibration on hits, fullscreen. From Project Endurance: atmosphere (rain, light changes, music), WebGPU/TSL rendering. From F1 Clash (general knowledge, [Inferred]): progression, collections and live events matter more than driving.
+
+| Feature | Status in my game |
+|---|---|
+| Quick Race (straight to grid) | Have |
+| Championship / season | Missing (`P2-4`) |
+| Qualifying | Missing (`P2-4`) |
+| Podium ceremony | [Unknown] (`P0-1`) |
+| Online room-code racing | Missing (`P3-8`, last) |
+| Replays | Have (`ReplayRecorder.ts`) |
+| Setup tuning | Have (`CarTuningSetup`), not in scope to polish |
+| DRS, slipstream, tyre wear, weather | Have |
+| Touch, tilt, gamepad, keyboard | Have |
+| Racing-line assist | [Unknown] |
+| Team radio | Missing (`P2-8`) |
+| Delta time / sector colors | [Unknown] (`P2-5`) |
+| FPS / perf overlay | [Unknown] (`P0-6`) |
+| Vibration / haptics | [Unknown] (`P3-3`) |
+| Fullscreen | [Unknown] |
+| Grid size | 11 cars (player + 10 rivals) vs Apex GP 22 |
+
+## 8. Response protocol (use for every task)
+
+Reply in exactly this shape:
+
+```
+TASK: <id and title>
+ASSUMPTIONS: <what you assumed; anything [Unknown] you had to confirm>
+PLAN: <max 10 bullets>
+CHANGES: <by file: what changed and why; keep diffs minimal>
+NEW FILES / DEPENDENCY REQUESTS: <paths; any package + license + reason>
+VERIFY: <commands to run + expected results; the exact in-game steps I should click through to confirm it works>
+RISKS / ROLLBACK: <what could break; how to revert or flag it off>
+PLAYABILITY CHECK: <Quick Race on Monza still starts, drives, finishes: yes/no, and why>
+NEXT: <the one task you recommend next>
+```
+
+Do only the task I name. Do not start the next one. Do not rewrite files over ~500 lines wholesale: make targeted edits.
+
+## 9. Kickoff message (paste after Part A)
+
+> Read Part A fully. Do **not** change any code yet. Run task `P0-1` (read-only discovery) and report back using the response protocol. Wait for my next message.
+
+---
+# PART B — TASKS (paste one at a time, in order)
+
+Effort scale for a solo dev: **S** ≤ 2 days, **M** ≈ 1 week, **L** ≈ 2-4 weeks, **XL** = 1+ month.
+Each task is tagged with the audit area it improves.
+
+## Roadmap at a glance
+
+| Phase | Goal | Tasks | Playable build at the end |
+|---|---|---|---|
+| **0: Fixes** (~1 week) | Faster, safer, smaller | P0-1 … P0-7 | Same game, loads faster, no runtime third-party fetches, scope trimmed to F1 |
+| **1: Foundations** (3-4 weeks) | Make later work cheap | P1-1 … P1-8 | Quick Race on 3 baked circuits with a handling lab and perf overlay |
+| **2: Features** (6-8 weeks) | The racing itself | P2-1 … P2-9 | "Race weekend" build: qualify, race, championship points, real audio, proper contact |
+| **3: Polish** | Reach and finish | P3-1 … P3-9 | Public beta |
+
+### Top 10 by player-visible impact per effort
+
+| # | Change | Task | Effort |
+|---|---|---|---|
+| 1 | Compress and LOD the car GLB, drop the useless Draco preload | P0-2 | S-M |
+| 2 | Bake track data; remove runtime GitHub and Open-Meteo fetches | P0-3 | S |
+| 3 | Sample-based audio | P2-1 | M |
+| 4 | Handling-feel pass with a tuning lab | P1-7 + P2-3 | M |
+| 5 | Cut the supercars and fantasy tracks from scope | P0-4 | S |
+| 6 | Oriented-box collisions with wheel contact | P2-2 | M |
+| 7 | Race weekend: qualifying, grid, points, championship | P2-4 | M-L |
+| 8 | Broadcast-style presentation and HUD tiers | P2-5 | M |
+| 9 | Proper 3D flagship circuits | P1-8 + P2-6 | L |
+| 10 | Own-IP F1 car | P3-1 | L-XL |
+
+---
+
+# PHASE 0 — FIXES
+
+## P0-1 — Read-only discovery (no code changes)
+
+- **Area:** all | **Effort:** S | **Risk:** none | **Depends on:** none
+- **Why:** the audit could not run the game in a browser. These items are `[Unknown]` and several later tasks depend on the answers.
+- **Do:** read the code and report. Change nothing. Answer each question with file and line evidence:
+  1. Do the 10 rivals instantiate the full 231k-triangle GLB, a clone, or a lower LOD? Where is `CAR_LOD_THRESHOLDS` actually applied? Report expected triangles and draw calls with 11 cars on track if you can compute them, or say how to measure with `renderer.info`.
+  2. Does the game have: a podium ceremony, a racing-line assist, a delta-time display, sector colors (purple/green/yellow), a team-radio banner, an FPS toggle, vibration/haptics, a fullscreen button, a night race option, gamepad or D-pad menu navigation, a TV/large-screen UI mode? Table: feature, yes/no/partial, file.
+  3. List which circuits have authored `TrackDesign` data (the audit saw a test titled "All 14 authored GP circuits") and which use `generateDefaultTrackDesign`.
+  4. What does `src/engine/carPhysics.ts` (`F1PhysicsController`, 771 lines) add on top of `simulation/VehicleModel.ts`? Is it only a wrapper?
+  5. Where is `Math.random` used anywhere in `src/` (UI is fine; the simulation must have none)?
+  6. How does `RacingHud.tsx` (989 lines) receive data: React state per frame, throttled snapshot, or refs? At what rate does it re-render?
+  7. Do the line references in Part A section 2 still match this codebase? List any that drifted.
+- **Deliverable:** one report in the response protocol shape. Zero file changes.
+
+## P0-2 — Compress the F1 car model and add LODs
+
+- **Area:** performance, visuals | **Effort:** S-M | **Risk:** low | **Depends on:** `P0-1` answer 1
+- **Why (player):** a 21.6 MB model with 231k triangles and 28 PNG textures is the main reason a phone would stall before the first race.
+- **Evidence:** `public/models/car_model.glb` has no compression extension [Verified]. `glbCarRig.ts:32-39` preloads Draco anyway [Verified].
+- **Change:**
+  1. Write `scripts/optimize-car.mjs` (or documented shell commands) using `@gltf-transform/cli`: `dedup`, `prune`, `weld`, `simplify` to targets (LOD0 ≤ 80k tris, LOD1 ~25k, LOD2 ~6k), resize textures to 2048 (LOD0) and 1024 (LOD1/2), convert textures to KTX2 (UASTC for normals, ETC1S for color), then meshopt compression. Output `public/models/car_f1_lod0.glb`, `car_f1_lod1.glb`, `car_f1_lod2.glb`. **Preserve every node name the rig uses** (`SUSP_*`, `WHEEL_*`, `TYRE_*`, `FWING`, `RWING`, `hub_caliper_*`, `disc_*`). I will run the script locally and commit the outputs.
+  2. In `glbCarRig.ts`: add `KTX2Loader` (copy Three's Basis transcoder files into `public/basis/`), keep `MeshoptDecoder`, and create the Draco loader **lazily**, only when a loaded file declares `KHR_draco_mesh_compression`. Remove the unconditional `sharedDracoLoader.preload()`.
+  3. LOD use: player car LOD0; rivals LOD1 within ~40 m and LOD2 beyond (tune thresholds against `CAR_LOD_THRESHOLDS`); garage keeps LOD0.
+  4. Keep `car_model.glb` as a fallback if the new files are missing, and keep the procedural fallback if both fail.
+- **Acceptance:** hero GLB ≤ 4 MB; LOD0 ≤ 80k triangles; no console errors; screenshot parity at the chase camera; steering, wheel spin, DRS flap and brake-glow behave as before; `renderer.info.render.triangles` with 11 cars is reported before and after; Draco decoder is not fetched in the network tab.
+- **Do not:** change ride heights, wheel radii or any physics value.
+
+## P0-3 — Bake track data; remove runtime third-party fetches
+
+- **Area:** performance, reliability | **Effort:** S | **Risk:** low
+- **Why (player):** a race should start instantly and offline. Today it waits up to 4.5 s per network call.
+- **Evidence:** `TrackLoader.ts:110-113` (raw.githubusercontent.com) and `:214-215` (Open-Meteo) [Verified].
+- **Change:**
+  1. `scripts/bake-tracks.ts` (run with `tsx`) fetches the centerline GeoJSON and elevation once for every circuit with a `bacingerId`, and writes `public/tracks/<circuitId>.json` with `version`, `circuitId`, coordinates, elevations and `elevationSource: 'baked'`.
+  2. `loadValidatedTrack`: order becomes baked file → IndexedDB cache → embedded `fallbackOutlines.ts` → procedural elevation. The network path moves behind `?liveTracks=1`.
+  3. Keep attribution: MIT (`bacinger/f1-circuits`), ODbL (OpenStreetMap), CC BY 4.0 (Open-Meteo/Copernicus DEM) stay in `NOTICE.md` and `LEGAL.md`. The UI elevation badge gets a `baked` state.
+- **Acceptance:** with the network disabled, every circuit starts a race; the existing test "All 14 authored GP circuits pass TrackValidator critic audit with score >= 70" still passes; determinism tests pass; added assets ≤ 2 MB; no request to raw.githubusercontent.com or api.open-meteo.com on a normal start.
+
+## P0-4 — Cut scope to the F1 car (feature flag first)
+
+- **Area:** content, code | **Effort:** S | **Risk:** low
+- **Why:** the goal is a realistic F1 game. Four non-F1 cars and five fantasy tracks dilute that and would each need a proper 3D rebuild.
+- **Change:**
+  1. Add `FEATURE_NON_F1_CARS = false` and `FEATURE_FANTASY_TRACKS = false`. Hide the four supercars (`ferrari`, `porsche`, `mclaren`, `valkyrie`) and the five `custom-*` circuits from setup and picker UIs.
+  2. **Keep the ids valid in persistence** (`persistence/schema.ts:155` `VALID_CAR_ERAS`, `garageStore.ts`) so old saves and replays still load. If a saved profile points at a hidden car, fall back to `2026`.
+  3. Do **not** delete `supercarBuilder.ts`, `garageCarBuilder.ts` or the track blueprints yet. When I confirm the flagged-off build is stable, I will send a second message asking you to delete them.
+- **Acceptance:** setup shows only the F1 car and 25 GP circuits; an old save with `porsche` loads without error; all tests green; bundle is not larger.
+
+## P0-5 — Repo hygiene and branding
+
+- **Area:** build/deploy | **Effort:** S | **Risk:** none
+- **Change:** `metadata.json` (`"gorace"`, "Every Formula 1 circuit since 2000", `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`): rename to Jack Race, remove the Gemini capability if nothing in the app uses it (grep first and report). `.env.example`: keep only variables the app reads. `package.json` name → `jack-f1-racing-game`. README: make every claim match reality after `P0-4` (car classes, circuit counts). Optional: allow pinch-zoom on menu screens by switching the viewport meta tag on `GamePhase` change, while keeping `user-scalable=no` during `racing`.
+- **Acceptance:** `npm ci`, test, lint and build pass; README has no claim you cannot point to in code.
+
+## P0-6 — Performance overlay and CI smoke test
+
+- **Area:** testing, performance | **Effort:** S-M | **Risk:** low
+- **Why:** nothing today verifies that the game renders and runs at speed.
+- **Change:**
+  1. `?perf=1` overlay: fps, frame ms (avg and p95), sim steps per frame, `performanceMode`, and from `renderer.info`: draw calls, triangles, geometries, textures. Cheap to render; off by default.
+  2. Playwright smoke test `tests/e2e/smoke.spec.ts` (dependency request: `@playwright/test`, Apache-2.0, devDependency): headless Chromium with software GL, open `/`, start Quick Race at Monza, wait for green lights, drive 10 s with scripted keys, assert no `pageerror` and no `console.error`.
+  3. `scripts/check-budgets.mjs`: after build, read gzipped sizes of `dist/assets/*.js` and fail CI if the sum exceeds the baseline by more than 5%.
+  4. Add both as a separate CI job after the existing one.
+- **Acceptance:** overlay works on desktop and phone; CI job passes on current `main`.
+
+## P0-7 — Licensing quick fixes
+
+- **Area:** assets, licensing, IP | **Effort:** S | **Risk:** low
+- **Why:** the F1 car is "F1 2025 APX GP APX01" by ModelCloud, **CC-BY-NC-SA 4.0** (`NOTICE.md` §4, GLB `asset.extras`) [Verified]. Its materials are named `APXGP_decals` and `APXGP_number`, and the default `apex` livery returns the original texture for the 2026 car (`glbCarRig.ts`, `getOrCreateTintedPaintTexture`) [Verified]. [Inferred] APX GP is the fictional team from the 2025 *F1* film, so the original decals may carry IP beyond the Sketchfab license. Real marques are used as car names (`cars.ts:81, 144, 207, 270`) and the 2026 car is labelled "Formula 1 2026" (`cars.ts:8`) [Verified].
+- **Change:**
+  1. Hide or remove the meshes using `APXGP_decals` and `APXGP_number`; make the default livery use my own paint (the existing tint path), never the original textured decals.
+  2. Rename user-facing labels: "Formula 1 2026" → "Open-Wheel 2026 (JR-26)". Grep all UI strings, metadata and README for "Formula 1" / "F1" used as a product claim, and report them; keep the non-affiliation statement in `LEGAL.md`.
+  3. Supercar marque names: no action if `P0-4` hides them; otherwise rename.
+  4. Update `NOTICE.md` and `LEGAL.md`. State plainly that edits to the model (tinting, decal removal) are adaptations under CC BY-NC-SA's ShareAlike clause, and that this is not legal advice.
+- **Acceptance:** no APX GP decals or numbers visible in game or garage; no real marque name visible in the shipped UI; legal files updated.
+
+---
+
+# PHASE 1 — FOUNDATIONS
+
+## P1-1 — Turn on TypeScript strict mode incrementally
+
+- **Area:** code | **Effort:** M | **Risk:** low
+- **Why:** `tsconfig.json` has no `"strict": true` [Verified], and the code has zero `any`, so this should be cheap.
+- **Change:** add `tsconfig.strict.json` that extends the base with `strict: true` and an `include` list. Start with `src/simulation`, `src/domain`, `src/track`, `src/rivals`; fix errors; add folders one at a time (`rendering`, `persistence`, `engine`, `ui`, `components`). CI runs both configs. At the end, fold strict into the main `tsconfig.json`.
+- **Acceptance:** CI passes both; no `@ts-ignore` or `@ts-nocheck` added.
+
+## P1-2 — Split `RaceEngine.ts` into services (pure refactor)
+
+- **Area:** code | **Effort:** M | **Risk:** med | **Depends on:** `P1-1` recommended
+- **Evidence:** 1,727 lines, ~125 members [Verified]. Renderer and composer setup is at `RaceEngine.ts:270-323`, the sim step at `:1088`, render at `:1627`.
+- **Change:** extract `RendererHost` (renderer, composer, resize, pixel ratio, dispose), `RaceSession` (grid, start sequence, race state, results, clock stepping), `InputService`, `AudioService`, `SceneService` (track, terrain, sky, props). `RaceEngine` stays as a thin facade with the **same public API** that `App.tsx` uses.
+- **Acceptance:** zero behavior change. `tests/determinism.test.ts` passes bit-identically; a new test asserts the list of public methods on `RaceEngine` is unchanged; Quick Race still works.
+- **Do not:** change any gameplay value or fix bugs in the same commit.
+
+## P1-3 — Split `trackMeshBuilder.ts` and `foliageAndProps.ts` by responsibility
+
+- **Area:** code | **Effort:** M | **Risk:** med
+- **Change:** modules `asphalt`, `kerbs`, `barriers`, `runoff`, `pit`, `props` (and for props: `trees`, `stands`, `lights`, `landmarks`). Public entry points (`buildTrackScene`, `populateFoliageAndProps`) keep their signatures.
+- **Acceptance:** a geometry fingerprint test (vertex count + bounding box per group) for Monza and Spa is identical before and after.
+
+## P1-4 — Separate car identity from rules era
+
+- **Area:** code | **Effort:** S-M | **Risk:** med
+- **Evidence:** `CarEraId` is used as both (`types/racing.ts:34`) [Verified].
+- **Change:** introduce `CarId`, `RulesetId` and `CarSpec { id, displayName, rulesetId, rigConfigId, liveries }`. Keep `getCarEraSpec` and `getEraRuleset` as adapters. Bump the persistence schema version in `persistence/schema.ts` and add a migration so old saves (with `'2026'`, `'ferrari'`, …) load.
+- **Acceptance:** an old save loads; replay export/import still works; tests green.
+
+## P1-4b — Shared seeded RNG
+
+- **Area:** code | **Effort:** S | **Risk:** low
+- **Change:** `src/simulation/Rng.ts` with a small seeded PRNG (mulberry32 or sfc32) and named streams (`rivals`, `director`, `weather`, `visuals`). Replace the local `detRng` in `foliageAndProps.ts:40`. Do not change rival mistake behavior unless the numbers come out identical.
+- **Acceptance:** a unit test proves identical sequences for the same seed; determinism tests pass.
+
+## P1-5 — Car Asset Contract v1 and rig config
+
+- **Area:** assets, code | **Effort:** M | **Risk:** med | **Depends on:** `P1-4`
+- **Why:** `glbCarRig.ts` (1,363 lines) hard-codes node and material names for one model, which makes a second or replacement car expensive.
+- **Contract v1:**
+  - Units meters, +Z forward, +Y up, origin on the ground at the center of the wheelbase.
+  - Nodes: `CAR_ROOT`, `WHEEL_FL|FR|RL|RR` (pivot at hub center, spins on X), `STEER_FL|FR` (yaw pivots), `TYRE_*`, `DISC_*`, `CALIPER_*`, `DRS_FLAP` (hinge), `FWING`, `RWING`, `HALO`, `COCKPIT_CAM`, `CHASE_ANCHOR`, `EXHAUST_L|R`, `LCD_SCREEN`, `LIGHT_REAR`.
+  - Materials: `paint` (livery via a UV mask or vertex colors), `carbon`, `tyre_side`, `tyre_tread`, `glass`, `emissive`.
+  - LOD: `LOD0|LOD1|LOD2` with the triangle budgets from section 6.
+- **Change:** move the node and material matching into a JSON rig config per car (`src/data/rigs/<carId>.json`). Map the **existing** GLB through a config that uses its current names (`SUSP_*`, `WHEEL_*`, `TYRE_*`, …). Add `validateCarAsset(gltf, rigConfig)` that returns missing nodes and materials, plus a test.
+- **Acceptance:** the current car renders and animates identically; a deliberately broken config makes the validator report exactly what is missing.
+
+## P1-6 — Asset pipeline scripts
+
+- **Area:** build | **Effort:** S | **Risk:** low
+- **Change:** `scripts/` with npm scripts `assets:car`, `assets:tracks`, `assets:audio`, `assets:check`. Document all of it in the README. `assets:check` verifies outputs exist and fit the budgets in section 6, and CI runs it.
+
+## P1-7 — Handling lab and lap-time regression harness
+
+- **Area:** physics | **Effort:** M | **Risk:** low-med | **Depends on:** `P0-6`
+- **Why (player):** handling is the game. Right now every tuning change is a blind edit to literals in `VehicleModel.ts`.
+- **Change:**
+  1. Move the literals into a `HandlingTuning` object whose defaults **equal the current values**: steering taper (`:299`), traction floor 4400/6400 (`:453`), `stabDamping` per assist (`:458-459`), lateral damper baseline 0.35 and multiplier 1.8 (`:460`), yaw damping and `maxGripYaw` 48 (`:464-470`), grade factor 0.9 (`:450`). Add tyre peak-grip and aero scale multipliers.
+  2. `?lab=1` overlay with sliders for every field, JSON preset save/load, and live telemetry: slip angle per wheel, load per wheel, yaw rate, a g-g plot (lateral vs longitudinal acceleration), an understeer-gradient estimate.
+  3. Regression harness: scripted bot laps (reuse `planRacingLine`) for each car on 3 circuits. Assert lap time within ±3% of target, no spins, slip angle and tyre temperature within sane windows. Targets: I will fill in from public pole times per circuit: Monza `____`, Spa `____`, `____` `____`. Until then, record a baseline and fail on >1% drift.
+- **Acceptance:** with default tuning, `tests/determinism.test.ts`, `stability.test.ts` and `physicsSweeps.test.ts` pass unchanged; the lab changes behavior live.
+
+## P1-8 — Baked track format and pipeline for 3 flagship circuits
+
+- **Area:** visuals, content | **Effort:** L | **Risk:** med | **Depends on:** `P0-3`, `P1-3`, `P1-6`
+- **Why (player):** this is my "proper 3D tracks" request. Physics keeps its data tables, so handling stays the same while the track becomes a real, editable 3D asset.
+- **Change:** pick Spa (`be-1925`, authored at `trackDesigns.ts`) plus two more circuits from the authored list (propose Monza `it-1922` and one more; confirm each has an authored design via `P0-1`).
+  1. Per circuit: `public/tracks/<id>/scene.glb` (meshopt + KTX2) with groups `ASPHALT`, `KERBS`, `BARRIERS`, `RUNOFF`, `TERRAIN`, `PIT`, `STANDS` (instanced with `EXT_mesh_gpu_instancing`), `PROPS`; and `public/tracks/<id>/track.json` with `version`, `circuitId`, centerline samples (`s`, x, y, z, curvature, `halfWidthLeftM/RightM`, `camberRad`), design samples and surface zones, corner table, DRS zones, sector splits, pit nodes, anchors and a content hash (reuse `hashTrackDesignSamples`).
+  2. `scripts/bake-track.ts`: runs the **existing generator** in Node via `tsx` and writes both files. The existing tests already run the track pipeline in Node, so this is feasible [Verified].
+  3. `buildTrackScene` uses `scene.glb` when present, else the current generator. Physics reads `track.json`. Add a test that baked and generated tracks have the same design-sample hash.
+  4. Hand-editable: I can open `scene.glb` in Blender and improve it. A validator checks the road surface height against `track.json` at 200 sample points and fails if any differ by more than 5 cm, so edits cannot silently desync visuals and physics.
+- **Acceptance:** the three baked circuits load faster than the generated ones (report numbers); other circuits still work via the generator; lap-time regression harness shows no drift; `TrackValidator` score ≥ 70.
+
+---
+# PHASE 2 — FEATURES (the racing itself)
+
+## P2-1 — Sample-based audio
+
+- **Area:** audio | **Effort:** M | **Risk:** low | **Depends on:** `P1-2` (an `AudioService` seam), `P1-6`
+- **Why (player):** sound is half of "realistic", and today the engine is oscillators (`audioEngine.ts:29-47, 179`) with no samples anywhere [Verified].
+- **Change:**
+  1. Keep the `ProceduralAudioEngine` public API. Add a sample layer behind it. If samples fail to load, fall back to the current oscillators.
+  2. **Engine:** 4-5 seamless looped layers per car (idle, low, mid, high, limiter) for on-throttle and off-throttle, cross-faded by `rpmRatio` with pitch shift (about ±15%), plus a turbo/MGU-K whine layer and a DRS flap click one-shot.
+  3. **Tyres and surface:** scrub/squeal loops driven by slip angle and slip ratio per surface (asphalt, curb, gravel, grass), kerb rumble, gravel spray, wet-road hiss.
+  4. **Environment:** wind by speed (louder in cockpit and hood cameras), slipstream whoosh, crowd beds by proximity to grandstands (positions come from `buildGrandstandGroup`), pit-lane limiter beep, start-light beeps, radio static.
+  5. **Rivals:** replace the oscillator `SpatialAiVoice` with sample loops on a `PannerNode`, with Doppler on fly-bys, for the nearest N cars only.
+  6. Mix: master compressor, separate buses (engine, tyres, ambience, UI), cockpit vs chase presets, mobile autoplay unlock, volume sliders honoring the existing `envVolume` / `musicVolume` settings.
+- **Assets:** only CC0 or original recordings, Opus/OGG, ≤ 6 MB total, each recorded in `NOTICE.md` with source and license. If you cannot source samples, write a `scripts/audio-sourcing.md` listing exactly which sounds I need and the recommended specs, and wire the code to load them when present.
+- **Acceptance:** engine pitch tracks RPM smoothly with no clicks at loop points or gear changes; falling back to oscillators works if the files are missing; CPU cost is reported with the `?perf=1` overlay; no new autoplay errors on iOS or Android.
+
+## P2-2 — Oriented-box collisions with wheel contact
+
+- **Area:** physics | **Effort:** M | **Risk:** med | **Depends on:** `P1-7` for regression coverage
+- **Evidence:** circle vs circle with `radiusSum = 2.05 m` (`CollisionWorld.ts:122-123`) for a ~1.9 m × 5.2 m car [Verified].
+- **Change:**
+  1. Replace with oriented bounding boxes (1.9 × 5.2 m, tunable per ruleset) using a separating-axis test. Broad phase by `s` ordering so only neighbours are tested.
+  2. Add four wheel circles per car. Classify contact as body-to-body, side-by-side wheel touch, or wheel-on-wheel (top contact).
+  3. Responses: impulse and yaw from contact normal and speed delta (deterministic, no random). Hook the existing damage state (`frontWingLoss`, `floorLoss`, `suspensionBend`, `punctureActive`) so a wheel touch can cause a puncture and a front-wing clip can cost downforce.
+  4. Emit `CollisionEvent`s as today so audio, particles and race control still work. Add severity levels to drive replays and the race director (`P2-8`).
+  5. No allocations in the fixed step.
+- **Acceptance:** a unit test for two cars side by side at 70 m/s touching wheels (no teleport, bounded velocity change); a rear-end test; determinism tests pass; rivals can race side by side without constant contact; reproduce an old collision test result within a stated tolerance or update the test and explain.
+
+## P2-3 — Handling retune using the lab
+
+- **Area:** physics, game feel | **Effort:** M | **Risk:** med | **Depends on:** `P1-7`
+- **Why (player):** the current model protects the player with always-on damping (`VehicleModel.ts:458-461`) and a kinematic yaw target (`:464-470`). That blunts realistic oversteer and trail-braking.
+- **Change:**
+  1. Build an **assist ladder** with named presets: Rookie, Club, Pro, Sim. Each sets stability assist, traction control cap, the lateral-damper baseline, the weight of the kinematic yaw target vs tyre yaw torque, and steering taper.
+  2. At Sim: the always-on damper baseline goes to ~0 and the kinematic yaw target weight is minimal. A deliberate trail-brake into a corner should rotate the car; lifting mid-corner should tighten the line; excessive throttle on exit should cause power oversteer.
+  3. At Rookie: keep today's forgiving feel as the default for new players.
+  4. Expose the preset choice in race setup (a single selector; do not touch paddock screens).
+  5. Retune per compound and weather using the harness results.
+- **Acceptance:** the regression harness passes for all four presets with their own tolerances; at Sim a scripted trail-brake test shows measurably higher yaw rate than at Rookie; at Rookie the bot laps without spins; Rookie remains the default.
+
+## P2-4 — Race weekend: qualifying, grid, points, championship
+
+- **Area:** gameplay, progression | **Effort:** M-L | **Risk:** low | **Depends on:** `P1-4`
+- **Why (player):** today there is no reason to play race 2 [Verified: `GameMode = 'grandprix' | 'timetrial' | 'free'`, `types/racing.ts:17`].
+- **Change:**
+  1. **Qualifying:** a timed session (default: 3 flying laps within 6 minutes, best lap counts; rivals set times from their pace with seeded variance). The grid is sorted from the results. Optional later: Q1-Q3 eliminations.
+  2. **Grid and start:** the existing 5-light start and reaction/jump-start rules stay; the grid order comes from qualifying (or reverse/fixed in Quick Race).
+  3. **Points and standings:** standard F1 points 25-18-15-12-10-8-6-4-2-1 for positions 1-10; time penalties from the existing race-control logic apply to classification; DNF handling; drivers' standings.
+  4. **Championship:** 3, 5 or 8 rounds, chosen from the circuits that have authored designs or baked scenes; progress is saved after each race with `persistence/seasonStore.ts` (a new IndexedDB store) and a schema version bump plus migration in `persistence/schema.ts`. Include the season in the existing JSON export/import.
+  5. Results screen: add standings, championship gap and "next round" button. **Do not** restyle home or paddock screens.
+- **Acceptance:** complete a 3-round season, close the browser mid-season, reopen and resume; export/import round-trips; Quick Race still works unchanged; old saves load.
+
+## P2-5 — Broadcast-style presentation and HUD tiers
+
+- **Area:** HUD, presentation | **Effort:** M | **Risk:** low-med | **Depends on:** `P0-1` answers 2 and 6
+- **Evidence:** `RacingHud.tsx` is 989 lines [Verified]; whether it re-renders per frame is `[Unknown]` (`P0-1` answer 6).
+- **Change:**
+  1. **Data flow:** the engine publishes a throttled HUD snapshot at 20-30 Hz to a small store. Components read it via `useSyncExternalStore` with selectors. React must not re-render at the 120 Hz sim rate.
+  2. **Split** `RacingHud.tsx` into widgets: speed/gear/RPM, timing tower, lap and sector timing, delta bar, tyre status, ERS/DRS, flag banner, radio banner, minimap.
+  3. **Three tiers:** Minimal (phone default), Standard, Broadcast. Per-device default from `deviceProfile.ts`.
+  4. **Timing tower:** positions, gaps, tyre compound icon, pit status. **Sector colors:** purple (overall best), green (personal best), yellow. **Delta** vs personal best (reuse `lapTelemetryTrace.ts` / `computeTheoreticalBestMs`).
+  5. **Battle graphic** when a rival is within 1 s for 3 consecutive seconds.
+  6. **Start and finish:** grid intro with camera sweep, start-light sequence, post-race podium scene (top three cars, camera orbit) before results. Skippable with one input.
+- **Acceptance:** React Profiler shows HUD renders at ≤ 30 Hz; all three tiers readable at 360 px width and at 1080p; a screenshot checklist for each tier.
+
+## P2-6 — Visual pass on the flagship circuits
+
+- **Area:** visuals | **Effort:** L | **Risk:** med | **Depends on:** `P1-8`
+- **Change (all within the baked scene and runtime materials):**
+  1. **Asphalt:** tileable PBR set (albedo, normal, roughness in KTX2) with macro variation, plus a **rubber line** whose intensity follows the existing track-rubber level (`VehicleStepContext.trackRubberLevel`, `simulation/TrackEvolution.ts`).
+  2. **Kerbs and barriers:** baked ambient occlusion, painted kerb stripes, tyre walls and catch fencing built from the baked kit.
+  3. **Grandstands and crowd:** instanced stands with a few crowd texture atlases; per-circuit landmarks (Spa trees and Eau Rouge cut, Monza banking remnants, etc.) from `buildVenueLandmarkGroup`.
+  4. **Sponsor boards:** fictional brands only, procedurally generated, never real sponsors.
+  5. **Sky and light:** HDR sky and sun by time of day; consistent shadow cascades for the player only on mobile.
+  6. **Wet surface:** puddles via noise masks with the existing planar reflection and a gloss curve.
+- **Acceptance:** a before/after screenshot set at three times of day and dry/wet; frame-time delta reported with `?perf=1` on desktop and a phone-class profile; texture memory within a budget I will set after `P0-6` measurements.
+
+## P2-7 — Rival personalities and pit strategy
+
+- **Area:** AI | **Effort:** M | **Risk:** low | **Depends on:** `P1-4b`
+- **Evidence:** the planners exist (`RacingLinePlanner.ts`, `RacecraftPlanner.ts`, `RivalDriverController.ts`); difficulty only changes pace and mistake rate (`DifficultyProfiles.ts:21-39`) [Verified].
+- **Change:**
+  1. Per-driver traits (0-1): aggression, tyre management, wet skill, consistency, start skill. Layer them over difficulty. Defend/attack decisions in `RacecraftPlanner` read aggression; mistake probability reads consistency and pressure (gap to car ahead or behind under 1 s).
+  2. **Team pace deltas:** small seeded car-performance offsets (±1.5%) per team, so the grid has a pecking order.
+  3. **Pit strategy planner:** compound choice by weather and track temperature, stop windows from tyre-wear projection, undercut/overcut logic, rain tyre calls, mandatory-stop rule if the ruleset has one.
+  4. All randomness through the seeded streams from `P1-4b`.
+- **Acceptance:** two seeded races with the same seed are identical; different seeds produce different strategies; a unit test proves that a high-aggression driver attempts more overtakes in a scripted scenario.
+
+## P2-8 — Race director and team radio
+
+- **Area:** gameplay, presentation | **Effort:** M-L | **Risk:** med | **Depends on:** `P2-2`, `P2-5`
+- **Change:**
+  1. **Incidents:** collision severity from `P2-2` creates incidents. Severe or stationary-car incidents raise yellow, then VSC or Safety Car with bunching, pit-lane open/closed rules and a restart (the SC and VSC speed caps already exist in `VehicleModel.ts`).
+  2. **Stewards:** extend the existing track-limit and jump-start penalties with a "causing a collision" time penalty and drive-through for repeated offences.
+  3. **Radio:** template-based messages (engineer, driver, race control) triggered by events (tyre wear, gap changes, flags, weather, incidents). Text banner by default; optional speech through the Web Speech API, off by default.
+  4. Everything seeded and deterministic.
+- **Acceptance:** a scripted severe crash triggers SC; field bunches; restart works; replays include the events; radio messages appear at the right moments and are rate-limited.
+
+## P2-9 — Cameras
+
+- **Area:** presentation | **Effort:** M | **Risk:** low
+- **Evidence:** `CameraRig` has Chase, T-Cam, Cockpit, Hood modes (`RaceEngine.ts` `CAMERA_MODES`) [Verified].
+- **Change:** a **TV director camera** for replays and the grid intro, using `TrackAnchorMarker` positions from `TrackDesign` as trackside and helicopter points; onboard camera shake driven by speed, kerbs and g-forces (extend `computeCockpitGForceOffset`); speed-based FOV; **cockpit mirrors** via small render targets (mobile: off); halo and steering wheel visible in cockpit (see `C-1`).
+- **Acceptance:** replay cuts between cameras without popping; mirrors can be disabled; no frame-time regression with mirrors off.
+
+---
+
+# PHASE 3 — POLISH AND REACH
+
+## P3-1 — Own-IP F1 car (the biggest asset fix)
+
+- **Area:** assets, licensing | **Effort:** L-XL | **Risk:** med | **Depends on:** `P1-5`
+- **Why:** the current car's license is non-commercial and its decals may carry film IP (see `P0-7`). Replacing it removes the biggest legal risk and gives me a car built for this game.
+- **Brief for a Blender author or commission:**
+  - Original livery and team identity; no real marks.
+  - Dimensions consistent with `rulesets.ts` (`wheelbaseM`, `trackWidthM`) and the ~1.9 m × 5.2 m collision envelope.
+  - Deliverables: GLB LOD0/1/2 meeting the budgets, rig contract v1 nodes (see `P1-5`), PBR textures (≤ 2k), a livery UV mask, a cockpit with a driver, halo and a steering wheel with an `LCD_SCREEN` mesh.
+  - License: CC0 or my own work. CC-BY (commercial allowed) is acceptable with attribution. **Never** NC or SA.
+- **Options to present:** (a) author it myself in Blender; (b) commission it; (c) pick a CC0/CC-BY model from public libraries and adapt it. For (c), list candidate models with their exact license text and check that commercial use is allowed.
+- **Acceptance:** `validateCarAsset` passes; the old GLB can be deleted; `NOTICE.md` and `LEGAL.md` updated.
+
+## P3-2 — Gamepad menus, TV mode, phone-as-controller
+
+- **Area:** accessibility, platforms | **Effort:** L | **Risk:** med | **Depends on:** `P0-1` answer 2
+- **Change:**
+  1. **Spatial navigation** for every menu used in the racing flow (D-pad moves focus, A/B select/back) and on-screen button prompts that change with the detected controller.
+  2. **TV mode:** UI scale ~1.4×, 5% overscan-safe margins, larger text, no hover-only controls. Auto-suggest on large screens without touch.
+  3. **Phone-as-controller:** the TV page shows a QR code; the phone opens `/pad` and connects over a WebRTC data channel (a tiny Vercel serverless function for signaling only; nothing stored). The phone sends steer (gyro or touch wheel), throttle, brake and DRS at ~60 Hz into the same input path used by `InputController`.
+- **Acceptance:** a full flow (menu to race to results) is possible with a gamepad only; the phone controller works on the same Wi-Fi with perceived latency noted; no personal data in the signaling function.
+
+## P3-3 — Haptics and accessibility
+
+- **Area:** accessibility | **Effort:** M | **Risk:** low
+- **Change:** `navigator.vibrate` pulses on kerbs and hits (Android; unsupported on iOS Safari [Inferred]), gamepad rumble via the actuator API where supported; **color-blind-safe** flags and tyre icons (shape plus color); text size setting; honor `prefers-reduced-motion` for camera shake and post effects; optional audio callouts ("car left", "car right").
+- **Acceptance:** each effect has an on/off in settings; nothing flashes faster than 3 Hz.
+
+## P3-4 — Ghosts, daily challenge, leaderboards
+
+- **Area:** progression, social | **Effort:** M | **Risk:** med | **Depends on:** `P2-4`
+- **Change:** record the best-lap ghost from `ReplayRecorder`; race against it. A **Daily Challenge** uses a seed that fixes circuit, weather and grid; share via a link. A small serverless leaderboard stores lap time plus the input trace.
+- **Caveat (important):** JS `Math.sin/cos/pow` are implementation-approximated, so the same inputs may not reproduce bit-identically across browsers [Inferred]. Server-side re-simulation for anti-cheat may therefore disagree. Start with an honour-system leaderboard marked "unverified".
+- **Acceptance:** a friend opening the link sees the same setup; ghost playback matches the recorded lap within a tolerance on the same browser.
+
+## P3-5 — Weather and night atmosphere
+
+- **Area:** visuals | **Effort:** M-L | **Risk:** med
+- **Evidence:** weather profiles exist (`domain/weather.ts`); the lens shader already has `uWetness` and `uNight` uniforms; floodlights and brake glow exist [Verified].
+- **Change:** rain streaks and lens droplets, rain spray (extend `emitRivalWetSpray`), drying racing line (wet to dry using track evolution), headlight cones and volumetric-style fog billboards, emissive brake discs at night, a time-of-day progression for longer races (dusk to night), forecast shown before the race.
+- **Acceptance:** wet and night presets each run within 15% of the dry frame time on the phone profile; no unreadable HUD at night.
+
+## P3-6 — Optional WebGPU path (spike only)
+
+- **Area:** performance | **Effort:** M | **Risk:** high
+- **Change:** feature-detect and run a spike behind `?gpu=1`: Three's `WebGPURenderer` with TSL post-processing. Keep WebGL2 as default.
+- **Success criterion:** ≥ 20% frame-time improvement on the same scene with visual parity on a device that supports it. If not met, drop it and say so.
+
+## P3-7 — Collision-mesh physics (R&D spike, one circuit)
+
+- **Area:** physics | **Effort:** L-XL | **Risk:** high | **Depends on:** `P1-8`
+- **Change:** on the Spa baked scene only, compare wheel contact by raycasting a baked road collision mesh (dependency request: `three-mesh-bvh`, MIT) against the current track-frame lookup. Report lap-time difference, CPU cost and behavior on banking, bridges and kerbs.
+- **Recommendation to test:** adopt only if the cost is acceptable on phones **and** the circuits I want need banking or multi-level roads. Otherwise keep the track-frame approach.
+
+## P3-8 — Online multiplayer (design document only)
+
+- **Area:** multiplayer | **Effort:** XL | **Risk:** high | **Depends on:** `P3-4`
+- **Deliverable:** a design doc, no code, comparing (A) server-authoritative with snapshot interpolation and (B) rollback netcode relying on determinism, including the cross-browser determinism risk above, hosting options, cost, and a minimal room-code flow like Apex GP's. End with a recommendation and a smallest-useful first version (for example, 2-4 players, one circuit).
+
+## P3-9 — PWA, offline and mobile behavior
+
+- **Area:** platforms | **Effort:** S-M | **Risk:** low | **Depends on:** `P0-3`, `P1-8`
+- **Change:** web app manifest and service worker with versioned precaching for baked tracks, car GLBs and audio; install prompt; request landscape orientation lock and a screen wake lock where supported; fullscreen toggle.
+- **Acceptance:** after one visit, a race starts offline; updates deploy without stale-cache bugs.
+
+---
+# PART C — CREATIVE IDEAS (optional; propose before building)
+
+These are not part of the audited plan. They are ideas that fit what the repo already has. I will ask for them by id. **Do not build any of them unless I name the id.** If I do, apply the response protocol and give me a 4-line cost/benefit first.
+
+| Id | Idea | Why it fits this repo | Effort | Risk |
+|---|---|---|---|---|
+| **C-1** | **Live steering-wheel display.** Render gear, delta, lap, ERS and DRS to a `CanvasTexture` on the cockpit wheel's `LCD_SCREEN` (the current GLB already has a `GENERIC_LCD` material) at ~10 Hz | Makes the cockpit camera feel real with data you already compute | S-M | Low |
+| **C-2** | **Daily Challenge.** Same seed (circuit, weather, grid) for everyone, shareable link, one attempt counted | The sim is deterministic and `ReplayRecorder` exists | M | Med (see `P3-4` caveat) |
+| **C-3** | **Auto highlight clips.** Detect the best overtake or biggest crash, capture the last 10 s with `MediaRecorder` on the canvas, download or share | Replay data and collision events already exist | M | Low |
+| **C-4** | **AI race engineer.** Short contextual hints (brake point, tyre wear, gap) from telemetry; an optional post-race debrief generated by Gemini via a serverless call. Never in the sim loop, rate-limited, off by default | `lapTelemetryTrace.ts` already produces the data; AI Studio makes Gemini easy | M | Low-med (cost, latency, privacy) |
+| **C-5** | **Visible rubbering-in.** The racing line darkens as the session goes on and cars use it | `TrackEvolution.ts` already tracks rubber level (see `P2-6`) | S | Low |
+| **C-6** | **Thermal camera overlay.** Toggle that colors the four tyres and brakes by temperature | Wheel `tempC` and `brakeTempC` are already per-wheel state | S | Low |
+| **C-7** | **Pit-stop mini-game.** Tap or press in rhythm during the stop to shave time; a simple crew animation | `pitting` state and a pit corridor already exist | M | Low |
+| **C-8** | **Rivalry memory.** A rival that you hit remembers it: slightly more aggressive toward you, with a radio line | Needs `P2-7` traits and `P2-8` radio | S-M | Low |
+| **C-9** | **Dusk-to-night endurance race.** A long race where the light changes and cars switch on headlights | Needs `P3-5`; inspired by Endurance's atmosphere | M | Med |
+| **C-10** | **Photo mode.** Pause, free camera, depth of field, hide HUD, save a PNG | Cameras and composer already exist | S-M | Low |
+| **C-11** | **Director mode.** Watch an AI-vs-AI race with TV cuts; great for a TV screen in a room | `P2-9` director camera does most of the work | S | Low |
+| **C-12** | **Slipstream made visible.** Subtle air-distortion ribbons behind the car ahead and a "tow" indicator | Slipstream gain already computed (`slipstreamGainKmh`) | S | Low |
+| **C-13** | **Floor sparks and heat haze.** Sparks when the floor stalls or scrapes at high speed; shimmering haze on long straights | `floorStallFactor` and a particle system already exist | S | Low |
+| **C-14** | **Weather forecast and mid-race switch.** A timeline before the race; weather changes at a seeded lap | `domain/weather.ts` already has profiles | M | Med |
+| **C-15** | **Spectator "ghost grid".** After finishing, replay the whole race while watching from any car's view | `ReplayRecorder` already records the field | M | Low |
+| **C-16** | **Livery editor.** Later, after racing is excellent. (Paddock-adjacent: parked per my directive.) | `LIVERIES` data exists | M | Low |
+
+---
+
+# PART D — WHAT TO CUT OR SIMPLIFY
+
+Do these only when a task says so (`P0-4` handles the first two via flags).
+
+1. **The four non-F1 cars** and their builders and rig branches (`supercarBuilder.ts`, 779 lines; `garageCarBuilder.ts`, 393 lines; porsche/ferrari handling in `glbCarRig.ts` at `:240, :255, :469, :526-527, :553`).
+2. **The five fantasy circuits** (`circuits.ts:375-565`).
+3. **Garage repairs and home screens**: frozen, not deleted. Keep them compiling.
+4. **`SettingsModal.tsx`** (1,370 lines): simplify to what players actually change after `P2-3` and `P2-5`.
+5. **`proceduralTextures.ts`** (1,708 lines): replace most generated textures with a few authored KTX2 sets once `P2-6` lands. Measure first.
+6. **Breadth of circuits**: ship 6 excellent circuits (those with authored designs) and tag the rest "beta".
+
+# PART E — TECHNICAL DEBT ORDER (do before big features)
+
+| Order | Debt | Task |
+|---|---|---|
+| 1 | Runtime third-party fetches and an uncompressed 21.6 MB car | `P0-2`, `P0-3` |
+| 2 | Strict mode off | `P1-1` |
+| 3 | God files (`RaceEngine`, `trackMeshBuilder`, `foliageAndProps`) | `P1-2`, `P1-3` |
+| 4 | Car identity = rules era | `P1-4` |
+| 5 | Rig logic hard-coded to one model | `P1-5` |
+| 6 | Tuning constants buried in literals | `P1-7` |
+| 7 | Nothing verifies the game renders and runs | `P0-6` |
+| 8 | Cross-browser determinism assumption | Documented in `P3-4`, `P3-8`; do not build lockstep netcode before a spike |
+
+# PART F — BOLD OVERHAULS (parked; only on my explicit request)
+
+| Overhaul | What changes | Why it is parked |
+|---|---|---|
+| Collision-mesh physics | Wheels raycast a baked road mesh instead of looking up track-frame tables | XL, high risk; only needed for banking or multi-level roads (`P3-7` spike first) |
+| Full 20-22 car grid | Match Apex GP's grid size | Needs rival LOD, reduced AI tick rate and a perf budget; revisit after `P0-2` and `P0-6` numbers |
+| WebGPU/TSL renderer | Endurance-style rendering | Device support varies; spike only (`P3-6`) |
+| Live online racing | Room-code races | XL, high risk (`P3-8` design doc first) |
+| Career layer | Teams, driver contracts, development | Only after `P2-4` shows people want a season |
+
+---
+
+# PART G — DEFINITION OF DONE (every task)
+
+- [ ] Quick Race on Monza starts, runs a lap and finishes.
+- [ ] `npm test`, `npm run lint`, `npm run build` pass, or you listed exactly what I must run.
+- [ ] Determinism tests unchanged or intentionally updated with a reason.
+- [ ] No new `Math.random` in `src/simulation` or `src/rivals`; no per-frame allocation in the fixed step.
+- [ ] Bundle and asset budgets in section 6 still met, or you flagged the increase.
+- [ ] `NOTICE.md` / `LEGAL.md` updated for any new asset, dependency or data source.
+- [ ] README claims still match the code.
+- [ ] You stated which `[Unknown]` items you resolved and how.
+
+---
+

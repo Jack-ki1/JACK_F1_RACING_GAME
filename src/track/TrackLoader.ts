@@ -77,19 +77,104 @@ function safeSetLocalStorage(key: string, val: string): void {
   }
 }
 
+interface BakedTrackFile {
+  version: number;
+  circuitId: string;
+  coordinates: [number, number][];
+  elevations: number[];
+  elevationSource: 'baked';
+}
+
+export function isLiveTracksRequested(): boolean {
+  try {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('liveTracks') === '1';
+  } catch {
+    return false;
+  }
+}
+
+async function tryLoadBakedTrack(circuitId: string): Promise<BakedTrackFile | null> {
+  try {
+    let rawJson: unknown = null;
+
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      const flagshipRes = await fetch(`/tracks/${encodeURIComponent(circuitId)}/track.json`);
+      if (flagshipRes.ok) {
+        rawJson = await flagshipRes.json();
+      } else {
+        const res = await fetch(`/tracks/${encodeURIComponent(circuitId)}.json`);
+        if (res.ok) {
+          rawJson = await res.json();
+        }
+      }
+    } else if (typeof process !== 'undefined' && process.versions?.node) {
+      const fsModuleName = 'node:fs';
+      const pathModuleName = 'node:path';
+      const fs = (await import(/* @vite-ignore */ fsModuleName)) as typeof import('node:fs');
+      const path = (await import(/* @vite-ignore */ pathModuleName)) as typeof import('node:path');
+      const flagshipPath = path.join(process.cwd(), 'public', 'tracks', circuitId, 'track.json');
+      const filePath = path.join(process.cwd(), 'public', 'tracks', `${circuitId}.json`);
+      if (fs.existsSync(flagshipPath)) {
+        rawJson = JSON.parse(fs.readFileSync(flagshipPath, 'utf8'));
+      } else if (fs.existsSync(filePath)) {
+        rawJson = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      }
+    }
+
+    if (
+      rawJson &&
+      typeof rawJson === 'object' &&
+      Array.isArray((rawJson as BakedTrackFile).coordinates) &&
+      (rawJson as BakedTrackFile).coordinates.length > 12 &&
+      Array.isArray((rawJson as BakedTrackFile).elevations) &&
+      (rawJson as BakedTrackFile).elevations.length === (rawJson as BakedTrackFile).coordinates.length
+    ) {
+      return rawJson as BakedTrackFile;
+    }
+  } catch {
+    // Fall through cleanly to local cache / embedded fallback
+  }
+  return null;
+}
+
+async function fetchLiveCoords(circuit: CircuitMeta): Promise<[number, number][] | null> {
+  if (!circuit.bacingerId || typeof fetch !== 'function') return null;
+  try {
+    const url = `https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/${circuit.bacingerId}.geojson`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
+    if (res.ok) {
+      const json = await res.json();
+      const coords = json?.features?.[0]?.geometry?.coordinates;
+      if (Array.isArray(coords) && coords.length > 12) {
+        const simplified: [number, number][] = coords.map((c: number[]) => [c[0], c[1]]);
+        safeSetLocalStorage(`${GEO_CACHE_PREFIX}${circuit.id}`, JSON.stringify(simplified));
+        return cleanClosedLoop(simplified);
+      }
+    }
+  } catch {
+    // Fall through cleanly
+  }
+  return null;
+}
+
 async function fetchCircuitCoords(
-  circuit: CircuitMeta
+  circuit: CircuitMeta,
+  allowLiveFetch: boolean
 ): Promise<{ coords: [number, number][]; status: TrackSourceStatus; detail: string }> {
-  // Monza embedded outline loads offline instantly
-  if (circuit.id === 'it-1922' && FALLBACK_CIRCUIT_COORDS['it-1922']) {
-    return {
-      coords: cleanClosedLoop(FALLBACK_CIRCUIT_COORDS['it-1922']),
-      status: 'ready',
-      detail: 'Embedded reference outline',
-    };
+  // Optional live refresh behind ?liveTracks=1
+  if (allowLiveFetch) {
+    const liveCoords = await fetchLiveCoords(circuit);
+    if (liveCoords) {
+      return {
+        coords: liveCoords,
+        status: 'ready',
+        detail: 'Live GeoJSON outline loaded',
+      };
+    }
   }
 
-  // Check local browser geometry store first
+  // Check local browser geometry store
   const cached = safeGetLocalStorage(`${GEO_CACHE_PREFIX}${circuit.id}`);
   if (cached) {
     try {
@@ -98,34 +183,11 @@ async function fetchCircuitCoords(
         return {
           coords: cleanClosedLoop(parsed),
           status: 'ready',
-          detail: 'Circuit outline ready',
+          detail: 'Cached circuit outline ready',
         };
       }
     } catch {
       // ignore corrupted entry
-    }
-  }
-
-  // Fetch live from bacinger/f1-circuits if available
-  if (circuit.bacingerId && typeof fetch === 'function') {
-    try {
-      const url = `https://raw.githubusercontent.com/bacinger/f1-circuits/master/circuits/${circuit.bacingerId}.geojson`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
-      if (res.ok) {
-        const json = await res.json();
-        const coords = json?.features?.[0]?.geometry?.coordinates;
-        if (Array.isArray(coords) && coords.length > 12) {
-          const simplified: [number, number][] = coords.map((c: number[]) => [c[0], c[1]]);
-          safeSetLocalStorage(`${GEO_CACHE_PREFIX}${circuit.id}`, JSON.stringify(simplified));
-          return {
-            coords: cleanClosedLoop(simplified),
-            status: 'ready',
-            detail: 'Live GeoJSON outline loaded',
-          };
-        }
-      }
-    } catch {
-      // Fall through to embedded outline if available
     }
   }
 
@@ -135,7 +197,7 @@ async function fetchCircuitCoords(
     return {
       coords: cleanClosedLoop(embedded),
       status: 'ready',
-      detail: 'Circuit outline ready',
+      detail: 'Embedded reference outline',
     };
   }
 
@@ -183,7 +245,8 @@ function circularSmooth(values: number[], passes = 3): number[] {
 
 async function fetchElevations(
   circuit: CircuitMeta,
-  coords: [number, number][]
+  coords: [number, number][],
+  allowLiveFetch: boolean
 ): Promise<{ elevations: number[]; source: 'open-meteo' | 'procedural' }> {
   const maxSamples = Math.min(64, coords.length);
   const sampleIndices: number[] = [];
@@ -195,7 +258,7 @@ async function fetchElevations(
   let source: 'open-meteo' | 'procedural' = 'procedural';
 
   const cached = safeGetLocalStorage(`${ELEV_CACHE_PREFIX}${circuit.id}`);
-  if (cached) {
+  if (cached && !allowLiveFetch) {
     try {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed) && parsed.length === maxSamples) {
@@ -207,7 +270,7 @@ async function fetchElevations(
     }
   }
 
-  if (!rawSampledElev && typeof fetch === 'function') {
+  if (!rawSampledElev && allowLiveFetch && typeof fetch === 'function') {
     try {
       const lats = sampleIndices.map((idx) => coords[idx][1].toFixed(5)).join(',');
       const lons = sampleIndices.map((idx) => coords[idx][0].toFixed(5)).join(',');
@@ -335,36 +398,55 @@ export async function loadValidatedTrack(circuit: CircuitMeta): Promise<TrackDat
 
   let rawCoords: [number, number][] | null = null;
   let elevations: number[] | null = null;
-  let elevSource: 'open-meteo' | 'procedural' = 'procedural';
+  let elevSource: 'baked' | 'open-meteo' | 'procedural' = 'procedural';
   let sourceStatus: TrackSourceStatus = 'ready';
   let statusDetail = 'Ready';
+  const allowLiveFetch = isLiveTracksRequested();
 
   if (circuit.customControlPoints && circuit.customControlPoints.length >= 8) {
     sourceStatus = 'procedural';
     statusDetail = 'Procedural custom circuit geometry';
     elevSource = 'procedural';
   } else {
-    const coordRes = await fetchCircuitCoords(circuit);
-    rawCoords = coordRes.coords;
-    const elevRes = await fetchElevations(circuit, rawCoords);
-    elevations = elevRes.elevations;
-    elevSource = elevRes.source;
-
-    if (coordRes.status === 'ready') {
-      sourceStatus = 'ready';
-      statusDetail =
-        elevSource === 'open-meteo'
-          ? 'Track geometry & elevation ready'
-          : 'Circuit outline + elevation model ready';
+    const baked = !allowLiveFetch ? await tryLoadBakedTrack(circuit.id) : null;
+    if (baked) {
+      rawCoords = cleanClosedLoop(baked.coordinates);
+      elevations =
+        baked.elevations.length === rawCoords.length
+          ? baked.elevations
+          : baked.elevations.slice(0, rawCoords.length);
+      elevSource = 'baked';
+      sourceStatus = 'baked';
+      statusDetail = 'Baked offline track & elevation ready';
     } else {
-      sourceStatus = 'procedural';
-      statusDetail = 'Circuit outline + procedural elevation';
+      const coordRes = await fetchCircuitCoords(circuit, allowLiveFetch);
+      rawCoords = coordRes.coords;
+      const elevRes = await fetchElevations(circuit, rawCoords, allowLiveFetch);
+      elevations = elevRes.elevations;
+      elevSource = elevRes.source;
+
+      if (coordRes.status === 'ready') {
+        sourceStatus = 'ready';
+        statusDetail =
+          elevSource === 'open-meteo'
+            ? 'Track geometry & elevation ready'
+            : 'Circuit outline + elevation model ready';
+      } else {
+        sourceStatus = 'procedural';
+        statusDetail = 'Circuit outline + procedural elevation';
+      }
     }
   }
 
   const workerResult = await preprocessInWorkerIfAvailable(circuit, rawCoords, elevations);
   const core =
-    workerResult ?? buildTrackGeometryCore({ requestId: 0, circuit, rawCoords, elevations });
+    workerResult ??
+    buildTrackGeometryCore({
+      requestId: 0,
+      circuit,
+      rawCoords,
+      elevations,
+    });
 
   const validation = validateTrackSamples(core.samples, core.totalLength, { seed: 2026 });
   const design = buildTrackDesignForCircuit(circuit, core.samples, core.totalLength);

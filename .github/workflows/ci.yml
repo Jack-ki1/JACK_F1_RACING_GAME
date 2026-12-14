@@ -8,7 +8,7 @@ on:
 
 jobs:
   verify:
-    name: Test, Typecheck & Build
+    name: Test, Typecheck, Build & Budgets
     runs-on: ubuntu-latest
 
     steps:
@@ -27,8 +27,49 @@ jobs:
       - name: Run deterministic simulation & domain tests
         run: npm test
 
-      - name: Run TypeScript typecheck
+      - name: Run TypeScript typecheck (base + strict)
         run: npm run lint
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Verify JS bundle budgets
+        run: node scripts/check-budgets.mjs
+
+      - name: Verify asset budgets
+        run: npm run assets:check
+
+  e2e-smoke:
+    name: Browser Smoke Test (when Playwright installed)
+    needs: verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Playwright availability
+        id: check_pw
+        run: |
+          if node -e "require.resolve('@playwright/test')" 2>/dev/null; then
+            echo "installed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "installed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Playwright Chromium browser
+        if: steps.check_pw.outputs.installed == 'true'
+        run: npx playwright install chromium
+
+      - name: Run Playwright Quick Race smoke test
+        if: steps.check_pw.outputs.installed == 'true'
+        run: npx playwright test tests/e2e/smoke.spec.ts

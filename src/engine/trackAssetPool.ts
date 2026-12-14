@@ -18,6 +18,7 @@ export class TrackAssetPool {
   private matrixScratches = new Map<string, { list: THREE.Matrix4[]; count: number }>();
   private startLightMaterials: THREE.MeshStandardMaterial[] | null = null;
   private activeAttachedMeshes: THREE.InstancedMesh[] = [];
+  public readonly shaderTimeUniform = { value: 0 };
 
   public getGeometry<T extends THREE.BufferGeometry>(key: string, factory: () => T): T {
     const existing = this.geometries.get(key);

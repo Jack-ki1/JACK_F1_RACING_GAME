@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Flag, MapPin, Wrench } from 'lucide-react';
 import { loadLapRecord } from '../persistence/lapStore';
 import {
@@ -11,6 +11,11 @@ import {
 import { LaunchBar } from '../ui/LaunchBar';
 import { RaceBriefPanel } from '../ui/RaceBriefPanel';
 import { RaceSetupPanel } from '../ui/RaceSetupPanel';
+import {
+  ControllerPromptBar,
+  useControllerBrand,
+  useSpatialNavigation,
+} from '../ui/spatialNav';
 import { TrackPicker } from '../ui/TrackPicker';
 import { useDeviceProfile } from '../ui/useDeviceProfile';
 
@@ -27,6 +32,10 @@ interface MenuOverlayProps {
   selectedLivery: LiveryOption;
   raceConfig: RaceConfig;
   tvMode: boolean;
+  spatialNavEnabled?: boolean;
+  dailyDateKey?: string;
+  dailyActive?: boolean;
+  onApplyDaily?: () => void;
   onSelectCircuit: (circuit: CircuitMeta) => void;
   onRetryTrack: () => void;
   onStartRace: () => void;
@@ -47,6 +56,10 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
   selectedLivery,
   raceConfig,
   tvMode,
+  spatialNavEnabled = true,
+  dailyDateKey,
+  dailyActive = false,
+  onApplyDaily,
   onSelectCircuit,
   onRetryTrack,
   onStartRace,
@@ -58,6 +71,14 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
   const device = useDeviceProfile();
   const isStackedCompact = device.viewportWidth < 1024 || device.isCompactHeight;
   const [activeTab, setActiveTab] = useState<PaddockTab>(isStackedCompact ? 'circuits' : 'setup');
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const controllerBrand = useControllerBrand();
+
+  useSpatialNavigation({
+    containerRef,
+    enabled: spatialNavEnabled,
+    onBack: activeTab === 'garage' ? () => setActiveTab('setup') : onOpenHome,
+  });
 
   // On desktop two-column view, treat 'circuits' identically to 'setup'
   const effectiveDesktopTab = !isStackedCompact && activeTab === 'circuits' ? 'setup' : activeTab;
@@ -81,6 +102,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 
   return (
     <div
+      ref={containerRef}
       className={`fixed inset-0 z-20 flex flex-col overflow-hidden pointer-events-auto ${
         tvMode
           ? 'p-6 md:p-10'
@@ -111,6 +133,11 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               );
             })}
           </div>
+          {(controllerBrand !== 'keyboard' || tvMode) && (
+            <div className="hidden md:flex gorace-glass-lite rounded-full px-3.5 py-1.5 shrink-0">
+              <ControllerPromptBar brand={controllerBrand} />
+            </div>
+          )}
         </div>
 
         {/* Workspace Area: Side-by-side on Desktop; Clean Focused Tab View on Phones/Tablets */}
@@ -122,6 +149,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   selectedCircuit={selectedCircuit}
                   loadedTrack={loadedTrack}
                   personalBestMs={personalBestMs}
+                  weather={raceConfig.weather}
                   onOpenHome={onOpenHome}
                 />
 
@@ -129,6 +157,9 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   raceConfig={raceConfig}
                   cameraMode={cameraMode}
                   selectedLivery={selectedLivery}
+                  dailyDateKey={dailyDateKey}
+                  dailyActive={dailyActive}
+                  onApplyDaily={onApplyDaily}
                   onChangeRaceConfig={onChangeRaceConfig}
                   onChangeCamera={onChangeCamera}
                   onChangeLivery={onChangeLivery}
@@ -166,6 +197,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 selectedCircuit={selectedCircuit}
                 loadedTrack={loadedTrack}
                 personalBestMs={personalBestMs}
+                weather={raceConfig.weather}
                 onOpenHome={onOpenHome}
               />
 
@@ -173,6 +205,9 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 raceConfig={raceConfig}
                 cameraMode={cameraMode}
                 selectedLivery={selectedLivery}
+                dailyDateKey={dailyDateKey}
+                dailyActive={dailyActive}
+                onApplyDaily={onApplyDaily}
                 onChangeRaceConfig={onChangeRaceConfig}
                 onChangeCamera={onChangeCamera}
                 onChangeLivery={onChangeLivery}

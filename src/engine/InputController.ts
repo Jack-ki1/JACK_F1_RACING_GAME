@@ -92,10 +92,27 @@ export class InputController {
   }
 
   public triggerRumble(strongMagnitude: number, weakMagnitude: number, durationMs = 90): void {
-    if (!this.gamepadConnected) return;
+    const settings = this.handlers.getSettings();
+    if (settings.hapticsEnabled === false) return;
+
     const now = performance.now();
     if (now - this.lastRumbleMs < 85) return;
     this.lastRumbleMs = now;
+
+    if (
+      this.isMobileOrTablet &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.vibrate === 'function'
+    ) {
+      try {
+        const pulseMs = Math.max(12, Math.min(85, Math.round(durationMs * 0.45 * Math.max(0.35, strongMagnitude))));
+        navigator.vibrate(pulseMs);
+      } catch {
+        // Vibration API unavailable or blocked
+      }
+    }
+
+    if (!this.gamepadConnected) return;
     try {
       const pads = navigator.getGamepads?.();
       if (!pads) return;

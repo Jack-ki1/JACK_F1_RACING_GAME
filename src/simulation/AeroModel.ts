@@ -31,6 +31,7 @@ export function evaluateAero(params: {
   floorDamageLoss: number;
   downforceBias?: number;
   prevFloorStallFactor?: number;
+  aeroDownforceScale?: number;
 }): AeroStepOutput {
   const {
     eraId,
@@ -46,6 +47,7 @@ export function evaluateAero(params: {
     floorDamageLoss,
     downforceBias = 1.0,
     prevFloorStallFactor = 0,
+    aeroDownforceScale = 1.0,
   } = params;
 
   const rules = getEraRuleset(eraId);
@@ -98,7 +100,14 @@ export function evaluateAero(params: {
   const drsFrontDfMult = drsEffectiveOpen && rules.hasActiveFrontWing ? 0.9 : 1.0;
 
   // Reference Cl*A scaled by era downforceScale
-  const baseAreaCl = 2.65 * rules.downforceScale * downforceBias * venturiSuction * yawLoss * dirtyAirMult;
+  const baseAreaCl =
+    2.65 *
+    rules.downforceScale *
+    downforceBias *
+    aeroDownforceScale *
+    venturiSuction *
+    yawLoss *
+    dirtyAirMult;
   const floorShare = 1 - floorDamageLoss;
 
   const frontDownforceN =

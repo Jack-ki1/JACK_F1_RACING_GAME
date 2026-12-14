@@ -1,5 +1,5 @@
 {
-  "name": "jack-race",
+  "name": "jack-f1-racing-game",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -8,8 +8,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",
-    "lint": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts"
+    "lint": "tsc --noEmit && tsc -p tsconfig.strict.json --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "assets:car": "node scripts/optimize-car.mjs",
+    "assets:own-car": "node scripts/generate-own-car.mjs",
+    "assets:tracks": "tsx scripts/bake-tracks.ts",
+    "assets:audio": "node scripts/prepare-audio.mjs",
+    "assets:check": "node scripts/check-assets.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

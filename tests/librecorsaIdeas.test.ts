@@ -38,8 +38,14 @@ test('CameraRig supports the 4 driving cameras (Chase, T-Cam, Cockpit, Hood) for
   const forward = new THREE.Vector3(0, 0, 1);
   const quat = new THREE.Quaternion();
 
-  const modes: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood'];
-  const yHeightsF1: Record<CameraMode, number> = { Chase: 0, 'T-Cam': 0, Cockpit: 0, Hood: 0 };
+  const modes: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
+  const yHeightsF1: Record<CameraMode, number> = {
+    Chase: 0,
+    'T-Cam': 0,
+    Cockpit: 0,
+    Hood: 0,
+    TV: 0,
+  };
 
   for (const mode of modes) {
     rig.reset();

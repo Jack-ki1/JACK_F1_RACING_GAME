@@ -109,6 +109,9 @@ export class CameraRig {
     brake?: number;
     timeSec?: number;
     terrainHeightSampler?: (x: number, z: number) => number;
+    reducedMotion?: boolean;
+    directorMode?: 'none' | 'grid_intro' | 'podium' | 'tv_director';
+    directorElapsedSec?: number;
   }): void {
     const {
       camera,
@@ -122,6 +125,7 @@ export class CameraRig {
       speedMs,
       steerAngle,
       tuning: tune,
+      track,
       bodyStyle = 'f1',
       onCurb = false,
       compactTouchHud = false,
@@ -129,6 +133,9 @@ export class CameraRig {
       brake = 0,
       timeSec = 0,
       terrainHeightSampler,
+      reducedMotion = false,
+      directorMode = 'none',
+      directorElapsedSec = 0,
     } = params;
 
     if (this.lastMode !== cameraMode) {
@@ -147,6 +154,117 @@ export class CameraRig {
       : isCompactHeight
         ? 1.04
         : 1.0;
+
+    if (directorMode === 'grid_intro' && directorElapsedSec < 2.2) {
+      const tNorm = THREE.MathUtils.clamp(directorElapsedSec / 2.2, 0, 1);
+      const angle = THREE.MathUtils.lerp(-0.95, 0.25, tNorm);
+      const dist = THREE.MathUtils.lerp(9.5, 5.4, tNorm);
+      _camDesiredPos
+        .copy(p)
+        .addScaledVector(f, -Math.cos(angle) * dist)
+        .addScaledVector(_carRight, Math.sin(angle) * dist)
+        .addScaledVector(_carUp, THREE.MathUtils.lerp(3.1, 1.9, tNorm));
+      _camDesiredLook.copy(p).addScaledVector(f, 5.5).addScaledVector(_carUp, 0.6);
+      camera.position.copy(_camDesiredPos);
+      camera.lookAt(_camDesiredLook);
+      return;
+    }
+
+    if (directorMode === 'podium') {
+      const orbitA = timeSec * 0.42;
+      _camDesiredPos.set(p.x + Math.sin(orbitA) * 7.2, p.y + 2.4, p.z + Math.cos(orbitA) * 7.2);
+      _camDesiredLook.copy(p).addScaledVector(_carUp, 0.7);
+      camera.position.copy(_camDesiredPos);
+      camera.lookAt(_camDesiredLook);
+      return;
+    }
+
+    if (directorMode === 'tv_director' || (phase !== 'home' && cameraMode === 'TV')) {
+      // Deterministic trackside & helicopter camera cuts anchored to TrackDesign anchors without frame popping
+      const anchors = track?.design?.anchors ?? [];
+      if (track && track.samples.length > 0) {
+        let bestAnchor = anchors[0];
+        let bestDistSq = Infinity;
+        for (let i = 0; i < anchors.length; i++) {
+          const a = anchors[i];
+          const sIdx = Math.floor(((a.t % 1) + 1) % 1 * track.samples.length) % track.samples.length;
+          const sp = track.samples[sIdx];
+          if (!sp) continue;
+          const anchorLat = a.side * 16;
+          const ax = sp.position.x + sp.right.x * anchorLat;
+          const az = sp.position.z + sp.right.z * anchorLat;
+          const dx = ax - p.x;
+          const dz = az - p.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestAnchor = a;
+          }
+        }
+        const isHeli = Math.floor(timeSec / 8) % 3 === 2;
+        if (isHeli) {
+          _camDesiredPos.set(p.x - f.x * 16 + 10, p.y + 18, p.z - f.z * 16 + 8);
+          _camDesiredLook.copy(p).addScaledVector(_carUp, 0.6);
+          const zoomFov = 46;
+          if (Math.abs(zoomFov - this.lastFov) > 0.25) {
+            camera.fov = zoomFov;
+            this.lastFov = zoomFov;
+            camera.updateProjectionMatrix();
+          }
+          camera.position.copy(_camDesiredPos);
+          camera.lookAt(_camDesiredLook);
+          return;
+        }
+        // Use authored corner/facility anchor when within 95 m; otherwise synthesize trackside straight cranes every 110 m
+        if (bestAnchor && bestDistSq <= 95 * 95) {
+          const sp =
+            track.samples[
+              Math.floor(((bestAnchor.t % 1) + 1) % 1 * track.samples.length) % track.samples.length
+            ];
+          if (sp) {
+            const lat = bestAnchor.side * 17;
+            _camDesiredPos.set(
+              sp.position.x + sp.right.x * lat,
+              sp.position.y + 5.6,
+              sp.position.z + sp.right.z * lat
+            );
+            _camDesiredLook.copy(p).addScaledVector(_carUp, 0.6);
+            const zoomFov = THREE.MathUtils.clamp(52 - Math.sqrt(bestDistSq) * 0.2, 26, 52);
+            if (Math.abs(zoomFov - this.lastFov) > 0.25) {
+              camera.fov = zoomFov;
+              this.lastFov = zoomFov;
+              camera.updateProjectionMatrix();
+            }
+            camera.position.copy(_camDesiredPos);
+            camera.lookAt(_camDesiredLook);
+            return;
+          }
+        }
+        // Trackside straight crane 38 m ahead of car along track right/left shoulder
+        const sideSign = Math.floor(timeSec / 10) % 2 === 0 ? 1 : -1;
+        _camDesiredPos
+          .copy(p)
+          .addScaledVector(f, 34)
+          .addScaledVector(_carRight, sideSign * 16.5)
+          .addScaledVector(_carUp, 5.4);
+        _camDesiredLook.copy(p).addScaledVector(_carUp, 0.55);
+        const zoomFov = 34;
+        if (Math.abs(zoomFov - this.lastFov) > 0.25) {
+          camera.fov = zoomFov;
+          this.lastFov = zoomFov;
+          camera.updateProjectionMatrix();
+        }
+        camera.position.copy(_camDesiredPos);
+        camera.lookAt(_camDesiredLook);
+        return;
+      }
+      // Fallback helicopter broadcast angle if track samples are unavailable
+      _camDesiredPos.set(p.x - f.x * 14 + 9, p.y + 14, p.z - f.z * 14 + 7);
+      _camDesiredLook.copy(p).addScaledVector(_carUp, 0.6);
+      camera.position.copy(_camDesiredPos);
+      camera.lookAt(_camDesiredLook);
+      return;
+    }
 
     if (phase === 'home') {
       const dist = isPortrait ? 6.1 * portraitDistMul : isCompactHeight ? 5.8 : 5.45;
@@ -181,17 +299,21 @@ export class CameraRig {
     const speedKmh = Math.abs(speedMs) * 3.6;
     const speedRatio = THREE.MathUtils.clamp(speedKmh / 335, 0, 1);
 
-    const gOffset = computeCockpitGForceOffset({
-      speedMs,
-      throttle,
-      brake,
-      steerAngle,
-      timeSec,
-    });
+    const gOffset = reducedMotion
+      ? { surgeZ: 0, lateralX: 0, apexLookX: 0, buffetY: 0 }
+      : computeCockpitGForceOffset({
+          speedMs,
+          throttle,
+          brake,
+          steerAngle,
+          timeSec,
+        });
     this.smoothSurgeZ = THREE.MathUtils.damp(this.smoothSurgeZ, gOffset.surgeZ, 12, dt);
     this.smoothLatX = THREE.MathUtils.damp(this.smoothLatX, gOffset.lateralX, 12, dt);
     this.smoothApexX = THREE.MathUtils.damp(this.smoothApexX, gOffset.apexLookX, 10, dt);
-    const targetHeaveY = THREE.MathUtils.clamp((throttle * -0.018 + brake * 0.026) * speedRatio, -0.03, 0.038);
+    const targetHeaveY = reducedMotion
+      ? 0
+      : THREE.MathUtils.clamp((throttle * -0.018 + brake * 0.026) * speedRatio, -0.03, 0.038);
     this.smoothHeaveY = THREE.MathUtils.damp(this.smoothHeaveY, targetHeaveY, 10, dt);
 
     const isSupercar = bodyStyle === 'supercar';
@@ -202,7 +324,6 @@ export class CameraRig {
     const minVfov = 42;
 
     if (cameraMode === 'Chase') {
-      // Sim-standard tight chase cam (58-68 deg, crisp tracking, downward apex pitch)
       baseFov = THREE.MathUtils.lerp(58, 68, speedRatio) + tune.fovOffset;
       const targetLatLag = -steerAngle * 0.45;
       this.smoothLatLag = THREE.MathUtils.damp(this.smoothLatLag, targetLatLag, 12, dt);
@@ -220,7 +341,6 @@ export class CameraRig {
       posDamp = 16;
       lookDamp = 20;
     } else if (cameraMode === 'T-Cam') {
-      // Roll-hoop / roof pod TV broadcast camera (58-64 deg, elevated sightline over nose & apex)
       baseFov = THREE.MathUtils.lerp(58, 64, speedRatio) + tune.fovOffset;
       _camDesiredPos
         .copy(p)
@@ -235,22 +355,20 @@ export class CameraRig {
       posDamp = 65;
       lookDamp = 52;
     } else if (cameraMode === 'Cockpit') {
-      // True driver eye-line camera (60-66 deg, G-force lunge & look-to-apex yaw)
       baseFov = THREE.MathUtils.lerp(60, 66, speedRatio) + tune.fovOffset;
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, 0.08 + this.smoothSurgeZ)
-        .addScaledVector(_carUp, (isSupercar ? 0.94 : 0.78) + gOffset.buffetY)
+        .addScaledVector(f, 0.28 + this.smoothSurgeZ)
+        .addScaledVector(_carUp, (isSupercar ? 0.96 : 0.80) + gOffset.buffetY)
         .addScaledVector(_carRight, this.smoothLatX);
       _camDesiredLook
         .copy(p)
         .addScaledVector(f, 24 * tune.lookAheadScale)
-        .addScaledVector(_carUp, isSupercar ? 0.80 : 0.68)
+        .addScaledVector(_carUp, isSupercar ? 0.82 : 0.68)
         .addScaledVector(_carRight, -this.smoothApexX);
       posDamp = 65;
       lookDamp = 55;
     } else {
-      // 'Hood' — clean nose/bonnet speed cam (56-62 deg, crisp braking reference)
       baseFov = THREE.MathUtils.lerp(56, 62, speedRatio) + tune.fovOffset;
       _camDesiredPos
         .copy(p)
@@ -297,10 +415,14 @@ export class CameraRig {
     }
 
     const curbRumbleAmp =
-      onCurb && Math.abs(speedMs) > 16
+      !reducedMotion && onCurb && Math.abs(speedMs) > 16
         ? Math.min(0.028, Math.abs(speedMs) * 0.00038)
         : 0;
-    const totalShake = Math.max(this.shake, curbRumbleAmp);
+    const speedVibrationAmp =
+      !reducedMotion && (cameraMode === 'Cockpit' || cameraMode === 'Hood') && speedKmh > 220
+        ? Math.min(0.009, ((speedKmh - 220) / 140) * 0.008)
+        : 0;
+    const totalShake = reducedMotion ? 0 : Math.max(this.shake, curbRumbleAmp, speedVibrationAmp);
     if (totalShake > 0.001) {
       this.shakePhase += dt;
       const sx =

@@ -4,14 +4,14 @@ export const CAR_ERAS: CarEraSpec[] = [
   {
     id: '2026',
     code: 'JR-26',
-    shortLabel: 'F1 2026',
-    name: 'Formula 1 2026',
-    eraLabel: '2026 F1 Regulation Spec',
+    shortLabel: 'JR-26',
+    name: 'Open-Wheel 2026 (JR-26)',
+    eraLabel: '2026 Open-Wheel Regulation Spec',
     bodyStyle: 'f1',
     summary:
       'Shorter 3,400 mm wheelbase and 1,900 mm width featuring active front & rear low-drag aero, sculpted Venturi tunnels, 18-inch covered wheels, and 350 kW MGU-K hybrid.',
     powertrain: '1.6L V6 + 350 kW MGU-K',
-    tireSpec: '18" F1 Slick (275/375)',
+    tireSpec: '18" Open-Wheel Slick (275/375)',
     massKg: 768,
     topSpeedKmh: 356,
     wheelbaseMm: 3400,

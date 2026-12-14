@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 import { CircuitMeta, TrackSample } from '../types/racing';
 import { SerializedTrackSample, serializeTrackSamples } from '../domain/trackAsset';
 
@@ -39,7 +39,7 @@ function circularSmooth(values: number[], passes = 3): number[] {
   return curr;
 }
 
-function smoothControlPointsXZ(pts: THREE.Vector3[], passes = 1): THREE.Vector3[] {
+function smoothControlPointsXZ(pts: Vector3[], passes = 1): Vector3[] {
   const n = pts.length;
   if (n < 8 || passes <= 0) return pts;
   let curr = pts.map((p) => p.clone());
@@ -59,7 +59,7 @@ function smoothControlPointsXZ(pts: THREE.Vector3[], passes = 1): THREE.Vector3[
 }
 
 export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
-  curve: THREE.CatmullRomCurve3;
+  curve: CatmullRomCurve3;
   samples: TrackSample[];
   totalLength: number;
   minElev: number;
@@ -70,7 +70,7 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
   maxZ: number;
 } {
   const { circuit, rawCoords, elevations } = req;
-  let finalControlPts: THREE.Vector3[];
+  let finalControlPts: Vector3[];
   let minRawElev = 0;
   let elevScale = 1;
 
@@ -82,15 +82,15 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
     }
     minRawElev = minY;
 
-    const prelimVecs = rawPts.map(([x, y, z]) => new THREE.Vector3(x, y - minY, z));
-    const prelimCurve = new THREE.CatmullRomCurve3(prelimVecs, true, 'centripetal', 0.5);
+    const prelimVecs = rawPts.map(([x, y, z]) => new Vector3(x, y - minY, z));
+    const prelimCurve = new CatmullRomCurve3(prelimVecs, true, 'centripetal', 0.5);
     const prelimLen = Math.max(100, prelimCurve.getLength());
     const scaleFactor = (circuit.lengthKm * 1000) / prelimLen;
     elevScale = scaleFactor;
 
     finalControlPts = smoothControlPointsXZ(
       prelimVecs.map(
-        (v) => new THREE.Vector3(v.x * scaleFactor, v.y * scaleFactor + 0.08, v.z * scaleFactor)
+        (v) => new Vector3(v.x * scaleFactor, v.y * scaleFactor + 0.08, v.z * scaleFactor)
       ),
       1
     );
@@ -124,8 +124,8 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
       pts2D = [pts2D[0], ...pts2D.slice(1).reverse()];
     }
 
-    const prelimVectors = pts2D.map((p) => new THREE.Vector3(p.x, 0, p.z));
-    const prelimCurve = new THREE.CatmullRomCurve3(prelimVectors, true, 'centripetal', 0.5);
+    const prelimVectors = pts2D.map((p) => new Vector3(p.x, 0, p.z));
+    const prelimCurve = new CatmullRomCurve3(prelimVectors, true, 'centripetal', 0.5);
     const prelimLen = Math.max(100, prelimCurve.getLength());
     const scaleFactor = (circuit.lengthKm * 1000) / prelimLen;
 
@@ -144,7 +144,7 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
     finalControlPts = smoothControlPointsXZ(
       pts2D.map(
         (p) =>
-          new THREE.Vector3(
+          new Vector3(
             p.x * scaleFactor,
             (p.elev - minRawElev) * elevScale + 0.08,
             p.z * scaleFactor
@@ -156,12 +156,12 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
     throw new Error(`Circuit "${circuit.name}" (${circuit.id}) has no coordinate outline available.`);
   }
 
-  const curve = new THREE.CatmullRomCurve3(finalControlPts, true, 'centripetal', 0.5);
+  const curve = new CatmullRomCurve3(finalControlPts, true, 'centripetal', 0.5);
   const totalLength = curve.getLength();
 
   const SAMPLE_COUNT = 1000;
   const samples: TrackSample[] = [];
-  const up = new THREE.Vector3(0, 1, 0);
+  const up = new Vector3(0, 1, 0);
 
   let minX = Infinity;
   let maxX = -Infinity;
@@ -175,8 +175,8 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
     const s = t * totalLength;
     const position = curve.getPointAt(t);
     const tangent = curve.getTangentAt(t).normalize();
-    const right = new THREE.Vector3().crossVectors(tangent, up).normalize();
-    const normal = new THREE.Vector3().crossVectors(right, tangent).normalize();
+    const right = new Vector3().crossVectors(tangent, up).normalize();
+    const normal = new Vector3().crossVectors(right, tangent).normalize();
 
     if (position.x < minX) minX = position.x;
     if (position.x > maxX) maxX = position.x;
@@ -219,9 +219,9 @@ export function buildTrackGeometryCore(req: TrackPreprocessRequest): {
   for (let i = 0; i < SAMPLE_COUNT; i++) {
     samples[i].curvature = smoothedCurvatures[i];
     const distFromSf = Math.min(samples[i].t, 1 - samples[i].t);
-    const gridFade = THREE.MathUtils.smoothstep(distFromSf, 0.03, 0.08);
+    const gridFade = MathUtils.smoothstep(distFromSf, 0.03, 0.08);
     rawBanks[i] =
-      THREE.MathUtils.clamp(-smoothedCurvatures[i] * bankStrength, -maxBankRad, maxBankRad) * gridFade;
+      MathUtils.clamp(-smoothedCurvatures[i] * bankStrength, -maxBankRad, maxBankRad) * gridFade;
   }
   const smoothedBanks = circularSmooth(rawBanks, 3);
   for (let i = 0; i < SAMPLE_COUNT; i++) {

@@ -14,20 +14,33 @@ import {
   ReplayIncidentMarker,
   ReplayMetadata,
 } from '../simulation/ReplayRecorder';
-import { CarEraId, CircuitMeta, GameMode, LapTracePoint, RaceResultsSummary, TrackData } from '../types/racing';
+import {
+  ChampionshipSeason,
+  getPointsForPosition,
+  QualiSessionResult,
+} from '../domain/championship';
+import { LEADERBOARD_CAVEAT, LeaderboardEntry } from '../input/signalingContract';
+import { CarEraId, CircuitMeta, GameMode, LapTracePoint, RaceResultsSummary, TrackData, WeatherMode } from '../types/racing';
 import { ModalShell } from '../ui/ModalShell';
+import { useSpatialNavigation } from '../ui/spatialNav';
 
 interface RaceResultsModalProps {
   circuit: CircuitMeta;
   loadedTrack?: TrackData | null;
   mode: GameMode;
   carEra?: CarEraId;
+  weather?: WeatherMode;
+  dailyDateKey?: string | null;
   summary: RaceResultsSummary;
   bestLapMs: number | null;
   replayFrames?: ReplayFrame[];
   replayIncidents?: ReplayIncidentMarker[];
   replayBookmarks?: ReplayBookmark[];
   replayMetadata?: ReplayMetadata;
+  qualifyingResult?: QualiSessionResult | null;
+  championshipSeason?: ChampionshipSeason | null;
+  onStartGridFromQuali?: () => void;
+  onNextRound?: () => void;
   onRaceAgain: () => void;
   onBackToPaddock: () => void;
 }
@@ -42,12 +55,18 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
   loadedTrack = null,
   mode,
   carEra = '2026',
+  weather = 'Dry',
+  dailyDateKey = null,
   summary,
   bestLapMs,
   replayFrames = [],
   replayIncidents = [],
   replayBookmarks = [],
   replayMetadata,
+  qualifyingResult = null,
+  championshipSeason = null,
+  onStartGridFromQuali,
+  onNextRound,
   onRaceAgain,
   onBackToPaddock,
 }) => {
@@ -58,6 +77,39 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
   const [replayIdx, setReplayIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speedMult, setSpeedMult] = useState<0.5 | 1 | 2>(1);
+  const modalBodyRef = useRef<HTMLDivElement | null>(null);
+  const [driverTag, setDriverTag] = useState('DRV');
+  const [boardEntries, setBoardEntries] = useState<LeaderboardEntry[]>([]);
+  const [boardStatus, setBoardStatus] = useState<'idle' | 'loading' | 'submitting' | 'submitted' | 'offline'>('idle');
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [copiedDaily, setCopiedDaily] = useState(false);
+
+  useSpatialNavigation({
+    containerRef: modalBodyRef,
+    enabled: true,
+    onBack: onBackToPaddock,
+  });
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({ circuitId: circuit.id });
+    if (dailyDateKey) params.set('dailyKey', dailyDateKey);
+    setBoardStatus('loading');
+    fetch(`/api/leaderboard?${params.toString()}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('unavailable'))))
+      .then((data: { entries?: LeaderboardEntry[] }) => {
+        if (!active) return;
+        setBoardEntries(Array.isArray(data.entries) ? data.entries : []);
+        setBoardStatus('idle');
+      })
+      .catch(() => {
+        if (!active) return;
+        setBoardStatus('offline');
+      });
+    return () => {
+      active = false;
+    };
+  }, [circuit.id, dailyDateKey]);
 
   useEffect(() => {
     setReplayIdx(0);
@@ -598,7 +650,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
       backdropClass="bg-black/55"
       onClose={onBackToPaddock}
     >
-      <div className="p-4 sm:p-7 overflow-y-auto gorace-scroll">
+      <div ref={modalBodyRef} className="p-4 sm:p-7 overflow-y-auto gorace-scroll">
         <div className="flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
             <div className="text-[10px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
@@ -636,36 +688,18 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
 
         {/* Session Telemetry Breakdown */}
         <div className="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-          <div className="rounded-[14px] bg-white/60 p-3">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Top Speed</div>
-            <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
-              {summary.topSpeedKmh} <span className="text-[11px] font-normal">km/h</span>
+          {[
+            { label: 'Top Speed', val: <>{summary.topSpeedKmh} <span className="text-[11px] font-normal">km/h</span></> },
+            { label: 'Overtakes', val: `+${summary.overtakes}` },
+            { label: 'Pit Stops', val: summary.pitStops },
+            { label: 'Tire Life', val: `${summary.remainingTireWear}%` },
+            { label: 'Penalties', val: `+${summary.penaltySeconds ?? 0}s` },
+          ].map((c) => (
+            <div key={c.label} className="rounded-[14px] bg-white/60 p-3">
+              <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">{c.label}</div>
+              <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">{c.val}</div>
             </div>
-          </div>
-          <div className="rounded-[14px] bg-white/60 p-3">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Overtakes</div>
-            <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
-              +{summary.overtakes}
-            </div>
-          </div>
-          <div className="rounded-[14px] bg-white/60 p-3">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Pit Stops</div>
-            <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
-              {summary.pitStops}
-            </div>
-          </div>
-          <div className="rounded-[14px] bg-white/60 p-3">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Tire Life</div>
-            <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
-              {summary.remainingTireWear}%
-            </div>
-          </div>
-          <div className="rounded-[14px] bg-white/60 p-3">
-            <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">Penalties</div>
-            <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">
-              +{summary.penaltySeconds ?? 0}s
-            </div>
-          </div>
+          ))}
         </div>
 
         {/* Reaction, Limits & Theoretical Best Row */}
@@ -858,84 +892,301 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
           </div>
         )}
 
-        {mode === 'grandprix' && standings.length > 0 && (
-          <div className="mt-4 max-h-[220px] overflow-y-auto gorace-scroll rounded-[14px] bg-white/55 divide-y divide-black/[0.06]">
-            {standings.map((row) => (
-              <div
-                key={row.id}
-                className={`px-4 py-2 flex items-center justify-between text-[13px] ${
-                  row.isPlayer ? 'bg-white font-semibold' : ''
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="w-6 text-right font-mono-tabular text-[#5b6269]">
-                    {row.position}
-                  </span>
-                  <span
-                    className="w-1.5 h-4 rounded-full"
-                    style={{ backgroundColor: row.color }}
-                  />
-                  <span>{row.name}</span>
+        {qualifyingResult && (
+          <div className="mt-4 rounded-[14px] bg-white/75 p-4 border border-black/[0.07]">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#5b6269] font-semibold">
+                  Qualifying Classification
                 </div>
-                <span className="font-mono-tabular text-[12px] text-[#4c5258]">
-                  {row.position === 1
-                    ? row.finishTimeMs
-                      ? formatLapTime(row.finishTimeMs)
-                      : 'Leader'
-                    : `+${row.gapSeconds.toFixed(2)}s`}
-                  {row.penaltySeconds && row.penaltySeconds > 0 ? ` (+${row.penaltySeconds}s)` : ''}
-                </span>
+                <div className="text-[14px] font-bold text-[#1a1d20]">
+                  Grid Slot P{qualifyingResult.playerPosition} · {formatLapTime(qualifyingResult.playerLapMs)}
+                </div>
               </div>
-            ))}
+              {onStartGridFromQuali && (
+                <button
+                  type="button"
+                  onClick={onStartGridFromQuali}
+                  className="px-4 min-h-[40px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[12.5px] font-semibold cursor-pointer"
+                >
+                  Start Grand Prix Grid →
+                </button>
+              )}
+            </div>
+            <div className="max-h-[180px] overflow-y-auto divide-y divide-black/[0.06] rounded-[10px] bg-white/65">
+              {qualifyingResult.entries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={`px-3 py-1.5 flex items-center justify-between text-[12.5px] ${
+                    entry.isPlayer ? 'bg-rose-50/90 font-semibold' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-6 text-right font-mono-tabular text-[#5b6269]">P{entry.position}</span>
+                    <span className="w-1.5 h-3.5 rounded-full" style={{ backgroundColor: entry.color }} />
+                    <span>{entry.name}</span>
+                  </div>
+                  <span className="font-mono-tabular text-[12px] text-[#3d4349]">
+                    {entry.position === 1 ? formatLapTime(entry.bestLapMs) : `+${(entry.gapMs / 1000).toFixed(3)}s`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!qualifyingResult && mode === 'grandprix' && standings.length > 0 && (
+          <div className="mt-4 max-h-[220px] overflow-y-auto gorace-scroll rounded-[14px] bg-white/55 divide-y divide-black/[0.06]">
+            {standings.map((row) => {
+              const pts = getPointsForPosition(row.position);
+              return (
+                <div
+                  key={row.id}
+                  className={`px-4 py-2 flex items-center justify-between text-[13px] ${
+                    row.isPlayer ? 'bg-white font-semibold' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="w-6 text-right font-mono-tabular text-[#5b6269]">
+                      {row.position}
+                    </span>
+                    <span
+                      className="w-1.5 h-4 rounded-full"
+                      style={{ backgroundColor: row.color }}
+                    />
+                    <span>{row.name}</span>
+                  </div>
+                  <div className="flex items-center gap-3 font-mono-tabular text-[12px] text-[#4c5258]">
+                    {pts > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-black/[0.06] text-[#1a1d20] text-[10.5px] font-semibold">
+                        +{pts} pts
+                      </span>
+                    )}
+                    <span>
+                      {row.position === 1
+                        ? row.finishTimeMs
+                          ? formatLapTime(row.finishTimeMs)
+                          : 'Leader'
+                        : `+${row.gapSeconds.toFixed(2)}s`}
+                      {row.penaltySeconds && row.penaltySeconds > 0 ? ` (+${row.penaltySeconds}s)` : ''}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!qualifyingResult && championshipSeason && (
+          <div className="mt-4 rounded-[14px] bg-white/75 p-4 border border-black/[0.07]">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#5b6269] font-semibold">
+                  {championshipSeason.title} · Round {Math.min(championshipSeason.currentRoundIndex, championshipSeason.totalRounds)} / {championshipSeason.totalRounds}
+                </div>
+                <div className="text-[14px] font-bold text-[#1a1d20]">
+                  {championshipSeason.completed ? 'Championship Final Standings' : 'Drivers Standings'}
+                </div>
+              </div>
+              {!championshipSeason.completed && onNextRound && (
+                <button
+                  type="button"
+                  onClick={onNextRound}
+                  className="px-4 min-h-[40px] rounded-full bg-[#1a1d20] hover:bg-black text-white text-[12.5px] font-semibold cursor-pointer"
+                >
+                  Next Round →
+                </button>
+              )}
+            </div>
+            <div className="max-h-[175px] overflow-y-auto divide-y divide-black/[0.06] rounded-[10px] bg-white/65">
+              {championshipSeason.standings.map((drv, i) => {
+                const leaderPts = championshipSeason.standings[0]?.points ?? 0;
+                const gapPts = leaderPts - drv.points;
+                return (
+                  <div
+                    key={drv.id}
+                    className={`px-3 py-1.5 flex items-center justify-between text-[12.5px] ${
+                      drv.isPlayer ? 'bg-rose-50/90 font-semibold' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-6 text-right font-mono-tabular text-[#5b6269]">P{i + 1}</span>
+                      <span className="w-1.5 h-3.5 rounded-full" style={{ backgroundColor: drv.color }} />
+                      <span>{drv.name}</span>
+                      {drv.wins > 0 && (
+                        <span className="text-[10px] text-[#5b6269]">({drv.wins}W)</span>
+                      )}
+                    </div>
+                    <span className="font-mono-tabular text-[12px] text-[#1a1d20]">
+                      {drv.points} pts {i > 0 ? `(-${gapPts})` : '· Leader'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Honour-System Unverified Leaderboard */}
+        {!qualifyingResult && (
+          <div className="mt-4 rounded-[14px] bg-white/70 p-3.5 border border-black/[0.08] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#5b6269]">
+                  Global Board · Unverified (Honour System)
+                  {dailyDateKey ? ` · Daily ${dailyDateKey}` : ''}
+                </div>
+                <p className="text-[10.5px] text-[#555b62] mt-0.5">{LEADERBOARD_CAVEAT}</p>
+              </div>
+              {dailyDateKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = `${window.location.origin}/?daily=${dailyDateKey}`;
+                    void navigator.clipboard?.writeText(url).catch(() => {});
+                    setCopiedDaily(true);
+                    window.setTimeout(() => setCopiedDaily(false), 1800);
+                  }}
+                  className="px-3 min-h-[34px] rounded-lg bg-black/[0.07] hover:bg-black/[0.13] text-[11px] font-medium cursor-pointer"
+                >
+                  {copiedDaily ? 'Daily Link Copied' : 'Copy Daily Link'}
+                </button>
+              )}
+            </div>
+
+            {(bestLapMs ?? lastLapMs) !== null && boardStatus !== 'offline' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  maxLength={12}
+                  value={driverTag}
+                  onChange={(e) => setDriverTag(e.target.value.toUpperCase())}
+                  placeholder="TAG"
+                  aria-label="Driver Tag (3-12 characters)"
+                  className="w-28 px-2.5 min-h-[36px] rounded-lg bg-white border border-black/15 font-mono-tabular text-[12px] uppercase"
+                />
+                <button
+                  type="button"
+                  disabled={boardStatus === 'submitting' || boardStatus === 'submitted'}
+                  onClick={() => {
+                    const lapMs = summary.lapTimeMs ?? bestLapMs;
+                    if (!lapMs) return;
+                    setBoardError(null);
+                    setBoardStatus('submitting');
+                    fetch('/api/leaderboard', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        circuitId: circuit.id,
+                        driverTag,
+                        lapTimeMs: lapMs,
+                        carEra,
+                        weather,
+                        dailyKey: dailyDateKey ?? undefined,
+                        trace: primaryTrace.slice(0, 60).map((p) => ({
+                          t: Number(p.tNorm.toFixed(3)),
+                          s: Math.round(p.speedKmh),
+                        })),
+                      }),
+                    })
+                      .then(async (res) => {
+                        const payload = (await res.json()) as {
+                          ok?: boolean;
+                          error?: string;
+                          entries?: LeaderboardEntry[];
+                        };
+                        if (!res.ok || !payload.ok) {
+                          throw new Error(payload.error ?? 'Submission rejected');
+                        }
+                        if (Array.isArray(payload.entries)) setBoardEntries(payload.entries);
+                        setBoardStatus('submitted');
+                      })
+                      .catch((err: Error) => {
+                        setBoardError(err.message || 'Unable to submit lap');
+                        setBoardStatus('idle');
+                      });
+                  }}
+                  className="px-3.5 min-h-[36px] rounded-lg bg-[#1a1d20] hover:bg-black disabled:opacity-50 text-white text-[11.5px] font-semibold cursor-pointer"
+                >
+                  {boardStatus === 'submitted'
+                    ? 'Submitted'
+                    : boardStatus === 'submitting'
+                      ? 'Submitting…'
+                      : `Submit ${formatLapTime(summary.lapTimeMs ?? bestLapMs)}`}
+                </button>
+                {boardError && <span className="text-[11px] text-red-600">{boardError}</span>}
+              </div>
+            )}
+
+            {boardStatus === 'offline' ? (
+              <div className="text-[11.5px] text-[#555b62]">
+                Leaderboard unavailable offline — local lap record remains saved.
+              </div>
+            ) : boardEntries.length > 0 ? (
+              <div className="max-h-[125px] overflow-y-auto divide-y divide-black/[0.06] rounded-[10px] bg-white/75 text-[11.5px]">
+                {boardEntries.slice(0, 8).map((entry, idx) => (
+                  <div key={entry.id} className="px-3 py-1.5 flex items-center justify-between">
+                    <div className="flex items-center gap-2 font-mono-tabular">
+                      <span className="text-[#5b6269] w-5">#{idx + 1}</span>
+                      <span className="font-semibold text-[#1a1d20]">{entry.driverTag}</span>
+                      <span className="text-[10.5px] text-[#5b6269]">
+                        {entry.carEra} · {entry.weather}
+                      </span>
+                    </div>
+                    <span className="font-mono-tabular font-semibold text-[#1a1d20]">
+                      {formatLapTime(entry.lapTimeMs)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-[11px] text-[#5b6269]">
+                {boardStatus === 'loading' ? 'Loading times…' : 'No honour-system laps posted yet.'}
+              </div>
+            )}
           </div>
         )}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            {primaryTrace.length >= 2 && (
-              <button
-                type="button"
-                onClick={() =>
-                  triggerCsvDownload(
-                    `jack-race-telemetry-${circuit.id}.csv`,
-                    exportLapTraceCsv(
-                      circuit.id,
-                      carEra,
-                      primaryTrace
-                    )
-                  )
-                }
-                className="px-4 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
-            )}
-            {replayFrames.length > 0 && replayMetadata && (
-              <button
-                type="button"
-                onClick={() =>
-                  triggerJsonDownload(
-                    `jack-race-replay-${circuit.id}.json`,
-                    exportReplayBundle(replayMetadata, replayIncidents, replayFrames)
-                  )
-                }
-                className="px-4 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export Replay</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() =>
-                triggerJsonDownload('jack-race-profile.json', exportProfileBundle())
-              }
-              className="px-4 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export Profile</span>
-            </button>
+            {[
+              primaryTrace.length >= 2
+                ? {
+                    label: 'Export CSV',
+                    onClick: () =>
+                      triggerCsvDownload(
+                        `jack-race-telemetry-${circuit.id}.csv`,
+                        exportLapTraceCsv(circuit.id, carEra, primaryTrace)
+                      ),
+                  }
+                : null,
+              replayFrames.length > 0 && replayMetadata
+                ? {
+                    label: 'Export Replay',
+                    onClick: () =>
+                      triggerJsonDownload(
+                        `jack-race-replay-${circuit.id}.json`,
+                        exportReplayBundle(replayMetadata, replayIncidents, replayFrames)
+                      ),
+                  }
+                : null,
+              {
+                label: 'Export Profile',
+                onClick: () => triggerJsonDownload('jack-race-profile.json', exportProfileBundle()),
+              },
+            ]
+              .filter((b): b is { label: string; onClick: () => void } => Boolean(b))
+              .map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  onClick={b.onClick}
+                  className="px-4 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{b.label}</span>
+                </button>
+              ))}
           </div>
 
           <div className="flex items-center gap-3">
@@ -946,13 +1197,31 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
             >
               Back to Paddock
             </button>
-            <button
-              type="button"
-              onClick={onRaceAgain}
-              className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
-            >
-              Race Again ↵
-            </button>
+            {qualifyingResult && onStartGridFromQuali ? (
+              <button
+                type="button"
+                onClick={onStartGridFromQuali}
+                className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+              >
+                Start Grid P{qualifyingResult.playerPosition} ↵
+              </button>
+            ) : !qualifyingResult && championshipSeason && !championshipSeason.completed && onNextRound ? (
+              <button
+                type="button"
+                onClick={onNextRound}
+                className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+              >
+                Next Round ↵
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onRaceAgain}
+                className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+              >
+                Race Again ↵
+              </button>
+            )}
           </div>
         </div>
       </div>

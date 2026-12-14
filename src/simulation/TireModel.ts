@@ -59,8 +59,12 @@ export function getSurfaceBaseFriction(surface: SurfaceMaterial, weather: Weathe
       return 0.78 - wetAmt * 0.22;
     case 'grass':
       return 0.58 - wetAmt * 0.14;
+    case 'dirt':
+      return 0.62 - wetAmt * 0.14;
     case 'gravel':
       return 0.46;
+    case 'sand':
+      return 0.40;
   }
 }
 
@@ -69,6 +73,7 @@ export interface TireEvalOptions {
   relaxedSlipRatio?: number;
   brakeTempC?: number;
   brakeCmd?: number;
+  tirePeakGripScale?: number;
 }
 
 export interface TireEvalResult {
@@ -238,6 +243,7 @@ export function evaluateTirePatch(
   const punctureMult = punctureActive ? 0.42 : 1.0;
   const loadSensitivityMult = computeLoadSensitiveFactor(normalLoadN);
 
+  const gripScale = options?.tirePeakGripScale ?? 1.0;
   const effectiveMu =
     spec.baseGripMult *
     thermalGrip *
@@ -246,13 +252,24 @@ export function evaluateTirePatch(
     surfaceMu *
     groovedEraTrim *
     punctureMult *
-    loadSensitivityMult;
+    loadSensitivityMult *
+    gripScale;
 
   // Wear accumulation accelerates on curbs, gravel, lockups, and overheating
   const overTempPenalty = nextTempC > spec.maxTempC ? 1 + (nextTempC - spec.maxTempC) * 0.03 : 1.0;
   const slipStress = 1 + Math.min(2.6, (Math.abs(relaxedSlipAngleRad) * 4.5 + Math.abs(relaxedSlipRatio) * 5.0));
   const surfaceWearMult =
-    surface === 'curb' ? 1.35 : surface === 'gravel' ? 2.4 : surface === 'grass' ? 1.45 : 1.0;
+    surface === 'curb'
+      ? 1.35
+      : surface === 'gravel'
+        ? 2.4
+        : surface === 'sand'
+          ? 2.1
+          : surface === 'dirt'
+            ? 1.65
+            : surface === 'grass'
+              ? 1.45
+              : 1.0;
   const speedRatio = Math.min(1.25, speedMs / 65);
   const wearDelta =
     spec.baseWearRatePerSec *
@@ -271,7 +288,12 @@ export function evaluateTirePatch(
   const scale = combMag > 1 ? 1 / combMag : 1;
 
   const combinedFxN = peakForceN * rawFxRatio * scale;
-  const latFloorScale = surface === 'grass' || surface === 'gravel' || surface === 'puddle' ? 0.30 : 0.54;
+  const latFloorScale =
+    surface === 'grass' || surface === 'gravel' || surface === 'sand' || surface === 'puddle'
+      ? 0.30
+      : surface === 'dirt'
+        ? 0.42
+        : 0.54;
   const combinedFyN = peakForceN * rawFyRatio * Math.max(latFloorScale, scale);
 
   const peakWindowPct = Math.round(Math.max(0, Math.min(100, (1 - Math.abs(tempDiff) / 38) * 100)));

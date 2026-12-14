@@ -25,7 +25,8 @@ export function classifyWheelSurface(
   weather: WeatherMode,
   trackCurvature: number,
   s: number,
-  designSample?: TrackDesignSample
+  designSample?: TrackDesignSample,
+  biome?: string
 ): SurfaceMaterial {
   const halfWidth = designSample
     ? lateralOffsetM < 0
@@ -87,19 +88,20 @@ export function classifyWheelSurface(
     return 'curb';
   }
 
+  const isDesert = biome === 'desert';
   if (absLat <= halfWidth + curbWidth + runoffWidth) {
-    if (runoffType === 'gravel') return 'gravel';
-    if (runoffType === 'grass') return 'grass';
+    if (runoffType === 'gravel') return isDesert ? 'sand' : 'gravel';
+    if (runoffType === 'grass') return isDesert ? 'dirt' : 'grass';
     if (runoffType === 'asphalt' || runoffType === 'street_apron') return 'runoff';
     const inOuterGravelTrap =
       Math.abs(trackCurvature) > 0.0056 && lateralOffsetM * trackCurvature < 0;
-    return inOuterGravelTrap ? 'gravel' : 'runoff';
+    return inOuterGravelTrap ? (isDesert ? 'sand' : 'gravel') : 'runoff';
   }
 
   if (absLat <= halfWidth + curbWidth + runoffWidth + 1.8) {
-    return runoffType === 'street_apron' ? 'runoff' : 'grass';
+    return runoffType === 'street_apron' ? 'runoff' : isDesert ? 'dirt' : 'grass';
   }
-  return runoffType === 'street_apron' ? 'runoff' : 'gravel';
+  return runoffType === 'street_apron' ? 'runoff' : isDesert ? 'sand' : 'gravel';
 }
 
 function wrapRatioDist(a: number, b: number): number {
@@ -195,6 +197,7 @@ export function evaluateWheelCornerSurface(params: {
   localOffsetRightM: number;
   weather: WeatherMode;
   curvature: number;
+  biome?: string;
   out: WheelCornerSampleResult;
 }): void {
   const {
@@ -206,6 +209,7 @@ export function evaluateWheelCornerSurface(params: {
     localOffsetRightM,
     weather,
     curvature,
+    biome,
     out,
   } = params;
 
@@ -230,7 +234,7 @@ export function evaluateWheelCornerSurface(params: {
     return;
   }
 
-  const surface = classifyWheelSurface(wheelLat, weather, curvature, wheelS, dsgn);
+  const surface = classifyWheelSurface(wheelLat, weather, curvature, wheelS, dsgn, biome);
   out.surface = surface;
   out.inPitCorridor = false;
 
@@ -248,8 +252,12 @@ export function evaluateWheelCornerSurface(params: {
         ? Math.max(0, Math.sin(wheelS * 1.45)) * 0.042
         : Math.abs(Math.sin(wheelS * 3.8)) * 0.011;
     out.curbLiftM = Math.max(0, ch * ramp + serration);
+  } else if (surface === 'sand') {
+    out.curbLiftM = Math.sin(wheelS * 4.4 + wheelLat * 2.8) * 0.022;
   } else if (surface === 'gravel') {
     out.curbLiftM = Math.sin(wheelS * 5.2 + wheelLat * 3.1) * 0.018;
+  } else if (surface === 'dirt') {
+    out.curbLiftM = Math.sin(wheelS * 3.6 + wheelLat * 2.5) * 0.015;
   } else if (surface === 'grass') {
     out.curbLiftM = Math.sin(wheelS * 3.1 + wheelLat * 2.4) * 0.012;
   } else {

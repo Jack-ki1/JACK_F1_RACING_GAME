@@ -86,414 +86,78 @@ interface CircuitOverride {
   runoffTint?: number;
 }
 
-const REAL_CIRCUIT_OVERRIDES: Record<string, CircuitOverride> = {
-  'au-1953': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasWater: true,
-    hasPalms: true,
-    hasPines: false,
-    hasBroadleaf: true,
-    ridgeScale: 0.36,
-    treeLineOffset: 165,
-    cVerge: '#6b7544',
-    cMid: '#787b45',
-    cLush: '#385226',
-    cRock: '#8a8272',
-    cRidge: '#6a6858',
-    waterColor: 0x105572,
-    vergeTint: 0xdfe4c8,
-    runoffTint: 0xdbeafe,
-  },
-  'es-1991': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.06,
-    treeLineOffset: 180,
-    cVerge: '#84784c',
-    cMid: '#827e4c',
-    cLush: '#425529',
-    cRock: '#9c8a72',
-    cRidge: '#7c6d59',
-    vergeTint: 0xdfd4b6,
-    runoffTint: 0xfecaca,
-  },
-  'ca-1978': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasWater: true,
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.38,
-    treeLineOffset: 170,
-    cVerge: '#54683d',
-    cMid: '#4c6d36',
-    cLush: '#294c24',
-    cRock: '#6f757b',
-    cRidge: '#555e66',
-    waterColor: 0x0d4c68,
-    vergeTint: 0xdbe6d5,
-    runoffTint: 0xe2e8f0,
-  },
-  'hu-1986': {
-    biome: 'parkland',
-    buildingStyle: 'historic',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.92,
-    treeLineOffset: 175,
-    cVerge: '#867b4c',
-    cMid: '#827f4e',
-    cLush: '#425426',
-    cRock: '#93846c',
-    cRidge: '#746a56',
-    vergeTint: 0xded5b0,
-    runoffTint: 0xe2e8f0,
-  },
-  'it-1953': {
-    biome: 'alpine',
-    buildingStyle: 'historic',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.04,
-    treeLineOffset: 175,
-    snowLineOffset: 9999,
-    snowStrength: 0,
-    cVerge: '#647340',
-    cMid: '#587038',
-    cLush: '#2e4e24',
-    cRock: '#857e72',
-    cRidge: '#67685c',
-    vergeTint: 0xe2ebd5,
-    runoffTint: 0xdcfce7,
-  },
-  'br-1940': {
-    biome: 'alpine',
-    buildingStyle: 'historic',
-    hasWater: true,
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.96,
-    treeLineOffset: 175,
-    snowLineOffset: 9999,
-    snowStrength: 0,
-    cVerge: '#5f6c3d',
-    cMid: '#4c6d32',
-    cLush: '#264b20',
-    cRock: '#756b60',
-    cRidge: '#585b4d',
-    waterColor: 0x104c5a,
-    vergeTint: 0xd9e4cb,
-    runoffTint: 0xfef08a,
-  },
-  'mc-1929': {
-    biome: 'street',
-    buildingStyle: 'historic',
-    hasWater: true,
-    hasPalms: true,
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.18,
-    treeLineOffset: 135,
-    cVerge: '#444b52',
-    cMid: '#5c6a4a',
-    cLush: '#385230',
-    cRock: '#b6ad9c',
-    cRidge: '#988f7e',
-    waterColor: 0x0a5e7e,
-    vergeTint: 0x868d94,
-    runoffTint: 0xfecaca,
-  },
-  'it-1922': {
-    biome: 'parkland',
-    buildingStyle: 'historic',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.42,
-    treeLineOffset: 195,
-    cVerge: '#626d3c',
-    cMid: '#767a44',
-    cLush: '#344c22',
-    cRock: '#7c7b70',
-    cRidge: '#626557',
-    vergeTint: 0xdfe6cc,
-    runoffTint: 0xdcfce7,
-  },
-  'at-1969': {
-    biome: 'alpine',
-    buildingStyle: 'modern',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.58,
-    treeLineOffset: 145,
-    snowLineOffset: 245,
-    snowStrength: 0.72,
-    cVerge: '#546938',
-    cMid: '#48682f',
-    cLush: '#23451c',
-    cRock: '#6e747a',
-    cRidge: '#575e66',
-    vergeTint: 0xdcebd2,
-    runoffTint: 0xe0f2fe,
-  },
-  'gb-1948': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.44,
-    treeLineOffset: 195,
-    cVerge: '#6b7240',
-    cMid: '#7e7d4a',
-    cLush: '#3d5426',
-    cRock: '#807e76',
-    cRidge: '#66675a',
-    vergeTint: 0xe2e6cc,
-    runoffTint: 0xe2e8f0,
-  },
-  'be-1925': {
-    biome: 'alpine',
-    buildingStyle: 'historic',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.54,
-    treeLineOffset: 150,
-    snowLineOffset: 310,
-    snowStrength: 0.25,
-    cVerge: '#3e542e',
-    cMid: '#2f4e25',
-    cLush: '#1a3616',
-    cRock: '#595f64',
-    cRidge: '#444b50',
-    vergeTint: 0xcfdcc6,
-    runoffTint: 0xfef08a,
-  },
-  'jp-1962': {
-    biome: 'alpine',
-    buildingStyle: 'modern',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.06,
-    treeLineOffset: 165,
-    snowLineOffset: 285,
-    snowStrength: 0.35,
-    cVerge: '#4c5f36',
-    cMid: '#3b5c2c',
-    cLush: '#213f1c',
-    cRock: '#65696f',
-    cRidge: '#4e545c',
-    vergeTint: 0xdce6d4,
-    runoffTint: 0xdbeafe,
-  },
-  'bh-2002': {
-    biome: 'desert',
-    buildingStyle: 'desert',
-    hasPalms: true,
-    ridgeScale: 0.72,
-    treeLineOffset: 75,
-    cVerge: '#ad9169',
-    cMid: '#c6a779',
-    cLush: '#9e7d50',
-    cRock: '#866b4c',
-    cRidge: '#735a3e',
-    vergeTint: 0xceb896,
-    runoffTint: 0xfef3c7,
-  },
-  'cn-2004': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasWater: true,
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.44,
-    treeLineOffset: 180,
-    cVerge: '#556542',
-    cMid: '#486238',
-    cLush: '#2d4824',
-    cRock: '#6a6f74',
-    cRidge: '#52595b',
-    waterColor: 0x165263,
-    vergeTint: 0xd6decb,
-    runoffTint: 0xfecaca,
-  },
-  'sg-2008': {
-    biome: 'street',
-    buildingStyle: 'tropical',
-    hasWater: true,
-    hasPalms: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.45,
-    treeLineOffset: 160,
-    cVerge: '#344149',
-    cMid: '#3a5738',
-    cLush: '#1e4022',
-    cRock: '#59636e',
-    cRidge: '#414c58',
-    waterColor: 0x0a4966,
-    vergeTint: 0x67727c,
-    runoffTint: 0xe2e8f0,
-  },
-  'ae-2009': {
-    biome: 'desert',
-    buildingStyle: 'desert',
-    hasWater: true,
-    hasPalms: true,
-    ridgeScale: 0.56,
-    treeLineOffset: 80,
-    cVerge: '#a9916d',
-    cMid: '#c7af88',
-    cLush: '#9d8259',
-    cRock: '#8b7355',
-    cRidge: '#756046',
-    waterColor: 0x0b6d85,
-    vergeTint: 0xcab698,
-    runoffTint: 0xbae6fd,
-  },
-  'us-2012': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasPines: false,
-    hasBroadleaf: true,
-    ridgeScale: 0.92,
-    treeLineOffset: 160,
-    cVerge: '#847e4f',
-    cMid: '#767543',
-    cLush: '#49582a',
-    cRock: '#b6a88a',
-    cRidge: '#978a70',
-    vergeTint: 0xd9cfa8,
-    runoffTint: 0xbfdbfe,
-  },
-  'mx-1962': {
-    biome: 'parkland',
-    buildingStyle: 'modern',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 1.12,
-    treeLineOffset: 170,
-    snowLineOffset: 295,
-    snowStrength: 0.35,
-    cVerge: '#726b49',
-    cMid: '#5f683a',
-    cLush: '#3a4f28',
-    cRock: '#7a7068',
-    cRidge: '#5e5854',
-    vergeTint: 0xd4cbb0,
-    runoffTint: 0xdcfce7,
-  },
-  'az-2016': {
-    biome: 'street',
-    buildingStyle: 'historic',
-    hasWater: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.62,
-    treeLineOffset: 150,
-    cVerge: '#54534e',
-    cMid: '#6e6553',
-    cLush: '#4a4e37',
-    cRock: '#b8a27c',
-    cRidge: '#988564',
-    waterColor: 0x0f4964,
-    vergeTint: 0x8e8678,
-    runoffTint: 0xe2e8f0,
-  },
-  'sa-2021': {
-    biome: 'street',
-    buildingStyle: 'tropical',
-    hasWater: true,
-    hasPalms: true,
-    ridgeScale: 0.42,
-    treeLineOffset: 90,
-    cVerge: '#7a7568',
-    cMid: '#baa786',
-    cLush: '#968362',
-    cRock: '#8d7d66',
-    cRidge: '#736552',
-    waterColor: 0x0b6c88,
-    vergeTint: 0x9b9282,
-    runoffTint: 0xd1fae5,
-  },
-  'qa-2004': {
-    biome: 'desert',
-    buildingStyle: 'desert',
-    hasPalms: true,
-    ridgeScale: 0.6,
-    treeLineOffset: 75,
-    cVerge: '#a88d65',
-    cMid: '#bfa274',
-    cLush: '#97784d',
-    cRock: '#826749',
-    cRidge: '#6d553a',
-    vergeTint: 0xc9b28d,
-    runoffTint: 0xfde68a,
-  },
-  'nl-1948': {
-    biome: 'parkland',
-    buildingStyle: 'historic',
-    hasWater: true,
-    hasPines: false,
-    hasBroadleaf: true,
-    ridgeScale: 0.72,
-    treeLineOffset: 95,
-    cVerge: '#948d5d',
-    cMid: '#9f9962',
-    cLush: '#627644',
-    cRock: '#bca579',
-    cRidge: '#c5ad80',
-    waterColor: 0x164a63,
-    vergeTint: 0xd6c8a2,
-    runoffTint: 0xfed7aa,
-  },
-  'us-2022': {
-    biome: 'street',
-    buildingStyle: 'tropical',
-    hasWater: true,
-    hasPalms: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.3,
-    treeLineOffset: 170,
-    cVerge: '#445448',
-    cMid: '#486b42',
-    cLush: '#2a4d29',
-    cRock: '#7a807e',
-    cRidge: '#5d6664',
-    waterColor: 0x0e6e86,
-    vergeTint: 0x8aa296,
-    runoffTint: 0xa5f3fc,
-  },
-  'us-2023': {
-    biome: 'street',
-    buildingStyle: 'neon',
-    hasPines: false,
-    hasBroadleaf: false,
-    ridgeScale: 0.88,
-    treeLineOffset: 120,
-    cVerge: '#48454b',
-    cMid: '#947c64',
-    cLush: '#6f5c4a',
-    cRock: '#856c5c',
-    cRidge: '#6b554a',
-    vergeTint: 0x76707a,
-    runoffTint: 0xf5d0fe,
-  },
-  'es-2026': {
-    biome: 'street',
-    buildingStyle: 'modern',
-    hasPines: true,
-    hasBroadleaf: true,
-    ridgeScale: 0.78,
-    treeLineOffset: 165,
-    cVerge: '#6b6750',
-    cMid: '#766f46',
-    cLush: '#4a542f',
-    cRock: '#8d8272',
-    cRidge: '#70675a',
-    vergeTint: 0x9b9582,
-    runoffTint: 0xfecaca,
-  },
+// Bitflags for flora/water: 1=water, 2=palms, 4=pines, 8=broadleaf
+type CircuitTuple = [
+  VenueBiome,
+  VenueBuildingStyle,
+  number, // flags: 1=water,2=palms,4=pines,8=broadleaf
+  number, // ridgeScale
+  number, // treeLineOffset
+  string, // cVerge
+  string, // cMid
+  string, // cLush
+  string, // cRock
+  string, // cRidge
+  number, // vergeTint
+  number, // runoffTint
+  number?, // waterColor
+  number?, // snowLineOffset
+  number?, // snowStrength
+];
+
+const CIRCUIT_OVERRIDE_TUPLES: Record<string, CircuitTuple> = {
+  'au-1953': ['parkland', 'modern', 11, 0.36, 165, '#6b7544', '#787b45', '#385226', '#8a8272', '#6a6858', 0xdfe4c8, 0xdbeafe, 0x105572],
+  'es-1991': ['parkland', 'modern', 12, 1.06, 180, '#84784c', '#827e4c', '#425529', '#9c8a72', '#7c6d59', 0xdfd4b6, 0xfecaca],
+  'ca-1978': ['parkland', 'modern', 13, 0.38, 170, '#54683d', '#4c6d36', '#294c24', '#6f757b', '#555e66', 0xdbe6d5, 0xe2e8f0, 0x0d4c68],
+  'hu-1986': ['parkland', 'historic', 12, 0.92, 175, '#867b4c', '#827f4e', '#425426', '#93846c', '#746a56', 0xded5b0, 0xe2e8f0],
+  'it-1953': ['alpine', 'historic', 12, 1.04, 175, '#647340', '#587038', '#2e4e24', '#857e72', '#67685c', 0xe2ebd5, 0xdcfce7, undefined, 9999, 0],
+  'br-1940': ['alpine', 'historic', 13, 0.96, 175, '#5f6c3d', '#4c6d32', '#264b20', '#756b60', '#585b4d', 0xd9e4cb, 0xfef08a, 0x104c5a, 9999, 0],
+  'mc-1929': ['street', 'historic', 15, 1.18, 135, '#444b52', '#5c6a4a', '#385230', '#b6ad9c', '#988f7e', 0x868d94, 0xfecaca, 0x0a5e7e],
+  'it-1922': ['parkland', 'historic', 12, 0.42, 195, '#626d3c', '#767a44', '#344c22', '#7c7b70', '#626557', 0xdfe6cc, 0xdcfce7],
+  'at-1969': ['alpine', 'modern', 12, 1.58, 145, '#546938', '#48682f', '#23451c', '#6e747a', '#575e66', 0xdcebd2, 0xe0f2fe, undefined, 245, 0.72],
+  'gb-1948': ['parkland', 'modern', 12, 0.44, 195, '#6b7240', '#7e7d4a', '#3d5426', '#807e76', '#66675a', 0xe2e6cc, 0xe2e8f0],
+  'be-1925': ['alpine', 'historic', 12, 1.54, 150, '#3e542e', '#2f4e25', '#1a3616', '#595f64', '#444b50', 0xcfdcc6, 0xfef08a, undefined, 310, 0.25],
+  'jp-1962': ['alpine', 'modern', 12, 1.06, 165, '#4c5f36', '#3b5c2c', '#213f1c', '#65696f', '#4e545c', 0xdce6d4, 0xdbeafe, undefined, 285, 0.35],
+  'bh-2002': ['desert', 'desert', 2, 0.72, 75, '#ad9169', '#c6a779', '#9e7d50', '#866b4c', '#735a3e', 0xceb896, 0xfef3c7],
+  'cn-2004': ['parkland', 'modern', 13, 0.44, 180, '#556542', '#486238', '#2d4824', '#6a6f74', '#52595b', 0xd6decb, 0xfecaca, 0x165263],
+  'sg-2008': ['street', 'tropical', 11, 0.45, 160, '#344149', '#3a5738', '#1e4022', '#59636e', '#414c58', 0x67727c, 0xe2e8f0, 0x0a4966],
+  'ae-2009': ['desert', 'desert', 3, 0.56, 80, '#a9916d', '#c7af88', '#9d8259', '#8b7355', '#756046', 0xcab698, 0xbae6fd, 0x0b6d85],
+  'us-2012': ['parkland', 'modern', 8, 0.92, 160, '#847e4f', '#767543', '#49582a', '#b6a88a', '#978a70', 0xd9cfa8, 0xbfdbfe],
+  'mx-1962': ['parkland', 'modern', 12, 1.12, 170, '#726b49', '#5f683a', '#3a4f28', '#7a7068', '#5e5854', 0xd4cbb0, 0xdcfce7, undefined, 295, 0.35],
+  'az-2016': ['street', 'historic', 9, 0.62, 150, '#54534e', '#6e6553', '#4a4e37', '#b8a27c', '#988564', 0x8e8678, 0xe2e8f0, 0x0f4964],
+  'sa-2021': ['street', 'tropical', 3, 0.42, 90, '#7a7568', '#baa786', '#968362', '#8d7d66', '#736552', 0x9b9282, 0xd1fae5, 0x0b6c88],
+  'qa-2004': ['desert', 'desert', 2, 0.6, 75, '#a88d65', '#bfa274', '#97784d', '#826749', '#6d553a', 0xc9b28d, 0xfde68a],
+  'nl-1948': ['parkland', 'historic', 9, 0.72, 95, '#948d5d', '#9f9962', '#627644', '#bca579', '#c5ad80', 0xd6c8a2, 0xfed7aa, 0x164a63],
+  'us-2022': ['street', 'tropical', 11, 0.3, 170, '#445448', '#486b42', '#2a4d29', '#7a807e', '#5d6664', 0x8aa296, 0xa5f3fc, 0x0e6e86],
+  'us-2023': ['street', 'neon', 0, 0.88, 120, '#48454b', '#947c64', '#6f5c4a', '#856c5c', '#6b554a', 0x76707a, 0xf5d0fe],
+  'es-2026': ['street', 'modern', 12, 0.78, 165, '#6b6750', '#766f46', '#4a542f', '#8d8272', '#70675a', 0x9b9582, 0xfecaca],
 };
+
+function unpackCircuitOverride(id: string): CircuitOverride | undefined {
+  const t = CIRCUIT_OVERRIDE_TUPLES[id];
+  if (!t) return undefined;
+  const f = t[2];
+  return {
+    biome: t[0],
+    buildingStyle: t[1],
+    hasWater: (f & 1) !== 0,
+    hasPalms: (f & 2) !== 0,
+    hasPines: (f & 4) !== 0,
+    hasBroadleaf: (f & 8) !== 0,
+    ridgeScale: t[3],
+    treeLineOffset: t[4],
+    cVerge: t[5],
+    cMid: t[6],
+    cLush: t[7],
+    cRock: t[8],
+    cRidge: t[9],
+    vergeTint: t[10],
+    runoffTint: t[11],
+    waterColor: t[12],
+    snowLineOffset: t[13],
+    snowStrength: t[14],
+  };
+}
 
 export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProfile {
   const customTheme = circuit.customTheme;
@@ -624,7 +288,7 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
   }
 
   const circuitId = circuit.id;
-  const ov = REAL_CIRCUIT_OVERRIDES[circuitId];
+  const ov = unpackCircuitOverride(circuitId);
   const biome: VenueBiome =
     ov?.biome ??
     (DESERT_IDS.has(circuitId)
@@ -1189,38 +853,49 @@ export function buildTerrainSystem(
     const ridgeProj = (relX * rdgCos + relZ * rdgSin) / Math.max(1, distFromCenter);
     const directionalBias = 1.0 + Math.max(-0.52, ridgeProj) * landform.ridgeAsymmetry;
 
+    // Sculpted off-track clearance factor so infields & mid-ground embankments frame corners without ever touching tarmac
+    const offTrackRelief = smoothstep(22, 92, dist);
+
     // Sweeping wind-carved sand dunes & rocky limestone mesas for desert circuits (Bahrain, Qatar, Abu Dhabi, Jeddah)
     let desertForm = 0;
     if (profile.biome === 'desert' && !profile.customTheme) {
-      const duneCoord = (vx * 0.0095 + vz * 0.0052) + (mFbm - 0.5) * 2.4;
+      const duneCoord = (vx * 0.0115 + vz * 0.0064) + (mFbm - 0.5) * 2.6;
       const duneWave = Math.sin(duneCoord) * 0.5 + 0.5;
-      const barchan = Math.pow(duneWave, 1.45) * 9.5;
-      const mesaMask = smoothstep(0.62, 0.76, fbm2D(wx * 2.9 + 5.1, wz * 2.9 - 2.3, 3));
-      desertForm = (barchan + mesaMask * 22.0) * smoothstep(0.85, 1.55, relRadius);
+      const duneCrest = 1.0 - Math.abs(duneWave * 2.0 - 1.0);
+      const barchan = Math.pow(duneWave, 1.35) * 13.5 + Math.pow(duneCrest, 2.2) * 4.5;
+      const secDune = Math.pow(Math.sin(vx * 0.0058 - vz * 0.0085 + mFbm * 1.9) * 0.5 + 0.5, 1.5) * 7.2;
+      const mesaNoise = fbm2D(wx * 2.7 + 5.1, wz * 2.7 - 2.3, 3);
+      const mesaRaw = smoothstep(0.56, 0.74, mesaNoise);
+      const mesaTerrace = Math.floor(mesaRaw * 3.0) / 3.0 + (mesaRaw % 0.333) * 0.45;
+      const desertProximity = smoothstep(0.32, 1.08, relRadius) * offTrackRelief;
+      desertForm = (barchan + secDune + mesaTerrace * 28.0) * desertProximity;
     }
 
-    // Near-track rolling meadow undulations & natural drainage swales
+    // Near-track rolling meadow undulations, amphitheater banks & natural drainage swales
     const nearHills =
-      (mFbm - 0.45) * (15 + track.elevationDeltaM * 0.36) +
-      (rFbm - 0.36) * 10 * profile.ridgeScale +
+      (mFbm - 0.44) * (18 + track.elevationDeltaM * 0.38) +
+      (rFbm - 0.34) * 14 * profile.ridgeScale +
       fineDetail +
       desertForm -
-      valleyCarve * smoothstep(0.6, 2.2, relRadius);
+      valleyCarve * smoothstep(0.55, 2.05, relRadius);
 
-    // Multi-tiered geological mountain ranges with smooth sweeping ridgelines (prevents low-poly triangular cones)
-    const tier1 = smoothstep(1.06, 1.85, relRadius);
-    const tier2 = smoothstep(1.65, 2.85, relRadius);
-    const tier3 = smoothstep(2.55, 4.15, relRadius);
+    // Multi-tiered geological mountain ranges framing both mid-ground and distant horizon
+    const tier1 = smoothstep(0.68, 1.48, relRadius) * offTrackRelief;
+    const tier2 = smoothstep(1.45, 2.65, relRadius);
+    const tier3 = smoothstep(2.40, 4.05, relRadius);
 
     const broadRidge = fbm2D(wx * 0.62 + warpX * 0.8, wz * 0.62 + warpZ * 0.8, 3);
     const ridgeShape = ridgedFbm2D(wx * 0.78 + warpX, wz * 0.78 + warpZ, Math.min(3, detailOctaves));
     const peakShape = fbm2D(wx * 0.42 - warpZ * 0.7, wz * 0.42 + warpX * 0.7, 3);
-    const smoothPeak = broadRidge * 0.55 + Math.pow(ridgeShape, 0.85) * 0.45;
+    const smoothPeak =
+      profile.biome === 'alpine'
+        ? broadRidge * 0.42 + Math.pow(ridgeShape, 0.82) * 0.58
+        : broadRidge * 0.55 + Math.pow(ridgeShape, 0.85) * 0.45;
 
     let mountainElevation =
-      (tier1 * (12 + smoothPeak * 38 * (0.45 + 0.55 * erosionCut)) * profile.ridgeScale +
-        tier2 * (22 + smoothPeak * 92 * (0.5 + 0.5 * erosionCut) + mFbm * 22) * profile.ridgeScale +
-        tier3 * (38 + peakShape * 165 + smoothPeak * 64) * profile.ridgeScale) *
+      (tier1 * (14 + smoothPeak * 44 * (0.45 + 0.55 * erosionCut)) * profile.ridgeScale +
+        tier2 * (26 + smoothPeak * 96 * (0.5 + 0.5 * erosionCut) + mFbm * 24) * profile.ridgeScale +
+        tier3 * (42 + peakShape * 168 + smoothPeak * 68) * profile.ridgeScale) *
       directionalBias;
 
     // Urban cliffside stepping (Monaco Tête de Chien escarpment & coastal hillside terraces)
@@ -1547,11 +1222,15 @@ export function buildTerrainSystem(
       envMapIntensity: 0.62,
     };
     if (microBumpScale > 0.3 && !device.isMobilePhone) {
-      matOpts.normalMap = textures.terrainNormalMap;
-      matOpts.normalScale = new THREE.Vector2(0.52, 0.52);
+      matOpts.normalMap = profile.biome === 'desert' ? textures.sandNormalMap : textures.terrainNormalMap;
+      matOpts.normalScale = new THREE.Vector2(
+        profile.biome === 'desert' ? 0.72 : 0.56,
+        profile.biome === 'desert' ? 0.72 : 0.56
+      );
     }
     const mat = new THREE.MeshStandardMaterial(matOpts);
-    mat.customProgramCacheKey = () => `terrain-ring-v4-${keyTag}-${microBumpScale > 0 ? 'mb' : 'nom'}`;
+    mat.customProgramCacheKey = () =>
+      `terrain-ring-v5-${keyTag}-${profile.biome === 'desert' ? 'sand' : 'std'}-${microBumpScale > 0 ? 'mb' : 'nom'}`;
 
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, sharedUniforms, {
@@ -1627,8 +1306,10 @@ float tDetailHeight(vec2 xz, float yCoord, float slopeFactor, float mobileFast) 
     return tNoise(xz * 0.65) * 0.75;
   }
   float h = tNoise(xz * 0.42) * 0.52 + tNoise(xz * 1.15) * 0.28 + tNoise(xz * 3.1) * 0.14;
+  float ripple = sin(xz.x * 1.35 + xz.y * 0.52 + tNoise(xz * 0.14) * 3.2) * 0.5 + 0.5;
   float strata = sin(yCoord * 1.65 + tNoise(xz * 0.12) * 3.8) * 0.5 + 0.5;
-  return mix(h, h * 0.45 + strata * 0.65, slopeFactor);
+  float baseH = mix(h, h * 0.58 + ripple * 0.42, uIsDesert * 0.65);
+  return mix(baseH, h * 0.45 + strata * 0.65, slopeFactor);
 }
 
 float terrainCloudShadow(vec2 xz, float t, float cover) {
@@ -1676,12 +1357,14 @@ float terrainCloudShadow(vec2 xz, float t, float cover) {
   sampledBase = mix(sampledBase, edgeSoilMix, wearMask * 0.80);
   sampledBase.rgb *= mix(1.0, 0.86, smoothstep(0.55, 0.98, wearMask));
 
-  // Mid-slope gravel & desert stony reg apron transition before steep cliffs
+  // Mid-slope gravel & desert stony reg apron transition + wind-swept dune crests
   float screeMask = smoothstep(0.07, 0.2, slope) * (1.0 - smoothstep(0.24, 0.44, slope));
   vec4 gravelSample = texture2D(uGravelMap, vTerrainWPos.xz * 0.09);
   if (uIsDesert > 0.5) {
     float desertReg = smoothstep(0.32, 0.72, tNoise(vTerrainWPos.xz * 0.012 + vec2(2.1, 8.7)));
-    sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * vec3(1.08, 0.96, 0.78), clamp(screeMask * 0.75 + desertReg * 0.42, 0.0, 0.82));
+    float duneRipple = sin(vTerrainWPos.x * 1.15 + vTerrainWPos.z * 0.65 + tNoise(vTerrainWPos.xz * 0.08) * 3.0) * 0.045;
+    sampledBase.rgb *= (1.0 + duneRipple * flatMask);
+    sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * vec3(1.08, 0.96, 0.78), clamp(screeMask * 0.75 + desertReg * 0.36, 0.0, 0.80));
   } else {
     sampledBase.rgb = mix(sampledBase.rgb, gravelSample.rgb * 0.96, screeMask * 0.65);
   }
@@ -1695,7 +1378,8 @@ float terrainCloudShadow(vec2 xz, float t, float cover) {
   vec4 rockTri = rockX * triW.x + rockY * triW.y + rockZ * triW.z;
 
   float cliffMask = smoothstep(0.14, 0.36, slope + (vTerrainMeta.z - 0.5) * 0.09);
-  vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.85, 1.0);
+  float strataBand = uIsDesert > 0.5 ? (0.86 + 0.22 * sin(vTerrainWPos.y * 0.85 + tNoise(vTerrainWPos.xz * 0.025) * 2.4)) : 1.0;
+  vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.85 * strataBand, 1.0);
   sampledBase = mix(sampledBase, cliffCol, cliffMask);
 
   // Elevation-based alpine tree line -> rocky ridges

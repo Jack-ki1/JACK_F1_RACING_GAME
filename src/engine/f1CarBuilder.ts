@@ -343,8 +343,20 @@ export function createF1Car(
       );
   if (decalTex) localTextures.push(decalTex);
 
+  const makeStdMat = (opts: THREE.MeshStandardMaterialParameters) =>
+    isGhost ? paintMat : trackMat(new THREE.MeshStandardMaterial(opts));
+  const makePbrMat = (
+    stdOpts: THREE.MeshStandardMaterialParameters,
+    physExtras: THREE.MeshPhysicalMaterialParameters
+  ) =>
+    isGhost
+      ? paintMat
+      : useFastShaders
+        ? trackMat(new THREE.MeshStandardMaterial(stdOpts))
+        : trackMat(new THREE.MeshPhysicalMaterial({ ...stdOpts, ...physExtras }));
+
   // Calibrated PBR Materials (AI & mobile/tablet use fast MeshStandardMaterial; desktop player uses clearcoat)
-  const paintMat = isGhost
+  const paintMat: THREE.Material = isGhost
     ? trackMat(
         new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
@@ -377,19 +389,14 @@ export function createF1Car(
         );
 
   const liveryStyle = designVariant % 4;
-  const podShape = designVariant % 3;
   const finStyle = Math.floor(designVariant / 2) % 3;
 
-  const secondaryMat = isGhost
-    ? paintMat
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          color: new THREE.Color(initialLivery.secondary),
-          metalness: 0.32,
-          roughness: 0.24,
-          envMapIntensity: 1.2,
-        })
-      );
+  const secondaryMat = makeStdMat({
+    color: new THREE.Color(initialLivery.secondary),
+    metalness: 0.32,
+    roughness: 0.24,
+    envMapIntensity: 1.2,
+  });
 
   const cowlMat = isGhost
     ? paintMat
@@ -397,152 +404,91 @@ export function createF1Car(
       ? liveryStyle === 0 || liveryStyle === 2
         ? secondaryMat
         : paintMat
-      : useFastShaders
-        ? trackMat(
-            new THREE.MeshStandardMaterial({
-              map: decalTex,
-              metalness: 0.26,
-              roughness: 0.21,
-              envMapIntensity: 1.18,
-            })
-          )
-        : trackMat(
-            new THREE.MeshPhysicalMaterial({
-              map: decalTex,
-              metalness: 0.24,
-              roughness: 0.18,
-              clearcoat: 1.0,
-              clearcoatRoughness: 0.05,
-              envMapIntensity: 1.36,
-            })
-          );
-
-  const carbonMat = isGhost
-    ? paintMat
-    : useFastShaders
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            ...(isLightweightAi ? {} : { map: textures.carbonMap }),
-            color: isLightweightAi ? 0x20242c : 0x2e333d,
-            metalness: 0.34,
-            roughness: 0.42,
-            envMapIntensity: 1.1,
-          })
-        )
-      : trackMat(
-          new THREE.MeshPhysicalMaterial({
-            map: textures.carbonMap,
-            color: 0x313742,
-            metalness: 0.36,
-            roughness: 0.38,
-            clearcoat: 0.55,
-            clearcoatRoughness: 0.18,
-            envMapIntensity: 1.25,
-          })
+      : makePbrMat(
+          { map: decalTex, metalness: 0.26, roughness: 0.21, envMapIntensity: 1.18 },
+          { metalness: 0.24, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.36 }
         );
 
-  const accentMat = isGhost
-    ? paintMat
-    : useFastShaders
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: new THREE.Color(initialLivery.accent),
-            metalness: 0.36,
-            roughness: 0.24,
-            envMapIntensity: 1.18,
-          })
-        )
-      : trackMat(
-          new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color(initialLivery.accent),
-            metalness: 0.4,
-            roughness: 0.2,
-            clearcoat: 0.95,
-            clearcoatRoughness: 0.06,
-            envMapIntensity: 1.35,
-          })
-        );
+  const carbonMat = makePbrMat(
+    {
+      ...(isLightweightAi ? {} : { map: textures.carbonMap }),
+      color: isLightweightAi ? 0x20242c : 0x2e333d,
+      metalness: 0.34,
+      roughness: 0.42,
+      envMapIntensity: 1.1,
+    },
+    { color: 0x313742, metalness: 0.36, roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.18, envMapIntensity: 1.25 }
+  );
 
-  const tireMat = isGhost
-    ? paintMat
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          ...(spec.hasGroovedTires ? { map: textures.tireGroovedMap } : {}),
-          color: 0x16171a,
-          roughness: 0.84,
-          metalness: 0.04,
-        })
-      );
+  const accentMat = makePbrMat(
+    { color: new THREE.Color(initialLivery.accent), metalness: 0.36, roughness: 0.24, envMapIntensity: 1.18 },
+    { metalness: 0.4, roughness: 0.2, clearcoat: 0.95, clearcoatRoughness: 0.06, envMapIntensity: 1.35 }
+  );
 
-  const sidewallMat = isGhost
-    ? paintMat
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          map: textures.tireSidewallMap,
-          color: new THREE.Color('#ef4444'),
-          roughness: 0.64,
-          metalness: 0.08,
-        })
-      );
+  const tireMat = makeStdMat({
+    ...(spec.hasGroovedTires ? { map: textures.tireGroovedMap } : {}),
+    color: 0x16171a,
+    roughness: 0.84,
+    metalness: 0.04,
+  });
+
+  const sidewallMat = makeStdMat({
+    map: textures.tireSidewallMap,
+    color: new THREE.Color('#ef4444'),
+    roughness: 0.64,
+    metalness: 0.08,
+  });
 
   const rimPalette = [0x1e2430, 0xd4af37, 0x94a3b8, 0x1e293b, 0x334155];
-  const rimMat = isGhost
-    ? paintMat
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          map: spec.hasWheelCovers ? textures.wheelCoverMap : textures.wheelSpokeMap,
-          color: spec.hasWheelCovers
-            ? isLightweightAi && liveryStyle === 3
-              ? new THREE.Color(initialLivery.accent)
-              : 0xffffff
-            : isLightweightAi
-              ? rimPalette[(designVariant + 2) % rimPalette.length]
-              : 0xffffff,
-          metalness: spec.hasWheelCovers ? 0.42 : 0.86,
-          roughness: spec.hasWheelCovers ? 0.32 : 0.22,
-          envMapIntensity: 1.32,
-        })
-      );
+  const rimMat = makeStdMat({
+    map: spec.hasWheelCovers ? textures.wheelCoverMap : textures.wheelSpokeMap,
+    color: spec.hasWheelCovers
+      ? isLightweightAi && liveryStyle === 3
+        ? new THREE.Color(initialLivery.accent)
+        : 0xffffff
+      : isLightweightAi
+        ? rimPalette[(designVariant + 2) % rimPalette.length]
+        : 0xffffff,
+    metalness: spec.hasWheelCovers ? 0.42 : 0.86,
+    roughness: spec.hasWheelCovers ? 0.32 : 0.22,
+    envMapIntensity: 1.32,
+  });
 
-  const rimLipMat = isGhost
-    ? paintMat
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          color: spec.hasWheelCovers ? 0x222630 : 0xd4dae3,
-          metalness: spec.hasWheelCovers ? 0.48 : 0.92,
-          roughness: spec.hasWheelCovers ? 0.34 : 0.18,
-          envMapIntensity: 1.38,
-        })
-      );
+  const rimLipMat = makeStdMat({
+    color: spec.hasWheelCovers ? 0x222630 : 0xd4dae3,
+    metalness: spec.hasWheelCovers ? 0.48 : 0.92,
+    roughness: spec.hasWheelCovers ? 0.34 : 0.18,
+    envMapIntensity: 1.38,
+  });
 
-  const metallicTitaniumMat = isGhost
-    ? paintMat
-    : useFastShaders
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0xb0b8c2,
-            metalness: 0.92,
-            roughness: 0.24,
-          })
-        )
-      : trackMat(
-          new THREE.MeshPhysicalMaterial({
-            color: 0xb0b8c2,
-            metalness: 0.94,
-            roughness: 0.22,
-            anisotropy: 0.7,
-          })
-        );
+  const metallicTitaniumMat = makePbrMat(
+    { color: 0xb0b8c2, metalness: 0.92, roughness: 0.24 },
+    { metalness: 0.94, roughness: 0.22, anisotropy: 0.7 }
+  );
 
-  const radiatorMat = isGhost
-    ? paintMat
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          color: 0x8a5b32,
-          metalness: 0.88,
-          roughness: 0.35,
-        })
-      );
+  const radiatorMat = makeStdMat({ color: 0x8a5b32, metalness: 0.88, roughness: 0.35 });
+
+  const extrudeY90 = (
+    shape: THREE.Shape,
+    depth: number,
+    bevel = !isLightweightAi,
+    bevelSize = 0.003,
+    bevelSegs?: number,
+    curveSegs?: number
+  ) => {
+    const g = trackGeo(
+      new THREE.ExtrudeGeometry(shape, {
+        depth,
+        ...(curveSegs ? { curveSegments: curveSegs } : {}),
+        bevelEnabled: bevel,
+        bevelThickness: bevelSize,
+        bevelSize,
+        ...(bevelSegs ? { bevelSegments: bevelSegs } : {}),
+      })
+    );
+    g.rotateY(Math.PI / 2);
+    return g;
+  };
 
   const frontAxleZ = spec.wheelbase * 0.52;
   const rearAxleZ = -spec.wheelbase * 0.48;
@@ -609,16 +555,7 @@ export function createF1Car(
       ewShape.lineTo(1.26 * bodyScaleLen, 0.058);
       ewShape.lineTo(0.14, 0.048);
       ewShape.closePath();
-      const edgeWingGeo = trackGeo(
-        new THREE.ExtrudeGeometry(ewShape, {
-          depth: 0.022,
-          bevelEnabled: true,
-          bevelThickness: 0.004,
-          bevelSize: 0.004,
-          bevelSegments: 2,
-        })
-      );
-      edgeWingGeo.rotateY(Math.PI / 2);
+      const edgeWingGeo = extrudeY90(ewShape, 0.022, true, 0.004, 2);
       const edgeWing = new THREE.Mesh(edgeWingGeo, carbonMat);
       edgeWing.position.set(side * (floorHalfW + 0.008), 0.105, -1.04 * bodyScaleLen);
       edgeWing.rotation.z = side * -0.22;
@@ -648,11 +585,7 @@ export function createF1Car(
       fenceShape.lineTo(0.44, 0);
       fenceShape.quadraticCurveTo(0.36, 0.11, 0.04, 0.09);
       fenceShape.closePath();
-      const fenceGeo = trackGeo(
-        new THREE.ExtrudeGeometry(fenceShape, { depth: 0.012, bevelEnabled: !isLightweightAi, bevelThickness: 0.003, bevelSize: 0.003 })
-      );
-      fenceGeo.rotateY(Math.PI / 2);
-      const fence = new THREE.Mesh(fenceGeo, carbonMat);
+      const fence = new THREE.Mesh(extrudeY90(fenceShape, 0.012), carbonMat);
       fence.position.set(side * (0.36 + f * 0.15), 0.095, 0.64 * bodyScaleLen);
       fence.rotation.y = side * (0.12 + f * 0.08);
       bodyTiltGroup.add(fence);
@@ -664,16 +597,7 @@ export function createF1Car(
     wakeShape.lineTo(0.48, 0);
     wakeShape.quadraticCurveTo(0.42, 0.26, 0.04, 0.17);
     wakeShape.closePath();
-    const wakeGeo = trackGeo(
-      new THREE.ExtrudeGeometry(wakeShape, {
-        depth: 0.016,
-        bevelEnabled: !isLightweightAi,
-        bevelThickness: 0.003,
-        bevelSize: 0.003,
-      })
-    );
-    wakeGeo.rotateY(Math.PI / 2);
-    const wake = new THREE.Mesh(wakeGeo, carbonMat);
+    const wake = new THREE.Mesh(extrudeY90(wakeShape, 0.016), carbonMat);
     wake.position.set(side * (floorHalfW - 0.15), 0.105, 0.64 * bodyScaleLen);
     wake.rotation.y = side * -0.16;
     bodyTiltGroup.add(wake);
@@ -694,11 +618,7 @@ export function createF1Car(
     strakeShape.lineTo(0.46, 0.17);
     strakeShape.lineTo(0.05, 0.09);
     strakeShape.closePath();
-    const finGeo = trackGeo(
-      new THREE.ExtrudeGeometry(strakeShape, { depth: 0.014, bevelEnabled: !isLightweightAi, bevelThickness: 0.003, bevelSize: 0.003 })
-    );
-    finGeo.rotateY(Math.PI / 2);
-    const fin = new THREE.Mesh(finGeo, carbonMat);
+    const fin = new THREE.Mesh(extrudeY90(strakeShape, 0.014), carbonMat);
     fin.position.set(i * 0.125, 0.09, rearAxleZ - 0.64);
     bodyTiltGroup.add(fin);
   }
@@ -751,6 +671,35 @@ export function createF1Car(
   const collarMesh = new THREE.Mesh(collarGeo, carbonMat);
   bodyTiltGroup.add(collarMesh);
 
+  // Molded carbon cockpit bucket seat & 6-point racing harness straps
+  if (!isGhost && !isLightweightAi) {
+    const seatShape = new THREE.Shape();
+    seatShape.moveTo(0.42, 0.14);
+    seatShape.quadraticCurveTo(0.26, 0.13, 0.12, 0.18);
+    seatShape.quadraticCurveTo(-0.02, 0.25, -0.07, 0.52);
+    seatShape.lineTo(-0.04, 0.53);
+    seatShape.quadraticCurveTo(0.02, 0.28, 0.15, 0.22);
+    seatShape.quadraticCurveTo(0.27, 0.17, 0.42, 0.17);
+    seatShape.closePath();
+    const seatGeo = extrudeY90(seatShape, 0.32, true, 0.008, 2);
+    seatGeo.translate(-0.16, 0, 0);
+    bodyTiltGroup.add(new THREE.Mesh(seatGeo, carbonMat));
+
+    const harnessMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.72, metalness: 0.06 })
+    );
+    for (const side of [-1, 1]) {
+      const strapCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.075, 0.49, 0.02),
+        new THREE.Vector3(side * 0.09, 0.43, 0.16),
+        new THREE.Vector3(side * 0.045, 0.30, 0.25),
+      ]);
+      const strapGeo = trackGeo(new THREE.TubeGeometry(strapCurve, 10, 0.014, 6, false));
+      strapGeo.scale(1.5, 0.45, 1.0);
+      bodyTiltGroup.add(new THREE.Mesh(strapGeo, harnessMat));
+    }
+  }
+
   if (!isLightweightAi) {
     // Nosecone titanium pitot probe + telemetry antenna mast
     const pitotMast = buildSuspensionRod(
@@ -762,18 +711,28 @@ export function createF1Car(
     trackGeo(pitotMast.geometry);
     bodyTiltGroup.add(pitotMast);
 
-    // Nose side optical track-temp camera blisters
+    // Nose side optical track-temp camera blisters (streamlined airfoil pods)
     for (const side of [-1, 1]) {
-      const camBlister = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.02, 0.075)), carbonMat);
+      const camBlister = new THREE.Mesh(
+        trackGeo(buildAirfoilGeometry(0.085, 0.016, 0.052, 0.01, 0, false)),
+        carbonMat
+      );
       camBlister.position.set(side * 0.145, 0.26, frontAxleZ + 0.42);
       bodyTiltGroup.add(camBlister);
     }
   }
 
-  const noseStripeGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.014, 0.82));
+  const noseStripeGeo = trackGeo(
+    buildSuperellipseLoft(
+      [
+        [frontAxleZ + 0.76, 0.036, 0.228, 0.242, 2.2],
+        [frontAxleZ + 0.44, 0.048, 0.282, 0.298, 2.3],
+        [frontAxleZ + 0.08, 0.054, 0.356, 0.372, 2.3],
+      ],
+      10
+    )
+  );
   const noseStripe = new THREE.Mesh(noseStripeGeo, liveryStyle === 1 ? secondaryMat : accentMat);
-  noseStripe.position.set(0, 0.29, frontAxleZ + 0.48);
-  noseStripe.rotation.x = 0.16;
   bodyTiltGroup.add(noseStripe);
 
   // Contrasting sculpted nosecone tip block
@@ -854,14 +813,23 @@ export function createF1Car(
     inletUpper.rotation.y = side * -0.15;
     bodyTiltGroup.add(inletUpper);
 
-    const inletLipGeo = trackGeo(new THREE.BoxGeometry(podProfileType === 3 ? 0.19 : 0.26, 0.12, 0.06));
+    const inletLipGeo = trackGeo(
+      buildSuperellipseLoft(
+        [
+          [0.64, podProfileType === 3 ? 0.095 : 0.132, 0.27, 0.415, 3.0],
+          [0.57, podProfileType === 3 ? 0.10 : 0.138, 0.265, 0.42, 3.0],
+        ],
+        16
+      )
+    );
     const inletLip = new THREE.Mesh(inletLipGeo, carbonMat);
-    inletLip.position.set(side * podOffsetX, 0.34, 0.61);
+    inletLip.position.set(side * podOffsetX, 0, 0);
     inletLip.rotation.y = side * -0.15;
     bodyTiltGroup.add(inletLip);
 
-    // Sculpted sidepod speed-spear accent stripe (merges cleanly into accentMat/secondaryMat)
-    const spearGeo = trackGeo(new THREE.BoxGeometry(0.02, 0.048, 1.32));
+    // Sculpted sidepod speed-spear accent stripe (contoured airfoil strake along pod shoulder)
+    const spearGeo = trackGeo(buildAirfoilGeometry(1.26, 0.018, 0.044, 0.02, 0.008, !isLightweightAi));
+    spearGeo.rotateZ(side * Math.PI * 0.5);
     const spear = new THREE.Mesh(spearGeo, liveryStyle === 1 ? paintMat : accentMat);
     spear.position.set(side * (podOffsetX + (podProfileType === 3 ? 0.145 : 0.195)), 0.31, -0.14);
     spear.rotation.y = side * 0.075;
@@ -874,27 +842,23 @@ export function createF1Car(
     vaneShape.lineTo(0.36, 0);
     vaneShape.quadraticCurveTo(0.32, 0.24, 0.04, 0.2);
     vaneShape.closePath();
-    const vaneGeo = trackGeo(
-      new THREE.ExtrudeGeometry(vaneShape, { depth: 0.014, bevelEnabled: !isLightweightAi, bevelThickness: 0.003, bevelSize: 0.003 })
-    );
-    vaneGeo.rotateY(Math.PI / 2);
-    const vane = new THREE.Mesh(vaneGeo, liveryStyle === 2 ? accentMat : carbonMat);
+    const vane = new THREE.Mesh(extrudeY90(vaneShape, 0.014), liveryStyle === 2 ? accentMat : carbonMat);
     vane.position.set(side * (floorHalfW - 0.04), 0.1, 0.48);
     vane.rotation.y = side * -0.18;
     bodyTiltGroup.add(vane);
 
     if (!isGhost && !isLightweightAi) {
-      const radCoreGeo = trackGeo(new THREE.BoxGeometry(0.22, 0.1, 0.04));
+      const radCoreGeo = trackGeo(new THREE.BoxGeometry(0.2, 0.09, 0.03));
       const radCore = new THREE.Mesh(radCoreGeo, radiatorMat);
       radCore.position.set(side * podOffsetX, 0.34, 0.58);
       radCore.rotation.y = side * -0.15;
       bodyTiltGroup.add(radCore);
     }
 
-    // Sidepod top cooling louver gills (2026 Spec)
+    // Sidepod top cooling louver gills (2026 Spec beveled carbon fins)
     if (!isLightweightAi) {
+      const gillGeo = trackGeo(buildAirfoilGeometry(0.048, 0.009, 0.155, 0.01, 0, false));
       for (let gIdx = 0; gIdx < 6; gIdx++) {
-        const gillGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.01, 0.045));
         const gill = new THREE.Mesh(gillGeo, carbonMat);
         gill.position.set(side * podOffsetX, 0.468 - gIdx * 0.009, 0.18 - gIdx * 0.115);
         gill.rotation.x = 0.28;
@@ -968,17 +932,8 @@ export function createF1Car(
     sharkShape.lineTo(-1.46 * bodyScaleLen, 0.38);
     sharkShape.lineTo(0, 0.42);
     sharkShape.closePath();
-    const sharkGeo = trackGeo(
-      new THREE.ExtrudeGeometry(sharkShape, {
-        depth: 0.018,
-        bevelEnabled: !isLightweightAi,
-        bevelThickness: 0.004,
-        bevelSize: 0.003,
-      })
-    );
-    sharkGeo.rotateY(Math.PI / 2);
     const sharkFin = new THREE.Mesh(
-      sharkGeo,
+      extrudeY90(sharkShape, 0.018),
       isLightweightAi && liveryStyle === 2 ? accentMat : spec.hasTwoToneCowl ? cowlMat : paintMat
     );
     sharkFin.position.set(-0.009, 0.02, -0.22);
@@ -988,9 +943,10 @@ export function createF1Car(
 
   // Yellow Broadcast T-Cam
   if (!isGhost) {
-    const tCamPoleGeo = trackGeo(new THREE.BoxGeometry(0.036, 0.09, 0.05));
+    const tCamPoleGeo = trackGeo(buildAirfoilGeometry(0.054, 0.018, 0.095, 0.008, 0, false));
+    tCamPoleGeo.rotateZ(Math.PI / 2);
     const tCamPole = new THREE.Mesh(tCamPoleGeo, carbonMat);
-    tCamPole.position.set(0, 0.96, -0.18);
+    tCamPole.position.set(0, 0.955, -0.18);
     const tCamBarGeo = trackGeo(buildAirfoilGeometry(0.072, 0.018, 0.3, 0.01, 0.006, !isLightweightAi));
     const tCamMat = trackMat(
       new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.24 })
@@ -1005,48 +961,21 @@ export function createF1Car(
     0xf8fafc, 0x38bdf8, 0xfacc15, 0xf43f5e, 0xa855f7, 0x10b981, 0xf97316, 0xe2e8f0, 0x22d3ee, 0xec4899,
   ];
   const helmetGeo = trackGeo(new THREE.SphereGeometry(0.14, 22, 16));
-  const helmetMat = isGhost
-    ? paintMat
-    : useFastShaders
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: isLightweightAi ? helmetPalette[designVariant % helmetPalette.length] : 0xf8fafc,
-            metalness: 0.25,
-            roughness: 0.16,
-          })
-        )
-      : trackMat(
-          new THREE.MeshPhysicalMaterial({
-            color: isLightweightAi ? helmetPalette[designVariant % helmetPalette.length] : 0xf8fafc,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.05,
-            roughness: 0.1,
-          })
-        );
+  const helmetColor = isLightweightAi ? helmetPalette[designVariant % helmetPalette.length] : 0xf8fafc;
+  const helmetMat = makePbrMat(
+    { color: helmetColor, metalness: 0.25, roughness: 0.16 },
+    { clearcoat: 1.0, clearcoatRoughness: 0.05, roughness: 0.1 }
+  );
   const helmet = new THREE.Mesh(helmetGeo, helmetMat);
   helmet.position.set(0, 0.59, 0.12);
   bodyTiltGroup.add(helmet);
 
   if (!isGhost) {
     const visorGeo = trackGeo(new THREE.CylinderGeometry(0.143, 0.143, 0.062, 20, 1, true, -0.82, 1.64));
-    const visorMat = useFastShaders
-      ? trackMat(
-          new THREE.MeshStandardMaterial({
-            color: 0x0f172a,
-            metalness: 0.9,
-            roughness: 0.1,
-            side: THREE.DoubleSide,
-          })
-        )
-      : trackMat(
-          new THREE.MeshPhysicalMaterial({
-            color: 0x0f172a,
-            metalness: 0.92,
-            roughness: 0.06,
-            iridescence: 0.9,
-            side: THREE.DoubleSide,
-          })
-        );
+    const visorMat = makePbrMat(
+      { color: 0x0f172a, metalness: 0.9, roughness: 0.1, side: THREE.DoubleSide },
+      { metalness: 0.92, roughness: 0.06, iridescence: 0.9 }
+    );
     const visor = new THREE.Mesh(visorGeo, visorMat);
     visor.position.set(0, 0.6, 0.12);
     bodyTiltGroup.add(visor);
@@ -1108,11 +1037,12 @@ export function createF1Car(
   fwTopFlap.rotation.x = 0.28;
   bodyTiltGroup.add(fwTopFlap);
 
-  // Twin nose-to-mainplane front wing pylons
-  const pylonHeight = 0.11;
+  // Twin nose-to-mainplane front wing aero pylons
+  const pylonHeight = 0.115;
   const pylonY = 0.16;
   for (const side of [-1, 1]) {
-    const pylonGeo = trackGeo(new THREE.BoxGeometry(0.022, pylonHeight, 0.16));
+    const pylonGeo = trackGeo(buildAirfoilGeometry(0.16, 0.012, pylonHeight, 0.015, 0, false));
+    pylonGeo.rotateZ(Math.PI / 2);
     const pylon = new THREE.Mesh(pylonGeo, carbonMat);
     pylon.position.set(side * 0.095, pylonY, fwZ - 0.04);
     bodyTiltGroup.add(pylon);
@@ -1135,17 +1065,7 @@ export function createF1Car(
       endShape.lineTo(0, 0.13);
     }
     endShape.closePath();
-    const endGeo = trackGeo(
-      new THREE.ExtrudeGeometry(endShape, {
-        depth: 0.024,
-        curveSegments: 10,
-        bevelEnabled: true,
-        bevelSize: 0.006,
-        bevelThickness: 0.006,
-        bevelSegments: 2,
-      })
-    );
-    endGeo.rotateY(Math.PI / 2);
+    const endGeo = extrudeY90(endShape, 0.024, true, 0.006, 2, 10);
     const endplate = new THREE.Mesh(
       endGeo,
       liveryStyle === 0 || liveryStyle === 3 ? accentMat : paintMat
@@ -1154,7 +1074,7 @@ export function createF1Car(
     endplate.castShadow = allowCastShadow;
     bodyTiltGroup.add(endplate);
 
-    // Outer endplate vortex diveplane + lower footplate skirt
+    // Outer endplate vortex diveplane + lower airfoil footplate skirt
     const diveGeo = trackGeo(buildAirfoilGeometry(0.22, 0.012, 0.09, 0.02, 0.004, !isLightweightAi));
     const dive = new THREE.Mesh(diveGeo, liveryStyle === 1 ? accentMat : carbonMat);
     dive.position.set(side * (fwWidth * 0.5 + 0.03), 0.22, fwZ - 0.14);
@@ -1162,7 +1082,7 @@ export function createF1Car(
     bodyTiltGroup.add(dive);
 
     if (!isLightweightAi) {
-      const footGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.012, 0.42));
+      const footGeo = trackGeo(buildAirfoilGeometry(0.42, 0.008, 0.058, 0.015, 0.003, true));
       const foot = new THREE.Mesh(footGeo, carbonMat);
       foot.position.set(side * (fwWidth * 0.5 + 0.025), 0.105, fwZ - 0.08);
       bodyTiltGroup.add(foot);
@@ -1219,19 +1139,8 @@ export function createF1Car(
     rwEndShape.quadraticCurveTo(0.2, rwHeight - 0.17, 0.06, rwHeight - 0.21);
     rwEndShape.quadraticCurveTo(0.02, (rwHeight - 0.24) * 0.45, 0, 0);
     rwEndShape.closePath();
-    const rwEndGeo = trackGeo(
-      new THREE.ExtrudeGeometry(rwEndShape, {
-        depth: 0.022,
-        curveSegments: 10,
-        bevelEnabled: true,
-        bevelSize: 0.005,
-        bevelThickness: 0.005,
-        bevelSegments: 2,
-      })
-    );
-    rwEndGeo.rotateY(Math.PI / 2);
     const rwEnd = new THREE.Mesh(
-      rwEndGeo,
+      extrudeY90(rwEndShape, 0.022, true, 0.005, 2, 10),
       finStyle === 2 ? accentMat : liveryStyle === 1 ? secondaryMat : paintMat
     );
     rwEnd.position.set(side * (rwWidth * 0.5 + 0.008), 0.34, rwZ - 0.21);
@@ -1254,7 +1163,22 @@ export function createF1Car(
       roughness: 0.2,
     })
   );
-  const ersGeo = trackGeo(new THREE.BoxGeometry(0.095, 0.145, 0.055));
+  const ersShape = new THREE.Shape();
+  ersShape.moveTo(-0.04, -0.065);
+  ersShape.lineTo(0.04, -0.065);
+  ersShape.quadraticCurveTo(0.048, 0, 0.036, 0.068);
+  ersShape.lineTo(-0.036, 0.068);
+  ersShape.quadraticCurveTo(-0.048, 0, -0.04, -0.065);
+  const ersGeo = trackGeo(
+    new THREE.ExtrudeGeometry(ersShape, {
+      depth: 0.044,
+      bevelEnabled: true,
+      bevelThickness: 0.006,
+      bevelSize: 0.005,
+      bevelSegments: 2,
+    })
+  );
+  ersGeo.translate(0, 0, -0.022);
   const ersMesh = new THREE.Mesh(ersGeo, ersLightMat);
   ersMesh.position.set(0, 0.25, rearAxleZ - 0.54);
   bodyTiltGroup.add(ersMesh);
@@ -1277,30 +1201,59 @@ export function createF1Car(
     bodyTiltGroup.add(ersGlowSprite);
   }
 
-  // 9. Diagonal Aero Double-Wishbone Suspension + Titanium Pushrods + Rear Carbon Driveshaft
-  for (const side of [-1, 1]) {
-    const fHubX = side * (spec.trackWidth - 0.13);
-    const rHubX = side * (spec.trackWidth - 0.14);
-    const fTop: [number, number, number] = [fHubX, spec.wheelRadiusFront + 0.115, frontAxleZ];
-    const fBot: [number, number, number] = [fHubX, spec.wheelRadiusFront - 0.11, frontAxleZ];
-    const rTop: [number, number, number] = [rHubX, spec.wheelRadiusRear + 0.115, rearAxleZ];
-    const rBot: [number, number, number] = [rHubX, spec.wheelRadiusRear - 0.11, rearAxleZ];
+  // 9. Articulated Diagonal Aero Double-Wishbone Suspension + Titanium Pushrods + Rear Carbon Driveshaft
+  const suspPivots: { pivot: THREE.Group; cornerIdx: number; sideSign: number; spanX: number }[] = [];
+  for (const [cornerIdx, side, isFront] of [
+    [0, 1, true],
+    [1, -1, true],
+    [2, 1, false],
+    [3, -1, false],
+  ] as const) {
+    const axleZ = isFront ? frontAxleZ : rearAxleZ;
+    const hubX = side * (spec.trackWidth - (isFront ? 0.13 : 0.14));
+    const innerPivotX = side * 0.14;
+    const innerPivotY = isFront ? 0.27 : 0.28;
+    const pivot = new THREE.Group();
+    pivot.position.set(innerPivotX, innerPivotY, axleZ);
+    bodyTiltGroup.add(pivot);
+    const spanX = Math.max(0.25, Math.abs(hubX - innerPivotX));
+    suspPivots.push({ pivot, cornerIdx, sideSign: side, spanX });
 
-    const rods = [
-      buildSuspensionRod(fTop, [side * 0.15, 0.36, frontAxleZ + 0.21], 0.012, carbonMat),
-      buildSuspensionRod(fTop, [side * 0.15, 0.36, frontAxleZ - 0.2], 0.012, carbonMat),
-      buildSuspensionRod(fBot, [side * 0.14, 0.17, frontAxleZ + 0.19], 0.012, carbonMat),
-      buildSuspensionRod(fBot, [side * 0.14, 0.17, frontAxleZ - 0.18], 0.012, carbonMat),
-      buildSuspensionRod(fBot, [side * 0.13, 0.44, frontAxleZ - 0.03], 0.01, metallicTitaniumMat),
-      buildSuspensionRod(rTop, [side * 0.14, 0.37, rearAxleZ + 0.2], 0.013, carbonMat),
-      buildSuspensionRod(rTop, [side * 0.14, 0.37, rearAxleZ - 0.18], 0.013, carbonMat),
-      buildSuspensionRod(rBot, [side * 0.13, 0.18, rearAxleZ + 0.2], 0.013, carbonMat),
-      buildSuspensionRod(rBot, [side * 0.13, 0.18, rearAxleZ - 0.18], 0.013, carbonMat),
-      buildSuspensionRod([rHubX, spec.wheelRadiusRear, rearAxleZ], [side * 0.1, 0.32, rearAxleZ], 0.018, metallicTitaniumMat),
+    const rel = (pt: [number, number, number]): [number, number, number] => [
+      pt[0] - innerPivotX,
+      pt[1] - innerPivotY,
+      pt[2] - axleZ,
     ];
-    for (const rMesh of rods) {
+
+    const topPt: [number, number, number] = [
+      hubX,
+      (isFront ? spec.wheelRadiusFront : spec.wheelRadiusRear) + 0.115,
+      axleZ,
+    ];
+    const botPt: [number, number, number] = [
+      hubX,
+      (isFront ? spec.wheelRadiusFront : spec.wheelRadiusRear) - 0.11,
+      axleZ,
+    ];
+    const rods: [[number, number, number], [number, number, number], number, THREE.Material][] = isFront
+      ? [
+          [topPt, [side * 0.15, 0.36, axleZ + 0.21], 0.012, carbonMat],
+          [topPt, [side * 0.15, 0.36, axleZ - 0.2], 0.012, carbonMat],
+          [botPt, [side * 0.14, 0.17, axleZ + 0.19], 0.012, carbonMat],
+          [botPt, [side * 0.14, 0.17, axleZ - 0.18], 0.012, carbonMat],
+          [botPt, [side * 0.13, 0.44, axleZ - 0.03], 0.01, metallicTitaniumMat],
+        ]
+      : [
+          [topPt, [side * 0.14, 0.37, axleZ + 0.2], 0.013, carbonMat],
+          [topPt, [side * 0.14, 0.37, axleZ - 0.18], 0.013, carbonMat],
+          [botPt, [side * 0.13, 0.18, axleZ + 0.2], 0.013, carbonMat],
+          [botPt, [side * 0.13, 0.18, axleZ - 0.18], 0.013, carbonMat],
+          [[hubX, spec.wheelRadiusRear, axleZ], [side * 0.1, 0.32, axleZ], 0.018, metallicTitaniumMat],
+        ];
+    for (const [a, b, r, mat] of rods) {
+      const rMesh = buildSuspensionRod(rel(a), rel(b), r, mat);
       trackGeo(rMesh.geometry);
-      bodyTiltGroup.add(rMesh);
+      pivot.add(rMesh);
     }
   }
 
@@ -1613,49 +1566,37 @@ export function createF1Car(
     return mesh;
   };
 
-  const frontLeftSteer = new THREE.Group();
-  frontLeftSteer.name = CAR_ASSET_CONTRACT.wheels.FL.steerPivot!;
-  frontLeftSteer.position.set(spec.trackWidth, spec.wheelRadiusFront, frontAxleZ);
-  const flWheel = createWheel(spec.wheelRadiusFront, spec.wheelWidthFront, true, 1);
-  flWheel.name = CAR_ASSET_CONTRACT.wheels.FL.spinGroup;
-  frontLeftSteer.add(flWheel);
-  if (flWheel.userData.browMesh) frontLeftSteer.add(flWheel.userData.browMesh);
-  if (flWheel.userData.calMesh) frontLeftSteer.add(flWheel.userData.calMesh);
-  if (flWheel.userData.ductMesh) frontLeftSteer.add(flWheel.userData.ductMesh);
-  nearMount.add(frontLeftSteer);
-
-  const frontRightSteer = new THREE.Group();
-  frontRightSteer.name = CAR_ASSET_CONTRACT.wheels.FR.steerPivot!;
-  frontRightSteer.position.set(-spec.trackWidth, spec.wheelRadiusFront, frontAxleZ);
-  const frWheel = createWheel(spec.wheelRadiusFront, spec.wheelWidthFront, true, -1);
-  frWheel.name = CAR_ASSET_CONTRACT.wheels.FR.spinGroup;
-  frontRightSteer.add(frWheel);
-  if (frWheel.userData.browMesh) frontRightSteer.add(frWheel.userData.browMesh);
-  if (frWheel.userData.calMesh) frontRightSteer.add(frWheel.userData.calMesh);
-  if (frWheel.userData.ductMesh) frontRightSteer.add(frWheel.userData.ductMesh);
-  nearMount.add(frontRightSteer);
-
-  const rearLeftUpright = new THREE.Group();
-  rearLeftUpright.name = CAR_ASSET_CONTRACT.wheels.RL.uprightGroup;
-  rearLeftUpright.position.set(spec.trackWidth + 0.02, spec.wheelRadiusRear, rearAxleZ);
-  const rearLeftWheel = createWheel(spec.wheelRadiusRear, spec.wheelWidthRear, false, 1);
-  rearLeftWheel.name = CAR_ASSET_CONTRACT.wheels.RL.spinGroup;
-  rearLeftUpright.add(rearLeftWheel);
-  for (const rearPart of [rearLeftWheel.userData.calMesh, rearLeftWheel.userData.ductMesh] as (THREE.Object3D | undefined)[]) {
-    if (rearPart) rearLeftUpright.add(rearPart);
+  const cornerAssemblies: Record<'FL' | 'FR' | 'RL' | 'RR', { group: THREE.Group; wheel: THREE.Mesh }> = {} as never;
+  for (const [key, sideSign, isFront] of [
+    ['FL', 1, true],
+    ['FR', -1, true],
+    ['RL', 1, false],
+    ['RR', -1, false],
+  ] as const) {
+    const rad = isFront ? spec.wheelRadiusFront : spec.wheelRadiusRear;
+    const width = isFront ? spec.wheelWidthFront : spec.wheelWidthRear;
+    const grp = new THREE.Group();
+    const contractCorner = CAR_ASSET_CONTRACT.wheels[key];
+    grp.name = isFront ? contractCorner.steerPivot! : contractCorner.uprightGroup;
+    grp.position.set(sideSign * (spec.trackWidth + (isFront ? 0 : 0.02)), rad, isFront ? frontAxleZ : rearAxleZ);
+    const wheel = createWheel(rad, width, isFront, sideSign);
+    wheel.name = contractCorner.spinGroup;
+    grp.add(wheel);
+    for (const part of [wheel.userData.browMesh, wheel.userData.calMesh, wheel.userData.ductMesh] as (
+      | THREE.Object3D
+      | undefined
+    )[]) {
+      if (part) grp.add(part);
+    }
+    nearMount.add(grp);
+    cornerAssemblies[key] = { group: grp, wheel };
   }
-  nearMount.add(rearLeftUpright);
-
-  const rearRightUpright = new THREE.Group();
-  rearRightUpright.name = CAR_ASSET_CONTRACT.wheels.RR.uprightGroup;
-  rearRightUpright.position.set(-(spec.trackWidth + 0.02), spec.wheelRadiusRear, rearAxleZ);
-  const rearRightWheel = createWheel(spec.wheelRadiusRear, spec.wheelWidthRear, false, -1);
-  rearRightWheel.name = CAR_ASSET_CONTRACT.wheels.RR.spinGroup;
-  rearRightUpright.add(rearRightWheel);
-  for (const rearPart of [rearRightWheel.userData.calMesh, rearRightWheel.userData.ductMesh] as (THREE.Object3D | undefined)[]) {
-    if (rearPart) rearRightUpright.add(rearPart);
-  }
-  nearMount.add(rearRightUpright);
+  const frontLeftSteer = cornerAssemblies.FL.group;
+  const frontRightSteer = cornerAssemblies.FR.group;
+  const flWheel = cornerAssemblies.FL.wheel;
+  const frWheel = cornerAssemblies.FR.wheel;
+  const rearLeftWheel = cornerAssemblies.RL.wheel;
+  const rearRightWheel = cornerAssemblies.RR.wheel;
 
   // Canonical node names for articulated parts
   rwDrs.name = CAR_ASSET_CONTRACT.drsFlap;
@@ -1664,30 +1605,40 @@ export function createF1Car(
   screenMesh.name = CAR_ASSET_CONTRACT.cockpitScreen;
   ersMesh.name = CAR_ASSET_CONTRACT.rearLight;
 
-  // Build Mid (32m) and Far (95m) LOD distance tiers for non-ghost cars
+  // Build Mid (40m) and Far (95m) sculpted aero LOD tiers for non-ghost cars
   if (!isGhost) {
-    const midHullGeo = trackGeo(new THREE.BoxGeometry(0.62, 0.34, spec.wheelbase + 0.95));
+    const midHullGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.28, spec.wheelbase + 0.85, 8));
+    midHullGeo.rotateX(Math.PI / 2);
+    midHullGeo.scale(1.0, 0.68, 1.0);
     const midHull = new THREE.Mesh(midHullGeo, paintMat);
-    midHull.position.set(0, 0.34, 0.08);
+    midHull.position.set(0, 0.34, 0.12);
 
-    const midPodGeo = trackGeo(new THREE.BoxGeometry(1.42, 0.24, 1.55));
+    const midPodGeo = trackGeo(new THREE.CylinderGeometry(0.46, 0.64, 1.65, 8));
+    midPodGeo.rotateX(Math.PI / 2);
+    midPodGeo.scale(1.0, 0.34, 1.0);
     const midPods = new THREE.Mesh(midPodGeo, paintMat);
-    midPods.position.set(0, 0.28, -0.15);
+    midPods.position.set(0, 0.25, -0.18);
 
-    const midFwGeo = trackGeo(new THREE.BoxGeometry(fwWidth, 0.08, 0.38));
+    const midCowlGeo = trackGeo(new THREE.ConeGeometry(0.16, 1.25, 6));
+    midCowlGeo.rotateX(-Math.PI / 2);
+    midCowlGeo.scale(0.85, 1.4, 1.0);
+    const midCowl = new THREE.Mesh(midCowlGeo, cowlMat);
+    midCowl.position.set(0, 0.56, -0.35);
+
+    const midFwGeo = trackGeo(new THREE.BoxGeometry(fwWidth, 0.055, 0.34));
     const midFw = new THREE.Mesh(midFwGeo, carbonMat);
-    midFw.position.set(0, 0.14, fwZ);
+    midFw.position.set(0, 0.13, fwZ);
 
-    const midRwGeo = trackGeo(new THREE.BoxGeometry(rwWidth, 0.16, 0.34));
+    const midRwGeo = trackGeo(new THREE.BoxGeometry(rwWidth, 0.12, 0.3));
     const midRw = new THREE.Mesh(midRwGeo, paintMat);
     midRw.position.set(0, rwHeight, rwZ);
 
-    const midTireFGeo = trackGeo(new THREE.CylinderGeometry(spec.wheelRadiusFront, spec.wheelRadiusFront, spec.wheelWidthFront, 10));
+    const midTireFGeo = trackGeo(new THREE.CylinderGeometry(spec.wheelRadiusFront, spec.wheelRadiusFront, spec.wheelWidthFront, 12));
     midTireFGeo.rotateZ(Math.PI / 2);
-    const midTireRGeo = trackGeo(new THREE.CylinderGeometry(spec.wheelRadiusRear, spec.wheelRadiusRear, spec.wheelWidthRear, 10));
+    const midTireRGeo = trackGeo(new THREE.CylinderGeometry(spec.wheelRadiusRear, spec.wheelRadiusRear, spec.wheelWidthRear, 12));
     midTireRGeo.rotateZ(Math.PI / 2);
 
-    midRoot.add(midHull, midPods, midFw, midRw);
+    midRoot.add(midHull, midPods, midCowl, midFw, midRw);
     for (const s of [-1, 1]) {
       const mfw = new THREE.Mesh(midTireFGeo, tireMat);
       mfw.position.set(s * spec.trackWidth, spec.wheelRadiusFront, frontAxleZ);
@@ -1696,22 +1647,73 @@ export function createF1Car(
       midRoot.add(mfw, mrw);
     }
 
-    const farBodyGeo = trackGeo(new THREE.BoxGeometry(1.38, 0.42, spec.wheelbase + 0.7));
+    const farBodyGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.66, spec.wheelbase + 0.65, 6));
+    farBodyGeo.rotateX(Math.PI / 2);
+    farBodyGeo.scale(1.0, 0.38, 1.0);
     const farBody = new THREE.Mesh(farBodyGeo, paintMat);
-    farBody.position.set(0, 0.32, 0);
-    const farWingGeo = trackGeo(new THREE.BoxGeometry(rwWidth, 0.22, 0.3));
+    farBody.position.set(0, 0.30, 0);
+    const farWingGeo = trackGeo(new THREE.BoxGeometry(rwWidth, 0.14, 0.28));
     const farWing = new THREE.Mesh(farWingGeo, carbonMat);
     farWing.position.set(0, rwHeight - 0.05, rwZ);
     farRoot.add(farBody, farWing);
   }
 
+  let nightBeamGroup: THREE.Group | null = null;
+  let nightBeamMat: THREE.MeshBasicMaterial | null = null;
+  if (!isGhost && !isLightweightAi) {
+    nightBeamGroup = new THREE.Group();
+    const beamGeo = trackGeo(new THREE.PlaneGeometry(5.6, 17));
+    beamGeo.rotateX(-Math.PI / 2);
+    beamGeo.translate(0, 0, 8.5);
+    const beamTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext('2d');
+      if (g) {
+        const grad = g.createRadialGradient(64, 114, 4, 64, 58, 62);
+        grad.addColorStop(0, 'rgba(255, 245, 215, 0.72)');
+        grad.addColorStop(0.45, 'rgba(255, 244, 214, 0.24)');
+        grad.addColorStop(1, 'rgba(255, 244, 214, 0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 128, 128);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      localTextures.push(t);
+      return t;
+    })();
+    nightBeamMat = new THREE.MeshBasicMaterial({
+      map: beamTex,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    materials.push(nightBeamMat);
+    const beamMesh = new THREE.Mesh(beamGeo, nightBeamMat);
+    beamMesh.position.set(0, 0.035, spec.wheelbase * 0.5 + 0.5);
+    nightBeamGroup.add(beamMesh);
+    nightBeamGroup.visible = false;
+    bodyTiltGroup.add(nightBeamGroup);
+  }
+
   // Merge all static sub-meshes on bodyTiltGroup grouped by material (~80 draw calls -> ~6-7!)
   const dynamicBodySet = new Set<THREE.Object3D>([rwDrs, steeringWheelGroup]);
+  for (const sp of suspPivots) dynamicBodySet.add(sp.pivot);
   if (spec.hasActiveFrontWing) dynamicBodySet.add(fwTopFlap);
   if (ersGlowSprite) dynamicBodySet.add(ersGlowSprite);
+  if (nightBeamGroup) dynamicBodySet.add(nightBeamGroup);
   mergeStaticChildrenByMaterial(bodyTiltGroup, dynamicBodySet, trackGeo);
 
-  const wheelUprightGroups = [frontLeftSteer, frontRightSteer, rearLeftUpright, rearRightUpright];
+  const wheelUprightGroups = [
+    frontLeftSteer,
+    frontRightSteer,
+    cornerAssemblies.RL.group,
+    cornerAssemblies.RR.group,
+  ];
   const wheelBaseUprightY = [
     spec.wheelRadiusFront,
     spec.wheelRadiusFront,
@@ -1804,12 +1806,26 @@ export function createF1Car(
         baseBodyY + Math.max(-0.022, Math.min(0.018, rideHeightDeltaM)),
         0.24
       );
+      const bodyDeltaY = bodyTiltGroup.position.y - baseBodyY;
+      for (let i = 0; i < suspPivots.length; i++) {
+        const sp = suspPivots[i];
+        const uprightDeltaY = wheelUprightGroups[sp.cornerIdx].position.y - wheelBaseUprightY[sp.cornerIdx];
+        sp.pivot.rotation.z = sp.sideSign * Math.atan2(uprightDeltaY - bodyDeltaY, sp.spanX);
+      }
       bodyTiltGroup.rotation.x = pitch;
       bodyTiltGroup.rotation.z = roll;
 
       rwDrs.rotation.x = THREE.MathUtils.lerp(rwDrs.rotation.x, drsOpen ? -0.04 : -0.36, 0.25);
       if (spec.hasActiveFrontWing) {
         fwTopFlap.rotation.x = THREE.MathUtils.lerp(fwTopFlap.rotation.x, drsOpen ? 0.06 : 0.28, 0.25);
+      }
+
+      if (nightBeamGroup && nightBeamMat) {
+        const beamOn = nightFactor > 0.32;
+        nightBeamGroup.visible = beamOn;
+        if (beamOn) {
+          nightBeamMat.opacity = Math.min(0.14, (nightFactor - 0.25) * 0.16);
+        }
       }
 
       if (!isGhost) {
@@ -1830,7 +1846,7 @@ export function createF1Car(
           const wheelTemp = Array.isArray(brakeTempC)
             ? brakeTempC[i] ?? brakeTempC[0] ?? (braking ? 740 : 250)
             : (brakeTempC as number | undefined) ?? (braking ? 740 : 250);
-          const targetGlow = computeBrakeGlowIntensity(wheelTemp, braking);
+          const targetGlow = computeBrakeGlowIntensity(wheelTemp, braking) * (1 + nightFactor * 0.35);
           brakeDiscMats[i].emissiveIntensity = THREE.MathUtils.lerp(
             brakeDiscMats[i].emissiveIntensity,
             targetGlow,

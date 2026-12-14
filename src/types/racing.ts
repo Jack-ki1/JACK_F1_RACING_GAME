@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { RadioMessage } from '../simulation/RaceDirector';
 import type { TrackDesignData } from '../track/TrackDesign';
 
 export type TrackDirection = 'Clockwise' | 'Counter-clockwise';
@@ -12,7 +13,7 @@ export type TimePreset =
   | 'Sunset'
   | 'Dusk'
   | 'Night';
-export type CameraMode = 'Chase' | 'T-Cam' | 'Cockpit' | 'Hood';
+export type CameraMode = 'Chase' | 'T-Cam' | 'Cockpit' | 'Hood' | 'TV';
 export type GamePhase = 'home' | 'menu' | 'racing' | 'results';
 export type GameMode = 'grandprix' | 'timetrial' | 'free';
 export type WeatherMode =
@@ -29,10 +30,19 @@ export type RivalDifficulty = 'Rookie' | 'Pro' | 'Ace';
 export type SteeringSensitivity = 1 | 2 | 3 | 4 | 5;
 export type ControlScheme = 'auto' | 'keyboard' | 'wheel' | 'buttons' | 'tilt' | 'gamepad';
 export type AssistLevel = 'Off' | 'Low' | 'High';
+export type AssistPresetId = 'Rookie' | 'Club' | 'Pro' | 'Sim';
+export type HudTier = 'Minimal' | 'Standard' | 'Broadcast';
 export type SpeedUnit = 'kmh' | 'mph';
 export type GraphicsQuality = 'Auto' | 'Performance' | 'High';
 export type CarEraId = '2026' | 'ferrari' | 'porsche' | 'mclaren' | 'valkyrie';
-export type TrackSourceStatus = 'ready' | 'procedural' | 'unavailable';
+export type CarId = CarEraId;
+export type RulesetId =
+  | 'f1-2026'
+  | 'hypercar-phev'
+  | 'gt3-na'
+  | 'supercar-v8'
+  | 'hypercar-v12';
+export type TrackSourceStatus = 'ready' | 'baked' | 'procedural' | 'unavailable';
 
 export type GaragePartId =
   | 'frontAero'
@@ -106,6 +116,15 @@ export interface LiveryOption {
   primary: string;
   secondary: string;
   accent: string;
+}
+
+export interface CarSpec {
+  id: CarId;
+  displayName: string;
+  rulesetId: RulesetId;
+  rigConfigId: string;
+  liveries: readonly LiveryOption[];
+  eraSpec: CarEraSpec;
 }
 
 export type CustomTrackTheme = 'orbital' | 'caldera' | 'canyon' | 'glacier' | 'quantum';
@@ -202,7 +221,7 @@ export interface TrackData {
     centerZ: number;
     radius: number;
   };
-  elevationSource: 'open-meteo' | 'procedural';
+  elevationSource: 'baked' | 'open-meteo' | 'procedural';
   sourceStatus?: TrackSourceStatus;
   statusDetail?: string;
   drsZones?: TrackZone[];
@@ -312,6 +331,10 @@ export interface RaceResultsSummary {
   damagePct?: number;
   lastLapTrace?: LapTracePoint[] | null;
   bestLapTrace?: LapTracePoint[] | null;
+  qualifyingPosition?: number;
+  championshipRound?: number;
+  championshipTotalRounds?: number;
+  championshipPointsAwarded?: number;
 }
 
 export interface GameSettings {
@@ -324,6 +347,8 @@ export interface GameSettings {
   tiltZeroOffsetDeg?: number;
   autoThrottle: boolean;
   stabilityAssist: AssistLevel;
+  tractionControl?: AssistLevel;
+  absEnabled?: boolean;
   brakingAssist: boolean;
   cameraTuning: CameraTuning;
   hudLayout: HudLayoutSettings;
@@ -337,6 +362,13 @@ export interface GameSettings {
   tvMode: boolean;
   reducedMotion?: boolean;
   highContrastHud?: boolean;
+  colorBlindFlags?: boolean;
+  hapticsEnabled?: boolean;
+  hudTextScale?: number;
+  spotterCallouts?: boolean;
+  radioSpeechEnabled?: boolean;
+  hudTier?: HudTier;
+  ghostEnabled?: boolean;
   showTrackDebugOverlay?: boolean;
   carSetup: CarTuningSetup;
 }
@@ -363,8 +395,15 @@ export interface RaceConfig {
   difficulty: RivalDifficulty;
   weather: WeatherMode;
   tireCompound: TireCompound;
+  assistPreset?: AssistPresetId;
+  qualifyingEnabled?: boolean;
+  championshipId?: string;
+  championshipRounds?: 3 | 5 | 8;
   carEra: CarEraId;
+  carId?: CarId;
+  rulesetId?: RulesetId;
   carVariantId?: string;
+  timePreset?: TimePreset;
   seed?: number;
 }
 
@@ -451,4 +490,23 @@ export interface HudTelemetry {
     peakBrakeTempC?: number;
     normLoadVariance?: number;
   };
+  perfStats?: PerfOverlayStats;
+  radioMessage?: RadioMessage | null;
+  battleRival?: { name: string; gapSeconds: number } | null;
+  pitLaneOpen?: boolean;
+  driveThroughPending?: boolean;
+  overallBestSectorsMs?: [number | null, number | null, number | null];
 }
+
+export interface PerfOverlayStats {
+  fps: number;
+  avgFrameMs: number;
+  p95FrameMs: number;
+  simStepsPerFrame: number;
+  performanceMode: boolean;
+  drawCalls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
+}
+

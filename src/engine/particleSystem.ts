@@ -242,7 +242,7 @@ export class RaceParticleSystem {
     this.rainMesh.count = activeRainCount;
 
     if (this.rainMesh.visible) {
-      this.rainMat.opacity = 0.18 + wp.rainIntensity * 0.28;
+      this.rainMat.opacity = 0.16 + wp.rainIntensity * 0.34;
       if (skyLighting) {
         _rainTintScratch.copy(_rainBaseCol).lerp(skyLighting.horizonColor, 0.38).lerp(skyLighting.sunColor, 0.16);
         const dim = 1 - skyLighting.nightFactor * 0.42;
@@ -259,7 +259,7 @@ export class RaceParticleSystem {
       const relVz = (carForward ? -carForward.z * speedMs * 0.42 : 0) - wp.windStrength * 1.6;
       _rainVelDir.set(relVx, -28, relVz).normalize();
       _rainTiltQuat.setFromUnitVectors(_rainUp, _rainVelDir);
-      const streakStretch = (0.75 + wp.rainIntensity * 0.45) + Math.min(1.65, Math.abs(speedMs) * 0.018);
+      const streakStretch = (0.78 + wp.rainIntensity * 0.62) + Math.min(1.85, Math.abs(speedMs) * 0.02);
 
       for (let i = 0; i < activeRainCount; i++) {
         const speed = this.rainSpeeds[i] * (0.8 + wp.rainIntensity * 0.35);
@@ -295,8 +295,8 @@ export class RaceParticleSystem {
       this.rainMesh.instanceMatrix.needsUpdate = true;
 
       // Surface-aware road impact splashes ahead/around car (skipped under roofs/tunnels)
-      if (wp.rainIntensity > 0.25 && Math.random() < wp.rainIntensity * 0.75) {
-        const splashCount = wp.rainIntensity > 0.75 ? 3 : 1;
+      if (wp.rainIntensity > 0.25 && Math.random() < wp.rainIntensity * 0.78) {
+        const splashCount = wp.rainIntensity > 0.8 ? 4 : wp.rainIntensity > 0.45 ? 2 : 1;
         for (let k = 0; k < splashCount; k++) {
           const sx = carPos.x + (Math.random() - 0.5) * 28;
           const sz = carPos.z + (Math.random() - 0.5) * 28;

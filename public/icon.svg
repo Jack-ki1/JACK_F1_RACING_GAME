@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Jack Race Emblem">
+  <rect width="512" height="512" rx="96" fill="#14171a"/>
+  <path d="M96 340 L198 156 L308 156 L226 306 L342 306 L310 356 L152 356 Z" fill="#f8fafc"/>
+  <path d="M294 156 L416 156 L372 232 L262 232 Z" fill="#dc2626"/>
+  <rect x="96" y="382" width="320" height="16" rx="4" fill="#e11d48"/>
+</svg>

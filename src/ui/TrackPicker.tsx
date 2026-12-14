@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { CIRCUITS, SEASONS_LIST } from '../data/circuits';
 import { getCircuitSvgOutline } from '../data/fallbackOutlines';
+import { FEATURE_FANTASY_TRACKS, getVisibleCircuits } from '../domain/featureFlags';
 import {
   CircuitMeta,
   TrackData,
@@ -37,6 +38,13 @@ function getStatusBadge(status: TrackSourceStatus | undefined, loading: boolean)
     };
   }
   switch (status) {
+    case 'baked':
+      return {
+        icon: CheckCircle2,
+        label: 'Baked Offline Ready',
+        cls: 'text-emerald-900 bg-emerald-100 border-emerald-300',
+        spin: false,
+      };
     case 'ready':
       return {
         icon: CheckCircle2,
@@ -124,11 +132,13 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
 }) => {
   const [seasonFilter, setSeasonFilter] = useState<number | 'All' | 'Custom'>('All');
 
+  const visibleCircuits = useMemo(() => getVisibleCircuits(CIRCUITS), []);
+
   const filteredCircuits = useMemo(() => {
-    if (seasonFilter === 'All') return CIRCUITS;
-    if (seasonFilter === 'Custom') return CIRCUITS.filter((c) => c.isCustom);
-    return CIRCUITS.filter((c) => c.seasons.includes(seasonFilter));
-  }, [seasonFilter]);
+    if (seasonFilter === 'All') return visibleCircuits;
+    if (seasonFilter === 'Custom') return visibleCircuits.filter((c) => c.isCustom);
+    return visibleCircuits.filter((c) => c.seasons.includes(seasonFilter));
+  }, [seasonFilter, visibleCircuits]);
 
   const activeStatus: TrackSourceStatus | undefined = trackError
     ? 'unavailable'
@@ -172,18 +182,20 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
               {year}
             </button>
           ))}
-          <button
-            type="button"
-            onClick={() => setSeasonFilter('Custom')}
-            aria-pressed={seasonFilter === 'Custom'}
-            className={`min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              seasonFilter === 'Custom'
-                ? 'bg-[#1a1d20] text-white'
-                : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
-            }`}
-          >
-            Custom
-          </button>
+          {FEATURE_FANTASY_TRACKS && (
+            <button
+              type="button"
+              onClick={() => setSeasonFilter('Custom')}
+              aria-pressed={seasonFilter === 'Custom'}
+              className={`min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                seasonFilter === 'Custom'
+                  ? 'bg-[#1a1d20] text-white'
+                  : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
+              }`}
+            >
+              Custom
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -193,6 +205,11 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
             <BadgeIcon className={`w-3.5 h-3.5 ${badge.spin ? 'animate-spin' : ''}`} />
             <span>{badge.label}</span>
           </span>
+          {loadedTrack && loadedTrack.circuit.id === selectedCircuit.id && (
+            <span className="text-[11px] text-[#454b52] bg-black/[0.05] px-2 py-1 rounded-lg font-mono-tabular">
+              Elev: {loadedTrack.elevationSource}
+            </span>
+          )}
           {validation && (
             <span className="text-[11px] text-[#555c63] font-mono-tabular">
               {validation.valid ? 'Validated' : `${validation.issues.length} notice(s)`} · minR{' '}

@@ -1,12 +1,14 @@
 import React from 'react';
 import { Home } from 'lucide-react';
+import { resolveWeatherProfile } from '../domain/weather';
 import { formatLapTime } from '../persistence/lapStore';
-import { CircuitMeta, TrackData } from '../types/racing';
+import { CircuitMeta, TrackData, WeatherMode } from '../types/racing';
 
 interface RaceBriefPanelProps {
   selectedCircuit: CircuitMeta;
   loadedTrack: TrackData | null;
   personalBestMs: number | null;
+  weather?: WeatherMode;
   onOpenHome: () => void;
 }
 
@@ -14,12 +16,14 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
   selectedCircuit,
   loadedTrack,
   personalBestMs,
+  weather = 'Dry',
   onOpenHome,
 }) => {
   const elevationDisplayM =
     loadedTrack && loadedTrack.circuit.id === selectedCircuit.id
       ? Math.max(selectedCircuit.elevationDeltaM, loadedTrack.elevationDeltaM)
       : selectedCircuit.elevationDeltaM;
+  const wp = resolveWeatherProfile(weather);
 
   return (
     <div>
@@ -68,6 +72,11 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
               ? 'Procedural Multi-Level'
               : `Seasons ${selectedCircuit.seasonsLabel}`}
           </span>
+        </div>
+
+        <div className="mt-1.5 text-[11.5px] text-[#4c5258] tabular-nums">
+          Forecast: {wp.label} · Track Grip {Math.round(wp.gripMultiplier * 100)}%
+          {wp.isWet ? ` · Surface ${Math.round(wp.wetness * 100)}% wet` : ` · ${wp.ambientTempC}°C`}
         </div>
 
         {selectedCircuit.criticReport && (

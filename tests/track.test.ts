@@ -109,3 +109,33 @@ test('TrackSpatialIndex projects banked surfaceY, linear slope elevation, and cu
   assert.ok(out.surfaceY >= expectedCurbY - 0.01, `Expected curb surface lift >= ${expectedCurbY}, got ${out.surfaceY}`);
 });
 
+test('loadValidatedTrack loads baked offline JSON tracks with zero external network calls', async () => {
+  const { CIRCUITS } = await import('../src/data/circuits');
+  const { clearTrackCache } = await import('../src/track/TrackLoader');
+  const monza = CIRCUITS.find((c) => c.id === 'it-1922');
+  const spa = CIRCUITS.find((c) => c.id === 'be-1925');
+  assert.ok(monza && spa);
+
+  clearTrackCache('it-1922');
+  clearTrackCache('be-1925');
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new Error('Unexpected runtime network fetch during normal track load');
+  };
+
+  try {
+    const monzaTrack = await loadValidatedTrack(monza);
+    const spaTrack = await loadValidatedTrack(spa);
+    assert.equal(monzaTrack.elevationSource, 'baked');
+    assert.equal(monzaTrack.sourceStatus, 'baked');
+    assert.ok(monzaTrack.samples.length > 200);
+    assert.equal(spaTrack.elevationSource, 'baked');
+    assert.equal(spaTrack.sourceStatus, 'baked');
+    assert.ok(spaTrack.samples.length > 200);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+

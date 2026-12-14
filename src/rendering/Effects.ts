@@ -152,21 +152,26 @@ export function emitRaceEffects(params: {
     }
   }
 
-  // Gravel / grass dust plumes when sliding off-track
-  if ((surface === 'gravel' || surface === 'grass') && Math.abs(speedMs) > 10 && Math.random() < 0.65) {
+  // Gravel / sand / dirt / grass dust plumes when sliding off-track
+  if ((surface === 'gravel' || surface === 'grass' || surface === 'sand' || surface === 'dirt') && Math.abs(speedMs) > 9 && Math.random() < 0.72) {
+    const isSand = surface === 'sand';
+    const isDirt = surface === 'dirt';
     const isGravel = surface === 'gravel';
+    const pr = isSand ? 0.88 : isDirt ? 0.56 : isGravel ? 0.68 : 0.42;
+    const pg = isSand ? 0.76 : isDirt ? 0.46 : isGravel ? 0.62 : 0.48;
+    const pb = isSand ? 0.55 : isDirt ? 0.34 : isGravel ? 0.52 : 0.34;
     for (const side of [-0.85, 0.85]) {
       particles.spawnBurst(
         pos.x - forward.x * 1.35 + rightX * side,
         pos.y + 0.14,
         pos.z - forward.z * 1.35 + rightZ * side,
-        -forward.x * 3.5 + (Math.random() - 0.5) * 2.0,
-        1.1 + Math.random() * 1.4,
-        -forward.z * 3.5 + (Math.random() - 0.5) * 2.0,
-        isGravel ? 0.68 : 0.42,
-        isGravel ? 0.62 : 0.48,
-        isGravel ? 0.52 : 0.34,
-        0.48
+        -forward.x * 3.5 + (Math.random() - 0.5) * 2.1,
+        (isSand ? 1.35 : 1.1) + Math.random() * 1.5,
+        -forward.z * 3.5 + (Math.random() - 0.5) * 2.1,
+        pr,
+        pg,
+        pb,
+        isSand ? 0.62 : 0.48
       );
     }
   }

@@ -20,6 +20,12 @@ import {
 } from '../types/racing';
 import { evaluateAero } from './AeroModel';
 import { CollisionEvent, resolveBarrierCollision } from './CollisionWorld';
+import {
+  DEFAULT_HANDLING_TUNING,
+  HandlingTuning,
+  resolveStabDamping,
+  resolveTcCap,
+} from './HandlingTuning';
 import { stepPowertrain } from './Powertrain';
 import { evaluateTirePatch } from './TireModel';
 import {
@@ -46,6 +52,10 @@ export interface VehicleStepContext {
   pitSpeedLimitMs: number;
   downforceBias?: number;
   speedBonusKmh?: number;
+  handlingTuning?: HandlingTuning;
+  biome?: string;
+  absEnabled?: boolean;
+  tractionControl?: AssistLevel;
 }
 
 const _pos = { x: 0, y: 0, z: 0 };
@@ -211,6 +221,8 @@ export function stepVehicleDynamics(
     car.drsOpen = true;
   }
 
+  const hTuning = ctx.handlingTuning ?? DEFAULT_HANDLING_TUNING;
+
   // Aerodynamics
   const aero = evaluateAero({
     eraId: car.eraId,
@@ -226,6 +238,7 @@ export function stepVehicleDynamics(
     floorDamageLoss: car.damage.floorLoss,
     downforceBias: ctx.downforceBias,
     prevFloorStallFactor: car.floorStallFactor,
+    aeroDownforceScale: hTuning.aeroDownforceScale,
   });
 
   car.dirtyAirLossPct = aero.dirtyAirLossPct;
@@ -279,7 +292,14 @@ export function stepVehicleDynamics(
 
   // Classify surface & profiled curb lift independently for each of the 4 wheel contact patches [FL, FR, RL, RR]
   const designSample = ctx.track.design ? getDesignSampleAtS(ctx.track, car.s) : undefined;
-  const centerSurface = classifyWheelSurface(car.lateralOffsetM, ctx.weather, curv, car.s, designSample);
+  const centerSurface = classifyWheelSurface(
+    car.lateralOffsetM,
+    ctx.weather,
+    curv,
+    car.s,
+    designSample,
+    ctx.biome
+  );
   const trackHeading = Math.atan2(_tan.x, _tan.z);
   const headingErrRad = normalizeAngle(car.heading - trackHeading);
   const halfWb = rules.wheelbaseM * 0.5;
@@ -295,10 +315,11 @@ export function stepVehicleDynamics(
   let rearCurbLiftM = 0;
 
   // Speed-sensitive front lock keeps straights calm and medium corners linear while delivering full high-speed authority
-  const sNorm = Math.abs(vLong) / 36;
-  const speedSteerTaper = 1 / (1 + sNorm * 1.05 + sNorm * sNorm * 0.45);
+  const sNorm = Math.abs(vLong) / hTuning.speedSteerRefMs;
+  const speedSteerTaper =
+    1 / (1 + sNorm * hTuning.speedSteerTaperLinear + sNorm * sNorm * hTuning.speedSteerTaperQuad);
   const steerAngleRad =
-    (steerInput * 0.34 * rules.steerGain * speedSteerTaper) + car.damage.suspensionBend;
+    (steerInput * hTuning.steerMaxRad * rules.steerGain * speedSteerTaper) + car.damage.suspensionBend;
 
   const absSpeed = Math.max(2.5, Math.abs(vLong));
   const frontSlipAngle =
@@ -307,15 +328,23 @@ export function stepVehicleDynamics(
 
   // Longitudinal slip ratio derived from powertrain torque vs rear axle normal load
   const brakeBiasFront = setup.brakeBiasPct / 100;
-  const frontLongCmd = -effectiveBrake * brakeBiasFront * 0.52;
+  const absEnabled = ctx.absEnabled ?? true;
+  const lockupPenalty =
+    !absEnabled && effectiveBrake > 0.72 && vLong > 14
+      ? ((effectiveBrake - 0.72) / 0.28) * 0.28
+      : 0;
+  const frontLongCmd = -effectiveBrake * brakeBiasFront * 0.52 - lockupPenalty * brakeBiasFront;
   const rearAxleLoad = car.wheels[2].normalLoadN + car.wheels[3].normalLoadN;
-  const tcCap = ctx.stabilityAssist === 'High' ? 0.16 : ctx.stabilityAssist === 'Low' ? 0.22 : 0.30;
+  const tcCap = resolveTcCap(hTuning, ctx.tractionControl ?? ctx.stabilityAssist);
   const driveSlipDemand =
     pt.driveForceN > 0
       ? Math.min(tcCap, pt.driveForceN / (Math.max(2500, rearAxleLoad) * 1.38))
       : 0;
   const rearLongCmd =
-    driveSlipDemand - effectiveBrake * (1 - brakeBiasFront) * 0.52 - (cmd.handbrake ? 0.55 : 0);
+    driveSlipDemand -
+    effectiveBrake * (1 - brakeBiasFront) * 0.52 -
+    lockupPenalty * (1 - brakeBiasFront) -
+    (cmd.handbrake ? 0.55 : 0);
 
   let totalFx = 0;
   let totalBrakeFxN = 0;
@@ -340,6 +369,7 @@ export function stepVehicleDynamics(
       localOffsetRightM: isRight ? halfTrack : -halfTrack,
       weather: ctx.weather,
       curvature: curv,
+      biome: ctx.biome,
       out: _wheelCornerScratch,
     });
 
@@ -352,7 +382,13 @@ export function stepVehicleDynamics(
     else rearCurbLiftM += _wheelCornerScratch.curbLiftM * 0.5;
 
     if (wp.surface === 'curb') anyWheelOnCurb = true;
-    if (wp.surface === 'gravel' || wp.surface === 'grass' || wp.surface === 'runoff') {
+    if (
+      wp.surface === 'gravel' ||
+      wp.surface === 'sand' ||
+      wp.surface === 'grass' ||
+      wp.surface === 'dirt' ||
+      wp.surface === 'runoff'
+    ) {
       offTrackWheelCount++;
     }
     if (_wheelCornerScratch.inPitCorridor) pitCorridorWheels++;
@@ -383,6 +419,7 @@ export function stepVehicleDynamics(
         relaxedSlipRatio: wp.relaxedSlipRatio,
         brakeTempC: wp.brakeTempC,
         brakeCmd: wheelBrakeCmd,
+        tirePeakGripScale: hTuning.tirePeakGripScale,
       }
     );
 
@@ -439,36 +476,63 @@ export function stepVehicleDynamics(
       : vLong < -0.3
         ? -effectiveThrottle * 11000
         : 0;
+  const s0 = car.wheels[0].surface;
+  const s2 = car.wheels[2].surface;
   const worstOffSurface =
-    car.wheels[0].surface === 'gravel' || car.wheels[2].surface === 'gravel'
-      ? 'gravel'
-      : car.wheels[0].surface === 'grass' || car.wheels[2].surface === 'grass'
-        ? 'grass'
-        : car.surface;
-  const rollingResistN =
-    vLong * 18 + Math.sign(vLong) * (worstOffSurface === 'gravel' ? 2500 : worstOffSurface === 'grass' ? 1250 : 140);
-  const gradeGravityN = -rules.massKg * 9.81 * grade * 0.9;
+    s0 === 'sand' || s2 === 'sand'
+      ? 'sand'
+      : s0 === 'gravel' || s2 === 'gravel'
+        ? 'gravel'
+        : s0 === 'dirt' || s2 === 'dirt'
+          ? 'dirt'
+          : s0 === 'grass' || s2 === 'grass'
+            ? 'grass'
+            : car.surface;
+  const offDragN =
+    worstOffSurface === 'sand'
+      ? 3100
+      : worstOffSurface === 'gravel'
+        ? 2500
+        : worstOffSurface === 'dirt'
+          ? 1350
+          : worstOffSurface === 'grass'
+            ? 1250
+            : 140;
+  const rollingResistN = vLong * 18 + Math.sign(vLong) * offDragN;
+  const gradeGravityN = -rules.massKg * 9.81 * grade * hTuning.gradeGravityFactor;
 
   // Traction-clamped drive force respects rear tire grip ceiling without bogging out of corners
-  const tractionLimitedDrive = Math.min(pt.driveForceN, Math.max(4400, Math.abs(totalFx) * 1.2 + 6400));
+  const tractionLimitedDrive = Math.min(
+    pt.driveForceN,
+    Math.max(
+      hTuning.tractionFloorN,
+      Math.abs(totalFx) * hTuning.tractionFxMult + hTuning.tractionHeadroomN
+    )
+  );
   const netLongForceN =
     tractionLimitedDrive - pt.engineBrakeForceN - brakeForceN - aero.totalDragForceN - rollingResistN + gradeGravityN;
 
   // Stability assist damps sideways drift and ONLY excess yaw beyond steering demand (so steady cornering stays crisp)
-  const stabDamping =
-    ctx.stabilityAssist === 'High' ? 0.58 : ctx.stabilityAssist === 'Low' ? 0.28 : 0.08;
-  const latDriftDamp = (stabDamping * 1.8 + 0.35) * rules.massKg;
+  const stabDamping = resolveStabDamping(hTuning, ctx.stabilityAssist);
+  const latDriftDamp =
+    (stabDamping * hTuning.lateralDamperStabMult + hTuning.lateralDamperBaseline) * rules.massKg;
   const netLatForceN = totalFyFront + totalFyRear - vLat * latDriftDamp;
 
   const rearLeverage = 1.03 + (setup.diffLockPct - 60) * 0.002;
-  const yawTorqueNm = (totalFyFront * halfWb - totalFyRear * halfWb * rearLeverage) * 1.08;
+  const yawTorqueNm =
+    (totalFyFront * halfWb - totalFyRear * halfWb * rearLeverage) * hTuning.yawTorqueScale;
   const yawInertia = rules.massKg * 1.62;
-  const maxGripYaw = 48 / Math.max(10, Math.abs(vLong));
+  const maxGripYaw = hTuning.maxGripYawFactor / Math.max(10, Math.abs(vLong));
   const rawSteerYaw = (vLong * Math.tan(steerAngleRad)) / Math.max(2.4, rules.wheelbaseM);
   const desiredYawRate = Math.max(-maxGripYaw, Math.min(maxGripYaw, rawSteerYaw));
   const excessYaw = car.yawRateRadS - desiredYawRate;
-  const baseYawDamp = (1.05 + stabDamping * 1.6 + (Math.abs(vLong) < 8 ? 2.5 : 0)) * car.yawRateRadS;
-  const excessYawDamp = (3.4 + stabDamping * 4.8) * excessYaw;
+  const baseYawDamp =
+    (hTuning.baseYawDamp + stabDamping * hTuning.stabYawDampMult + (Math.abs(vLong) < 8 ? 2.5 : 0)) *
+    car.yawRateRadS;
+  const excessYawDamp =
+    (hTuning.excessYawDampBase + stabDamping * hTuning.excessYawDampStabMult) *
+    hTuning.kinematicYawTargetWeight *
+    excessYaw;
   car.yawRateRadS += (yawTorqueNm / yawInertia - baseYawDamp - excessYawDamp) * dt;
   car.yawRateRadS = Math.max(-3.2, Math.min(3.2, car.yawRateRadS));
 

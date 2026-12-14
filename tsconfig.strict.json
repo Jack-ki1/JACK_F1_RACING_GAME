@@ -1,0 +1,27 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": true
+  },
+  "include": [
+    "src/simulation/**/*.ts",
+    "src/domain/**/*.ts",
+    "src/track/**/*.ts",
+    "src/rivals/**/*.ts",
+    "src/rendering/**/*.ts",
+    "src/persistence/**/*.ts",
+    "src/engine/**/*.ts",
+    "src/ui/**/*.ts",
+    "src/ui/**/*.tsx",
+    "src/components/**/*.ts",
+    "src/components/**/*.tsx",
+    "src/app/**/*.ts",
+    "src/app/**/*.tsx",
+    "src/data/**/*.ts",
+    "src/types/**/*.ts",
+    "src/*.ts",
+    "src/*.tsx",
+    "tests/*.ts"
+  ],
+  "exclude": ["dist", "tests/e2e"]
+}

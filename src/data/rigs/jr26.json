@@ -1,0 +1,60 @@
+{
+  "contractVersion": 1,
+  "rigConfigId": "jr26",
+  "carId": "2026",
+  "rawWheelbaseM": 3.5718,
+  "nodes": {
+    "wheelFL": "WHEEL_LF_128",
+    "wheelFR": "WHEEL_RF_66",
+    "wheelRL": "WHEEL_LR_56",
+    "wheelRR": "WHEEL_RR_118",
+    "caliperFL": "SUSP_LF_7",
+    "caliperFR": "SUSP_RF_45",
+    "caliperRL": "SUSP_LR_14",
+    "caliperRR": "SUSP_RR_28",
+    "drsFlap": "DRS_76",
+    "frontWing": "FWING_22",
+    "steeringWheel": "STEER_HR_105",
+    "lcdScreen": "lcd_84",
+    "rearLight": "rear_light_119",
+    "drsOnTag": "TAG_DRS_103",
+    "drsAvailTag": "TAG_DRS_AVAILABLE_104"
+  },
+  "materials": {
+    "paint": "APXGP_paint",
+    "tyreSidewall": "TYRE_SIDES",
+    "tyreTread": "TYRE_THREAD",
+    "brakeDisc": "DISCS",
+    "rearLight": "REAR_LIGHT"
+  },
+  "hiddenMarkingMaterials": [
+    "APXGP_decals",
+    "APXGP_number",
+    "APXGP_sw_decals"
+  ],
+  "shadowNodeKeywords": [
+    "APXGP_paint",
+    "APXGP_carbon",
+    "FWING_paint",
+    "RWING_paint",
+    "TYRE_"
+  ],
+  "requiredNodes": [
+    "WHEEL_LF_128",
+    "WHEEL_RF_66",
+    "WHEEL_LR_56",
+    "WHEEL_RR_118",
+    "DRS_76",
+    "FWING_22",
+    "STEER_HR_105",
+    "lcd_84",
+    "rear_light_119"
+  ],
+  "requiredMaterials": [
+    "APXGP_paint",
+    "TYRE_SIDES",
+    "TYRE_THREAD",
+    "DISCS",
+    "REAR_LIGHT"
+  ]
+}

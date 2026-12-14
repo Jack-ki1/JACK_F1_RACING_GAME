@@ -4,6 +4,11 @@ import {
   createRivalControllerMemory,
   RivalControllerMemory,
 } from '../rivals/RivalDriverController';
+import {
+  buildSeededRivalProfile,
+  chooseSeededStartCompound,
+  RivalDriverTraits,
+} from '../rivals/PitStrategyPlanner';
 import { VehicleAuthoritativeState } from '../domain/vehicleState';
 import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { RaceControl } from '../simulation/RaceControl';
@@ -14,6 +19,7 @@ import {
   stepVehicleDynamics,
 } from '../simulation/VehicleModel';
 import { getCarEraSpec } from '../data/cars';
+import { getCircuitVenueProfile } from './terrainBuilder';
 import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
   CarEraId,
@@ -54,6 +60,7 @@ const RIVAL_ROSTER: RivalDriverSpec[] = [
 
 interface RivalRuntime {
   spec: RivalDriverSpec;
+  traits: RivalDriverTraits;
   rig: F1CarRig;
   vehicle: VehicleAuthoritativeState;
   memory: RivalControllerMemory;
@@ -86,8 +93,10 @@ export class RivalFieldManager {
   private currentEra: CarEraId = '2026';
   private difficulty: RivalDifficulty = 'Pro';
   private totalLaps = 5;
+  private sessionSeed = 2026;
   private eraLoadSeq = 0;
   private disposed = false;
+  private readonly allCarsScratch: VehicleAuthoritativeState[] = [];
 
   constructor(textures: ProceduralTexturePack, initialEra: CarEraId = '2026', maxAnisotropy = 8) {
     this.currentEra = initialEra;
@@ -104,6 +113,7 @@ export class RivalFieldManager {
       this.group.add(rig.group);
       this.rivals.push({
         spec,
+        traits: buildSeededRivalProfile(spec.id, idx, 2026),
         rig,
         vehicle: null as unknown as VehicleAuthoritativeState,
         memory: null as unknown as RivalControllerMemory,
@@ -126,7 +136,16 @@ export class RivalFieldManager {
     const seq = ++this.eraLoadSeq;
     try {
       const glbRigs = await Promise.all(
-        this.rivals.map((r) => createGlbF1CarRig(r.spec.livery, textures, eraId, maxAnisotropy, true))
+        this.rivals.map((r, idx) =>
+          createGlbF1CarRig(
+            r.spec.livery,
+            textures,
+            eraId,
+            maxAnisotropy,
+            true,
+            String((idx + 2) * 3)
+          )
+        )
       );
       if (this.disposed || seq !== this.eraLoadSeq || this.currentEra !== eraId) {
         glbRigs.forEach((rig) => rig.dispose());
@@ -189,20 +208,41 @@ export class RivalFieldManager {
     difficulty: RivalDifficulty,
     totalLaps: number,
     playerGridSlot: number,
-    spatialIndex?: TrackSpatialIndex
+    spatialIndex?: TrackSpatialIndex,
+    sessionSeed = 2026,
+    weather: WeatherMode = 'Dry',
+    gridOrderIds?: readonly string[]
   ): void {
     this.track = track;
     this.spatialIndex = spatialIndex ?? new TrackSpatialIndex(track);
     this.difficulty = difficulty;
     this.totalLaps = totalLaps;
+    this.sessionSeed = sessionSeed;
+
+    const orderedRivals = gridOrderIds && gridOrderIds.length > 0
+      ? [...this.rivals].sort((a, b) => {
+          const ia = gridOrderIds.indexOf(a.spec.id);
+          const ib = gridOrderIds.indexOf(b.spec.id);
+          return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+        })
+      : this.rivals;
 
     let slot = 0;
-    for (let i = 0; i < this.rivals.length; i++) {
+    for (let i = 0; i < orderedRivals.length; i++) {
       if (slot === playerGridSlot) slot++;
-      const r = this.rivals[i];
+      const r = orderedRivals[i];
+      const rosterIdx = this.rivals.indexOf(r);
+      r.traits = buildSeededRivalProfile(r.spec.id, rosterIdx >= 0 ? rosterIdx : i, sessionSeed);
       const backMeters = 6.5 + slot * 7.5;
       const lat = slot % 2 === 0 ? -2.4 : 2.4;
       const startS = (track.totalLength - backMeters + track.totalLength) % track.totalLength;
+      const startCompound = chooseSeededStartCompound(
+        rosterIdx >= 0 ? rosterIdx : i,
+        totalLaps,
+        weather,
+        30,
+        sessionSeed
+      );
 
       r.vehicle = createVehicleState({
         id: r.spec.id,
@@ -210,7 +250,7 @@ export class RivalFieldManager {
         color: r.spec.livery.primary,
         isPlayer: false,
         eraId: this.currentEra,
-        compound: slot % 2 === 0 ? 'Medium' : 'Soft',
+        compound: startCompound,
         track,
         startS,
         startLateralOffsetM: lat,
@@ -299,10 +339,12 @@ export class RivalFieldManager {
     } = params;
 
     const track = this.track;
-    const allCars: VehicleAuthoritativeState[] = [
-      playerVehicle,
-      ...this.rivals.map((r) => r.vehicle),
-    ];
+    const allCars = this.allCarsScratch;
+    allCars.length = 0;
+    allCars.push(playerVehicle);
+    for (let i = 0; i < this.rivals.length; i++) {
+      if (this.rivals[i].vehicle) allCars.push(this.rivals[i].vehicle);
+    }
 
     for (let i = 0; i < this.rivals.length; i++) {
       const r = this.rivals[i];
@@ -324,6 +366,8 @@ export class RivalFieldManager {
         stepIndex,
         agentPaceOffset: r.spec.skillBias,
         dt,
+        traits: r.traits,
+        seed: this.sessionSeed,
       });
 
       if (cmd.pitRequest && !v.pitting && v.s > track.totalLength * 0.94) {
@@ -367,6 +411,7 @@ export class RivalFieldManager {
           inDrsZone: drsCheck.inZone,
           drsEligible: drsCheck.eligible,
           pitSpeedLimitMs: (raceControl.state.pitSpeedLimitKmh ?? 80) / 3.6,
+          biome: getCircuitVenueProfile(track.circuit).biome,
         },
         dt
       );

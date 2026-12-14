@@ -47,20 +47,52 @@ test('Schema migration upgrades legacy qualifying/eras, clamps out-of-range fiel
     carVariantId: 'jr26-corsa',
     mode: 'qualifying',
     carEra: '2004',
+    timePreset: 'Dusk',
   });
   assert.equal(migratedCfg.difficulty, 'Ace');
   assert.equal(migratedCfg.totalLaps, 78);
   assert.equal(migratedCfg.carVariantId, 'jr26-studio');
   assert.equal(migratedCfg.mode, 'free');
   assert.equal(migratedCfg.carEra, '2026');
+  assert.equal(migratedCfg.carId, '2026');
+  assert.equal(migratedCfg.rulesetId, 'f1-2026');
+  assert.equal(migratedCfg.timePreset, 'Dusk');
+
+  const invalidTimeCfg = migrateRaceConfig({ timePreset: 'InvalidTime' });
+  assert.equal(invalidTimeCfg.timePreset, 'Day');
+
+  const migratedHiddenCar = migrateRaceConfig({
+    carEra: 'porsche',
+    carVariantId: 'porsche-gt3rs',
+    totalLaps: 5,
+  });
+  assert.equal(migratedHiddenCar.carEra, '2026');
+  assert.equal(migratedHiddenCar.carId, '2026');
+  assert.equal(migratedHiddenCar.rulesetId, 'f1-2026');
+  assert.equal(migratedHiddenCar.carVariantId, 'jr26-studio');
+  assert.ok(PERSISTENCE_SCHEMA_VERSION >= 3);
 
   const migratedSettings = migrateSettings({
     masterVolume: 4.5,
     steeringDeadzone: -1,
+    hudTextScale: 9.9,
+    colorBlindFlags: true,
+    hapticsEnabled: false,
+    spotterCallouts: false,
+    radioSpeechEnabled: true,
+    hudTier: 'Standard',
+    ghostEnabled: false,
     hudLayout: { showKeybinds: false },
   });
   assert.equal(migratedSettings.masterVolume, 1);
   assert.equal(migratedSettings.steeringDeadzone, 0);
+  assert.equal(migratedSettings.hudTextScale, 1.35);
+  assert.equal(migratedSettings.colorBlindFlags, true);
+  assert.equal(migratedSettings.hapticsEnabled, false);
+  assert.equal(migratedSettings.spotterCallouts, false);
+  assert.equal(migratedSettings.radioSpeechEnabled, true);
+  assert.equal(migratedSettings.hudTier, 'Standard');
+  assert.equal(migratedSettings.ghostEnabled, false);
   assert.equal(migratedSettings.hudLayout.showKeybinds, false);
   assert.equal(migratedSettings.hudLayout.showTiming, DEFAULT_SETTINGS.hudLayout.showTiming);
 

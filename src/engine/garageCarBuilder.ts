@@ -352,16 +352,13 @@ export function createGarageCarModel(
 
           if (isSel) {
             mat.emissive.setHex(0x06b6d4);
-            mat.emissiveIntensity = 0.42 + 0.22 * Math.sin(t * 5);
+            mat.emissiveIntensity = 0.13 + 0.05 * Math.sin(t * 5);
           } else if (isHov) {
             mat.emissive.setHex(0x38bdf8);
-            mat.emissiveIntensity = 0.26;
+            mat.emissiveIntensity = 0.10;
           } else if (pct < 60) {
             mat.emissive.setHex(0xef4444);
-            mat.emissiveIntensity = 0.16 + 0.1 * Math.sin(t * 3.5);
-          } else if (pct < 85) {
-            mat.emissive.setHex(0xd97706);
-            mat.emissiveIntensity = 0.08;
+            mat.emissiveIntensity = 0.10 + 0.06 * Math.sin(t * 3.5);
           } else {
             mat.emissive.copy(origEm);
             mat.emissiveIntensity = origEmInt;

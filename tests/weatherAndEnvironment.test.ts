@@ -22,6 +22,7 @@ import {
   VehicleStepContext,
 } from '../src/simulation/VehicleModel';
 import {
+  classifyWheelSurface,
   evaluateWheelCornerSurface,
   WheelCornerSampleResult,
 } from '../src/simulation/WheelContact';
@@ -345,5 +346,119 @@ test('Vehicle physics & boundary verification: cornering, kerb bump, runoff drag
     assert.ok(Math.abs(wallCar.lateralOffsetM) <= 12.25);
   }
   assert.ok(hitWall);
+});
+
+test('Desert sand/dirt surface classification and ABS / Traction Control physics behave distinctly', () => {
+  const { track, spatialIndex } = buildCircularTrackData(320, 360);
+  const design = ensureTrackDesign(track);
+  for (const sp of design.samples) {
+    sp.runoffRightType = 'gravel';
+    sp.runoffRightWidthM = 4.6;
+  }
+
+  // Desert biome maps gravel trap -> 'sand' and outer grass shoulder -> 'dirt'
+  const desertTrapSurface = classifyWheelSurface(9.4, 'Dry', 0, 50, design.samples[0], 'desert');
+  const desertEdgeSurface = classifyWheelSurface(14.0, 'Dry', 0, 50, design.samples[0], 'desert');
+  assert.equal(desertTrapSurface, 'sand');
+  assert.equal(desertEdgeSurface, 'dirt');
+  assert.ok(getSurfaceBaseFriction('sand', 'Dry') < getSurfaceBaseFriction('gravel', 'Dry'));
+  assert.ok(getSurfaceBaseFriction('dirt', 'Dry') > getSurfaceBaseFriction('grass', 'Dry'));
+
+  // Sand trap slows car more strongly than standard gravel trap
+  const makeTestCar = (id: string, latM: number, speedMs: number) => {
+    const c = createVehicleState({
+      id,
+      name: id,
+      color: '#ffffff',
+      isPlayer: true,
+      eraId: '2026',
+      compound: 'Soft',
+      track,
+      startS: 80,
+      startLateralOffsetM: latM,
+    });
+    c.forwardSpeedMs = speedMs;
+    c.vx = Math.sin(c.heading) * speedMs;
+    c.vz = Math.cos(c.heading) * speedMs;
+    return c;
+  };
+
+  const gravelCar = makeTestCar('gravel-car', 9.4, 52);
+  const sandCar = makeTestCar('sand-car', 9.4, 52);
+  const coastCmd = {
+    steer: 0,
+    throttle: 0,
+    brake: 0,
+    handbrake: false,
+    ersDeploy: false,
+    drsRequest: false,
+    pitRequest: false,
+  };
+  const sharedCtx: VehicleStepContext = {
+    track,
+    spatialIndex,
+    weather: 'Dry',
+    setup: { ...DEFAULT_CAR_SETUP },
+    stabilityAssist: 'Low',
+    trackRubberLevel: 0.4,
+    flagState: 'GREEN',
+    raceStarted: true,
+    leadGapM: Infinity,
+    leadLateralDeltaM: 0,
+    inDrsZone: false,
+    drsEligible: false,
+    pitSpeedLimitMs: 22.2,
+  };
+  for (let i = 0; i < 60; i++) {
+    stepVehicleDynamics(gravelCar, coastCmd, sharedCtx, 1 / 120);
+    stepVehicleDynamics(sandCar, coastCmd, { ...sharedCtx, biome: 'desert' }, 1 / 120);
+  }
+  assert.equal(sandCar.surface, 'sand');
+  assert.ok(
+    sandCar.forwardSpeedMs < gravelCar.forwardSpeedMs,
+    `Expected desert sand (${sandCar.forwardSpeedMs.toFixed(2)}) to drag more than gravel (${gravelCar.forwardSpeedMs.toFixed(2)})`
+  );
+
+  // ABS On vs Off under full trail-braking + turn-in
+  const absOnCar = makeTestCar('abs-on', 0, 72);
+  const absOffCar = makeTestCar('abs-off', 0, 72);
+  const trailBrakeCmd = {
+    steer: 0.45,
+    throttle: 0,
+    brake: 1.0,
+    handbrake: false,
+    ersDeploy: false,
+    drsRequest: false,
+    pitRequest: false,
+  };
+  for (let i = 0; i < 36; i++) {
+    stepVehicleDynamics(absOnCar, trailBrakeCmd, { ...sharedCtx, absEnabled: true }, 1 / 120);
+    stepVehicleDynamics(absOffCar, trailBrakeCmd, { ...sharedCtx, absEnabled: false }, 1 / 120);
+  }
+  assert.ok(
+    Math.abs(absOffCar.wheels[0].slipRatio) > Math.abs(absOnCar.wheels[0].slipRatio),
+    'ABS Off must induce deeper front braking lockup slip than ABS On'
+  );
+
+  // Traction Control High vs Off under full launch throttle
+  const tcHighCar = makeTestCar('tc-high', 0, 18);
+  const tcOffCar = makeTestCar('tc-off', 0, 18);
+  const launchCmd = {
+    steer: 0.15,
+    throttle: 1.0,
+    brake: 0,
+    handbrake: false,
+    ersDeploy: true,
+    drsRequest: false,
+    pitRequest: false,
+  };
+  for (let i = 0; i < 24; i++) {
+    stepVehicleDynamics(tcHighCar, launchCmd, { ...sharedCtx, tractionControl: 'High' }, 1 / 120);
+    stepVehicleDynamics(tcOffCar, launchCmd, { ...sharedCtx, tractionControl: 'Off' }, 1 / 120);
+  }
+  assert.ok(
+    tcOffCar.wheels[2].slipRatio > tcHighCar.wheels[2].slipRatio,
+    'TC Off must permit higher rear drive wheelspin than TC High'
+  );
 });
 

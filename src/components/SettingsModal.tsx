@@ -36,12 +36,20 @@ import {
   GameSettings,
   GearRatioPreset,
   GraphicsQuality,
+  HudTier,
   KeyBindings,
   RaceConfig,
   SpeedUnit,
   SteeringSensitivity,
 } from '../types/racing';
+import type { PwaControlsState } from '../pwa/usePWA';
 import { ModalShell } from '../ui/ModalShell';
+import { PairingQrSvg } from '../ui/PairingQrSvg';
+import {
+  ControllerPromptBar,
+  useControllerBrand,
+  useSpatialNavigation,
+} from '../ui/spatialNav';
 import { TouchControlCalibration } from '../ui/TouchControlCalibration';
 
 interface SettingsModalProps {
@@ -52,6 +60,11 @@ interface SettingsModalProps {
   steeringSensitivity: SteeringSensitivity;
   inRace?: boolean;
   performanceMode?: boolean;
+  pwaControls?: PwaControlsState;
+  padRoomCode?: string | null;
+  padStatus?: 'waiting' | 'connecting' | 'connected' | 'closed' | null;
+  onStartPadHost?: () => void;
+  onStopPadHost?: () => void;
   onUpdateSettings: (next: GameSettings) => void;
   onApplyImportedBundle?: (settings: GameSettings, raceConfig: RaceConfig) => void;
   onChangeCamera: (mode: CameraMode) => void;
@@ -72,7 +85,7 @@ const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
   { id: 'tilt', label: 'Tilt / Gyro', desc: 'Tilt mobile/tablet device to steer' },
 ];
 
-const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood'];
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
 const GEAR_RATIOS: GearRatioPreset[] = ['Short', 'Balanced', 'Tall'];
 const ERS_MODES: ErsDeployMode[] = ['Harvest', 'Balanced', 'Attack', 'Quali'];
 
@@ -88,6 +101,117 @@ const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
   { key: 'camera', label: 'Cycle Camera' },
 ];
 
+const SliderRow: React.FC<{
+  label: string;
+  display: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+  onChange: (val: number) => void;
+  boldDisplay?: boolean;
+}> = ({ label, display, min, max, step, value, onChange, boldDisplay }) => (
+  <div>
+    <div className="flex justify-between text-[12px] mb-1">
+      <span>{label}</span>
+      <span className={`font-mono-tabular${boldDisplay ? ' font-semibold' : ''}`}>{display}</span>
+    </div>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(+e.target.value)}
+      className="w-full accent-[#1a1d20] cursor-pointer"
+    />
+  </div>
+);
+
+const CheckTile: React.FC<{ label: string; checked: boolean; onChange: (checked: boolean) => void }> = ({
+  label,
+  checked,
+  onChange,
+}) => (
+  <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
+    />
+    <span>{label}</span>
+  </label>
+);
+
+function SegmentedGroup<T extends string | number | undefined>({
+  colsClass,
+  options,
+  value,
+  onChange,
+  btnClass = 'min-h-[40px] py-1.5 rounded-lg text-[12px]',
+}: {
+  colsClass: string;
+  options: readonly { value: T; label: React.ReactNode }[];
+  value: T;
+  onChange: (val: T) => void;
+  btnClass?: string;
+}) {
+  return (
+    <div className={`grid ${colsClass} gap-1 p-1 rounded-xl bg-black/[0.07]`}>
+      {options.map((opt, idx) => (
+        <button
+          key={String(opt.value ?? idx)}
+          type="button"
+          onClick={() => onChange(opt.value)}
+          className={`${btnClass} cursor-pointer ${
+            value === opt.value ? 'bg-white font-semibold shadow-xs' : 'text-[#4c5258]'
+          }`}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const CardPanel: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
+  <div className={`p-4 rounded-[16px] bg-white/55 ${className}`}>{children}</div>
+);
+
+const ToggleSwitch: React.FC<{
+  title: string;
+  subtitle?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  rowClass?: string;
+  titleClass?: string;
+}> = ({
+  title,
+  subtitle,
+  checked,
+  onChange,
+  rowClass = 'min-h-[44px] py-1',
+  titleClass = 'text-[13px] font-medium',
+}) => (
+  <label className={`${rowClass} flex items-center justify-between gap-3 cursor-pointer`}>
+    <div>
+      <div className={titleClass}>{title}</div>
+      {subtitle && <div className="text-[11px] text-[#555b62]">{subtitle}</div>}
+    </div>
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
+    />
+  </label>
+);
+
+const CHIP_BTN_CLS = 'px-3 min-h-[36px] rounded-lg text-[11.5px] font-medium cursor-pointer';
+const HEADER_PILL_CLS =
+  'px-3.5 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer';
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   circuit,
@@ -96,6 +220,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   steeringSensitivity,
   inRace = true,
   performanceMode = false,
+  pwaControls,
+  padRoomCode = null,
+  padStatus = null,
+  onStartPadHost,
+  onStopPadHost,
   onUpdateSettings,
   onApplyImportedBundle,
   onChangeCamera,
@@ -108,9 +237,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [listeningKey, setListeningKey] = useState<keyof KeyBindings | null>(null);
   const [gyroNotice, setGyroNotice] = useState<string | null>(null);
   const [storageNotice, setStorageNotice] = useState<string | null>(getLastPersistenceWarning());
+  const [iosGuideOpen, setIosGuideOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const modalNavRef = useRef<HTMLDivElement | null>(null);
+  const controllerBrand = useControllerBrand();
+
+  useSpatialNavigation({
+    containerRef: modalNavRef,
+    enabled: !listeningKey,
+    onBack: onContinue,
+  });
+
+  const padUrl = useMemo(() => {
+    if (!padRoomCode || typeof window === 'undefined') return '';
+    return `${window.location.origin}/pad?room=${padRoomCode}`;
+  }, [padRoomCode]);
 
   const eraRules = useMemo(() => getEraRuleset(raceConfig.carEra), [raceConfig.carEra]);
+
+  const patchSettings = (patch: Partial<GameSettings>) => onUpdateSettings({ ...settings, ...patch });
 
   const handleSelectControlScheme = async (scheme: ControlScheme) => {
     setGyroNotice(null);
@@ -120,8 +265,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       ).requestPermission;
       if (typeof reqPerm === 'function') {
         try {
-          const result = await reqPerm();
-          if (result !== 'granted') {
+          if ((await reqPerm()) !== 'granted') {
             setGyroNotice('Motion sensor permission was declined by the browser.');
           }
         } catch {
@@ -129,7 +273,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         }
       }
     }
-    onUpdateSettings({ ...settings, controlScheme: scheme });
+    patchSettings({ controlScheme: scheme });
   };
 
   useEffect(() => {
@@ -154,35 +298,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [listeningKey, settings, onUpdateSettings]);
 
-  const setHudFlag = (key: keyof GameSettings['hudLayout'], val: boolean | number) => {
-    onUpdateSettings({
-      ...settings,
-      hudLayout: {
-        ...settings.hudLayout,
-        [key]: val,
-      },
-    });
-  };
+  const setHudFlag = (key: keyof GameSettings['hudLayout'], val: boolean | number) =>
+    patchSettings({ hudLayout: { ...settings.hudLayout, [key]: val } });
 
-  const setCamTune = (key: keyof GameSettings['cameraTuning'], val: number | boolean) => {
-    onUpdateSettings({
-      ...settings,
-      cameraTuning: {
-        ...settings.cameraTuning,
-        [key]: val,
-      },
-    });
-  };
+  const setCamTune = (key: keyof GameSettings['cameraTuning'], val: number | boolean) =>
+    patchSettings({ cameraTuning: { ...settings.cameraTuning, [key]: val } });
 
-  const updateCarSetup = (patch: Partial<CarTuningSetup>) => {
-    onUpdateSettings({
-      ...settings,
-      carSetup: {
-        ...settings.carSetup,
-        ...patch,
-      },
-    });
-  };
+  const updateCarSetup = (patch: Partial<CarTuningSetup>) =>
+    patchSettings({ carSetup: { ...settings.carSetup, ...patch } });
 
   const handleExportProfile = () => {
     const bundle = exportProfileBundle();
@@ -310,6 +433,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       closeDisabled={Boolean(listeningKey)}
       onClose={onContinue}
     >
+      <div ref={modalNavRef} className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {/* Header */}
       <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-black/[0.08] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div>
@@ -323,19 +447,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {inRace && (
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onRestartRace}
-              className="px-3.5 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
+            <button type="button" onClick={onRestartRace} className={HEADER_PILL_CLS}>
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Restart</span>
             </button>
-            <button
-              type="button"
-              onClick={onBackToPaddock}
-              className="px-3.5 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12.5px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
+            <button type="button" onClick={onBackToPaddock} className={HEADER_PILL_CLS}>
               <LayoutGrid className="w-3.5 h-3.5" />
               <span>Paddock</span>
             </button>
@@ -437,134 +553,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+              <CardPanel className="space-y-3.5">
                 <h4 className="text-[13px] font-semibold">1. Aerodynamics &amp; Underfloor</h4>
+                <SliderRow label="Front Wing Angle (Turn-in Bite)" display={`${setup.frontWing} / 50`} min={1} max={50} step={1} value={setup.frontWing} onChange={(v) => updateCarSetup({ frontWing: v })} boldDisplay />
+                <SliderRow label="Rear Wing Angle (Stability vs Drag)" display={`${setup.rearWing} / 50`} min={1} max={50} step={1} value={setup.rearWing} onChange={(v) => updateCarSetup({ rearWing: v })} boldDisplay />
+                <SliderRow label="Underfloor Ride Height" display={`${setup.rideHeightMm} mm`} min={18} max={42} step={1} value={setup.rideHeightMm} onChange={(v) => updateCarSetup({ rideHeightMm: v })} boldDisplay />
+              </CardPanel>
 
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Front Wing Angle (Turn-in Bite)</span>
-                    <span className="font-mono-tabular font-semibold">{setup.frontWing} / 50</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={50}
-                    step={1}
-                    value={setup.frontWing}
-                    onChange={(e) => updateCarSetup({ frontWing: +e.target.value })}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Rear Wing Angle (Stability vs Drag)</span>
-                    <span className="font-mono-tabular font-semibold">{setup.rearWing} / 50</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={50}
-                    step={1}
-                    value={setup.rearWing}
-                    onChange={(e) => updateCarSetup({ rearWing: +e.target.value })}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Underfloor Ride Height</span>
-                    <span className="font-mono-tabular font-semibold">{setup.rideHeightMm} mm</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={18}
-                    max={42}
-                    step={1}
-                    value={setup.rideHeightMm}
-                    onChange={(e) => updateCarSetup({ rideHeightMm: +e.target.value })}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+              <CardPanel className="space-y-3.5">
                 <h4 className="text-[13px] font-semibold">2. Braking &amp; Suspension Geometry</h4>
+                <SliderRow label="Front Brake Bias" display={`${setup.brakeBiasPct}% Front`} min={50} max={62} step={0.5} value={setup.brakeBiasPct} onChange={(v) => updateCarSetup({ brakeBiasPct: v })} boldDisplay />
+                <SliderRow label="Anti-Roll Bar Stiffness (Roll vs Curbs)" display={`${setup.antiRollStiffness} / 10`} min={1} max={10} step={1} value={setup.antiRollStiffness} onChange={(v) => updateCarSetup({ antiRollStiffness: v })} boldDisplay />
+                <SliderRow label="On-Throttle Differential Lock" display={`${setup.diffLockPct}%`} min={40} max={95} step={1} value={setup.diffLockPct} onChange={(v) => updateCarSetup({ diffLockPct: v })} boldDisplay />
+              </CardPanel>
 
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Front Brake Bias</span>
-                    <span className="font-mono-tabular font-semibold">{setup.brakeBiasPct}% Front</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={50}
-                    max={62}
-                    step={0.5}
-                    value={setup.brakeBiasPct}
-                    onChange={(e) => updateCarSetup({ brakeBiasPct: +e.target.value })}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Anti-Roll Bar Stiffness (Roll vs Curbs)</span>
-                    <span className="font-mono-tabular font-semibold">{setup.antiRollStiffness} / 10</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={10}
-                    step={1}
-                    value={setup.antiRollStiffness}
-                    onChange={(e) => updateCarSetup({ antiRollStiffness: +e.target.value })}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>On-Throttle Differential Lock</span>
-                    <span className="font-mono-tabular font-semibold">{setup.diffLockPct}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={40}
-                    max={95}
-                    step={1}
-                    value={setup.diffLockPct}
-                    onChange={(e) => updateCarSetup({ diffLockPct: +e.target.value })}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
+              <CardPanel className="space-y-2.5">
                 <h4 className="text-[13px] font-semibold">3. Gearbox Final Drive</h4>
                 <p className="text-[11.5px] text-[#555b62]">
                   Short boosts corner-exit punch; Tall raises straight-line Vmax.
                 </p>
-                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
-                  {GEAR_RATIOS.map((gr) => (
-                    <button
-                      key={gr}
-                      type="button"
-                      onClick={() => updateCarSetup({ gearRatio: gr })}
-                      className={`min-h-[42px] py-2 rounded-lg text-[12px] cursor-pointer ${
-                        setup.gearRatio === gr
-                          ? 'bg-white font-semibold shadow-xs'
-                          : 'text-[#4c5258]'
-                      }`}
-                    >
-                      {gr}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                <SegmentedGroup
+                  colsClass="grid-cols-3"
+                  options={GEAR_RATIOS.map((gr) => ({ value: gr, label: gr }))}
+                  value={setup.gearRatio}
+                  onChange={(gearRatio) => updateCarSetup({ gearRatio })}
+                  btnClass="min-h-[42px] py-2 rounded-lg text-[12px]"
+                />
+              </CardPanel>
 
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
+              <CardPanel className="space-y-2.5">
                 <h4 className="text-[13px] font-semibold">
                   4. {eraRules.ersHudLabel === 'N/A' ? 'Powertrain Rules (Era Gated)' : `${eraRules.ersHudLabel} Energy Map`}
                 </h4>
@@ -573,22 +590,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <p className="text-[11.5px] text-[#555b62]">
                       Balances battery harvest on braking against electrical straight-line deployment.
                     </p>
-                    <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-black/[0.07]">
-                      {ERS_MODES.map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          onClick={() => updateCarSetup({ ersMode: mode })}
-                          className={`min-h-[42px] py-2 rounded-lg text-[11.5px] cursor-pointer ${
-                            setup.ersMode === mode
-                              ? 'bg-white font-semibold shadow-xs'
-                              : 'text-[#4c5258]'
-                          }`}
-                        >
-                          {mode}
-                        </button>
-                      ))}
-                    </div>
+                    <SegmentedGroup
+                      colsClass="grid-cols-4"
+                      options={ERS_MODES.map((m) => ({ value: m, label: m }))}
+                      value={setup.ersMode}
+                      onChange={(ersMode) => updateCarSetup({ ersMode })}
+                      btnClass="min-h-[42px] py-2 rounded-lg text-[11.5px]"
+                    />
                   </>
                 ) : (
                   <p className="text-[11.5px] text-[#4c5258] bg-black/[0.05] rounded-xl p-2.5">
@@ -597,7 +605,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       : 'Pure combustion powertrain without electrical hybrid battery deployment.'}
                   </p>
                 )}
-              </div>
+              </CardPanel>
             </div>
           </>
         )}
@@ -638,8 +646,73 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             <TouchControlCalibration settings={settings} onUpdateSettings={onUpdateSettings} />
 
+            {/* Haptics + Phone-as-Controller (/pad WebRTC QR Pairing) */}
+            <CardPanel className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-[13.5px] font-semibold">Phone Controller &amp; Haptics</h4>
+                  <p className="text-[11.5px] text-[#555b62]">
+                    Pair a phone over local Wi-Fi as a low-latency WebRTC steering wheel &amp; pedals controller.
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-2 text-[12.5px] font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.hapticsEnabled ?? true}
+                    onChange={(e) => patchSettings({ hapticsEnabled: e.target.checked })}
+                    className="w-4 h-4 accent-[#1a1d20] cursor-pointer"
+                  />
+                  <span>Rumble / Haptics</span>
+                </label>
+              </div>
+
+              {onStartPadHost && (
+                <div className="flex flex-wrap items-center gap-4 pt-1">
+                  {!padRoomCode ? (
+                    <button
+                      type="button"
+                      onClick={onStartPadHost}
+                      className="px-4 min-h-[40px] rounded-xl bg-[#1a1d20] hover:bg-[#2c3136] text-white text-[12px] font-semibold cursor-pointer"
+                    >
+                      Open Phone Controller QR
+                    </button>
+                  ) : (
+                    <>
+                      {padUrl && <PairingQrSvg value={padUrl} sizePx={132} />}
+                      <div className="space-y-1.5 text-[12px]">
+                        <div>
+                          Room Code:{' '}
+                          <strong className="font-mono-tabular text-[15px] tracking-widest">
+                            {padRoomCode}
+                          </strong>
+                        </div>
+                        <div className="text-[#4c5258]">
+                          Status:{' '}
+                          <span className="font-semibold uppercase text-[#1a1d20]">
+                            {padStatus ?? 'waiting'}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#555b62] break-all max-w-[280px]">
+                          Open {padUrl} on your phone
+                        </div>
+                        {onStopPadHost && (
+                          <button
+                            type="button"
+                            onClick={onStopPadHost}
+                            className="px-3 min-h-[34px] rounded-lg bg-black/[0.08] hover:bg-black/[0.15] text-[11.5px] font-medium cursor-pointer"
+                          >
+                            Disconnect Phone
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </CardPanel>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-3.5">
+              <CardPanel className="space-y-3.5">
                 <h4 className="text-[13px] font-semibold">Steering Calibration</h4>
 
                 <div>
@@ -647,192 +720,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span>Steering Sensitivity</span>
                     <span className="font-mono-tabular">{steeringSensitivity} / 5</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-black/[0.07]">
-                    {([1, 2, 3, 4, 5] as SteeringSensitivity[]).map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => onChangeSteering(v)}
-                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] cursor-pointer ${
-                          steeringSensitivity === v
-                            ? 'bg-white font-semibold shadow-xs'
-                            : 'text-[#4c5258]'
-                        }`}
-                      >
-                        {v}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Steering Linearity</span>
-                    <span className="font-mono-tabular">{settings.steeringLinearity.toFixed(2)}x</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.5}
-                    max={2.0}
-                    step={0.05}
-                    value={settings.steeringLinearity}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, steeringLinearity: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
+                  <SegmentedGroup
+                    colsClass="grid-cols-5"
+                    options={([1, 2, 3, 4, 5] as SteeringSensitivity[]).map((v) => ({ value: v, label: v }))}
+                    value={steeringSensitivity}
+                    onChange={onChangeSteering}
                   />
                 </div>
 
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Center Deadzone</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.steeringDeadzone * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.2}
-                    step={0.01}
-                    value={settings.steeringDeadzone}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, steeringDeadzone: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
+                <SliderRow label="Steering Linearity" display={`${settings.steeringLinearity.toFixed(2)}x`} min={0.5} max={2.0} step={0.05} value={settings.steeringLinearity} onChange={(v) => patchSettings({ steeringLinearity: v })} />
+                <SliderRow label="Center Deadzone" display={`${Math.round(settings.steeringDeadzone * 100)}%`} min={0} max={0.2} step={0.01} value={settings.steeringDeadzone} onChange={(v) => patchSettings({ steeringDeadzone: v })} />
+                <SliderRow label="Virtual Wheel Lock Angle" display={`${settings.wheelMaxAngleDeg}°`} min={90} max={180} step={5} value={settings.wheelMaxAngleDeg} onChange={(v) => patchSettings({ wheelMaxAngleDeg: v })} />
+              </CardPanel>
 
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Virtual Wheel Lock Angle</span>
-                    <span className="font-mono-tabular">{settings.wheelMaxAngleDeg}°</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={90}
-                    max={180}
-                    step={5}
-                    value={settings.wheelMaxAngleDeg}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, wheelMaxAngleDeg: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-2.5">
+              <CardPanel className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h4 className="text-[13px] font-semibold">Driving Assists</h4>
                   <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black/[0.07]">
                     {(
                       [
-                        {
-                          id: 'Beginner',
-                          patch: {
-                            brakingAssist: true,
-                            stabilityAssist: 'High' as AssistLevel,
-                            autoThrottle: false,
-                          },
-                        },
-                        {
-                          id: 'Balanced',
-                          patch: {
-                            brakingAssist: true,
-                            stabilityAssist: 'Low' as AssistLevel,
-                            autoThrottle: false,
-                          },
-                        },
-                        {
-                          id: 'Sim Pro',
-                          patch: {
-                            brakingAssist: false,
-                            stabilityAssist: 'Off' as AssistLevel,
-                            autoThrottle: false,
-                          },
-                        },
+                        ['Beginner', true, 'High', 'High', true],
+                        ['Balanced', true, 'Low', 'Low', true],
+                        ['Sim Pro', false, 'Off', 'Off', false],
                       ] as const
-                    ).map((preset) => {
+                    ).map(([id, brakingAssist, stabilityAssist, tractionControl, absEnabled]) => {
                       const active =
-                        settings.brakingAssist === preset.patch.brakingAssist &&
-                        settings.stabilityAssist === preset.patch.stabilityAssist &&
-                        settings.autoThrottle === preset.patch.autoThrottle;
+                        settings.brakingAssist === brakingAssist &&
+                        settings.stabilityAssist === stabilityAssist &&
+                        (settings.tractionControl ?? settings.stabilityAssist) === tractionControl &&
+                        (settings.absEnabled ?? true) === absEnabled &&
+                        !settings.autoThrottle;
                       return (
                         <button
-                          key={preset.id}
+                          key={id}
                           type="button"
-                          onClick={() => onUpdateSettings({ ...settings, ...preset.patch })}
+                          onClick={() =>
+                            patchSettings({
+                              brakingAssist,
+                              stabilityAssist,
+                              tractionControl,
+                              absEnabled,
+                              autoThrottle: false,
+                            })
+                          }
                           className={`px-2.5 py-1 rounded-lg text-[11px] cursor-pointer transition-colors ${
                             active
                               ? 'bg-[#1a1d20] text-white font-semibold shadow-xs'
                               : 'text-[#4c5258] hover:text-[#1a1d20]'
                           }`}
                         >
-                          {preset.id}
+                          {id}
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
-                  <div>
-                    <div className="text-[13px] font-medium">Auto-Accelerate</div>
-                    <div className="text-[11px] text-[#555b62]">
-                      Ideal for TV remotes or one-handed steering
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.autoThrottle}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, autoThrottle: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                  />
-                </label>
+                <ToggleSwitch
+                  title="Auto-Accelerate"
+                  subtitle="Ideal for TV remotes or one-handed steering"
+                  checked={settings.autoThrottle}
+                  onChange={(autoThrottle) => patchSettings({ autoThrottle })}
+                />
 
-                <label className="min-h-[44px] flex items-center justify-between gap-3 cursor-pointer py-1">
-                  <div>
-                    <div className="text-[13px] font-medium">Corner Braking Assist</div>
-                    <div className="text-[11px] text-[#555b62]">
-                      Automatically slows down into heavy braking zones
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.brakingAssist}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, brakingAssist: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
+                <ToggleSwitch
+                  title="Corner Braking Assist"
+                  subtitle="Automatically slows down into heavy braking zones"
+                  checked={settings.brakingAssist}
+                  onChange={(brakingAssist) => patchSettings({ brakingAssist })}
+                />
+
+                <ToggleSwitch
+                  title="Anti-Lock Brakes (ABS)"
+                  subtitle="Prevents front wheel lockup and preserves steering under heavy braking"
+                  checked={settings.absEnabled ?? true}
+                  onChange={(absEnabled) => patchSettings({ absEnabled })}
+                />
+
+                <div>
+                  <div className="text-[12px] font-medium mb-1">Traction Control</div>
+                  <SegmentedGroup
+                    colsClass="grid-cols-3"
+                    options={(['Off', 'Low', 'High'] as AssistLevel[]).map((lvl) => ({ value: lvl, label: lvl }))}
+                    value={settings.tractionControl ?? settings.stabilityAssist}
+                    onChange={(tractionControl) => patchSettings({ tractionControl })}
                   />
-                </label>
+                </div>
 
                 <div>
                   <div className="text-[12px] font-medium mb-1">Stability Control</div>
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
-                    {(['Off', 'Low', 'High'] as AssistLevel[]).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => onUpdateSettings({ ...settings, stabilityAssist: lvl })}
-                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] cursor-pointer ${
-                          settings.stabilityAssist === lvl
-                            ? 'bg-white font-semibold shadow-xs'
-                            : 'text-[#4c5258]'
-                        }`}
-                      >
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedGroup
+                    colsClass="grid-cols-3"
+                    options={(['Off', 'Low', 'High'] as AssistLevel[]).map((lvl) => ({ value: lvl, label: lvl }))}
+                    value={settings.stabilityAssist}
+                    onChange={(stabilityAssist) => patchSettings({ stabilityAssist })}
+                  />
                 </div>
-              </div>
+              </CardPanel>
             </div>
 
-            <div className="p-4 rounded-[16px] bg-white/55">
+            <CardPanel>
               <div className="flex items-center justify-between mb-3">
                 <h4 className="text-[13px] font-semibold">Custom Key &amp; TV D-Pad Bindings</h4>
                 {listeningKey && (
@@ -865,13 +852,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </CardPanel>
           </>
         )}
 
         {tab === 'views' && (
           <>
-            <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+            <CardPanel className="space-y-4">
               <h3 className="text-[14px] font-semibold">Camera View &amp; Framing</h3>
 
               <div className="flex flex-wrap gap-1.5">
@@ -893,199 +880,83 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Field of View (FOV) Offset</span>
-                    <span className="font-mono-tabular">
-                      {settings.cameraTuning.fovOffset >= 0 ? '+' : ''}
-                      {settings.cameraTuning.fovOffset}°
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-12}
-                    max={22}
-                    step={1}
-                    value={settings.cameraTuning.fovOffset}
-                    onChange={(e) => setCamTune('fovOffset', +e.target.value)}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Camera Distance</span>
-                    <span className="font-mono-tabular">
-                      {settings.cameraTuning.distanceScale.toFixed(2)}x
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={1.8}
-                    step={0.05}
-                    value={settings.cameraTuning.distanceScale}
-                    onChange={(e) => setCamTune('distanceScale', +e.target.value)}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Camera Height</span>
-                    <span className="font-mono-tabular">
-                      {settings.cameraTuning.heightScale.toFixed(2)}x
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={1.8}
-                    step={0.05}
-                    value={settings.cameraTuning.heightScale}
-                    onChange={(e) => setCamTune('heightScale', +e.target.value)}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Camera Look-Ahead</span>
-                    <span className="font-mono-tabular">
-                      {settings.cameraTuning.lookAheadScale.toFixed(2)}x
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.6}
-                    max={1.6}
-                    step={0.05}
-                    value={settings.cameraTuning.lookAheadScale}
-                    onChange={(e) => setCamTune('lookAheadScale', +e.target.value)}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
+                <SliderRow label="Field of View (FOV) Offset" display={`${settings.cameraTuning.fovOffset >= 0 ? '+' : ''}${settings.cameraTuning.fovOffset}°`} min={-12} max={22} step={1} value={settings.cameraTuning.fovOffset} onChange={(v) => setCamTune('fovOffset', v)} />
+                <SliderRow label="Camera Distance" display={`${settings.cameraTuning.distanceScale.toFixed(2)}x`} min={0.6} max={1.8} step={0.05} value={settings.cameraTuning.distanceScale} onChange={(v) => setCamTune('distanceScale', v)} />
+                <SliderRow label="Camera Height" display={`${settings.cameraTuning.heightScale.toFixed(2)}x`} min={0.6} max={1.8} step={0.05} value={settings.cameraTuning.heightScale} onChange={(v) => setCamTune('heightScale', v)} />
+                <SliderRow label="Camera Look-Ahead" display={`${settings.cameraTuning.lookAheadScale.toFixed(2)}x`} min={0.6} max={1.6} step={0.05} value={settings.cameraTuning.lookAheadScale} onChange={(v) => setCamTune('lookAheadScale', v)} />
               </div>
 
-              <label className="min-h-[44px] flex items-center justify-between gap-3 pt-1 cursor-pointer">
-                <div>
-                  <div className="text-[13px] font-medium">Live Virtual Rear-View Mirror</div>
-                  <div className="text-[11px] text-[#555b62]">
-                    Top-center live rear camera picture-in-picture (desktop hardware GPU)
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={settings.cameraTuning.rearMirror}
-                  onChange={(e) => setCamTune('rearMirror', e.target.checked)}
-                  className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                />
-              </label>
-            </div>
+              <ToggleSwitch
+                title="Live Virtual Rear-View Mirror"
+                subtitle="Top-center live rear camera picture-in-picture (desktop hardware GPU)"
+                checked={settings.cameraTuning.rearMirror}
+                onChange={(c) => setCamTune('rearMirror', c)}
+                rowClass="min-h-[44px] pt-1"
+              />
+            </CardPanel>
 
-            <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+            <CardPanel className="space-y-4">
               <h3 className="text-[14px] font-semibold">HUD Modules &amp; Safe Zone</h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>TV Overscan Safe Margin</span>
-                    <span className="font-mono-tabular">{settings.hudLayout.tvSafeMarginPct}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={8}
-                    step={1}
-                    value={settings.hudLayout.tvSafeMarginPct}
-                    onChange={(e) => setHudFlag('tvSafeMarginPct', +e.target.value)}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>HUD Scale</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.hudLayout.hudScale * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.8}
-                    max={1.25}
-                    step={0.05}
-                    value={settings.hudLayout.hudScale}
-                    onChange={(e) => setHudFlag('hudScale', +e.target.value)}
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
+                <SliderRow label="TV Overscan Safe Margin" display={`${settings.hudLayout.tvSafeMarginPct}%`} min={0} max={8} step={1} value={settings.hudLayout.tvSafeMarginPct} onChange={(v) => setHudFlag('tvSafeMarginPct', v)} />
+                <SliderRow label="HUD Scale" display={`${Math.round(settings.hudLayout.hudScale * 100)}%`} min={0.8} max={1.25} step={0.05} value={settings.hudLayout.hudScale} onChange={(v) => setHudFlag('hudScale', v)} />
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
                 {(
                   [
-                    { key: 'showTelemetry', label: 'Speed & Gear Strip' },
-                    { key: 'showTiming', label: 'Lap & Delta Timing' },
-                    { key: 'showLeaderboard', label: 'Race Standings' },
-                    { key: 'showMinimap', label: 'Track Minimap' },
-                    { key: 'showElevation', label: 'Elevation Graph' },
-                    { key: 'showKeybinds', label: 'Keybind Legend' },
+                    ['showTelemetry', 'Speed & Gear Strip'],
+                    ['showTiming', 'Lap & Delta Timing'],
+                    ['showLeaderboard', 'Race Standings'],
+                    ['showMinimap', 'Track Minimap'],
+                    ['showElevation', 'Elevation Graph'],
+                    ['showKeybinds', 'Keybind Legend'],
                   ] as const
-                ).map((panel) => (
-                  <label
-                    key={panel.key}
-                    className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(settings.hudLayout[panel.key])}
-                      onChange={(e) => setHudFlag(panel.key, e.target.checked)}
-                      className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                    />
-                    <span>{panel.label}</span>
-                  </label>
+                ).map(([key, label]) => (
+                  <CheckTile key={key} label={label} checked={Boolean(settings.hudLayout[key])} onChange={(c) => setHudFlag(key, c)} />
                 ))}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-black/10">
-                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.highContrastHud)}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, highContrastHud: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                  />
-                  <span>High Contrast HUD</span>
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-black/10">
+                <SliderRow label="HUD Text Scale" display={`${Math.round((settings.hudTextScale ?? 1) * 100)}%`} min={0.85} max={1.35} step={0.05} value={settings.hudTextScale ?? 1} onChange={(v) => patchSettings({ hudTextScale: v })} />
 
-                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.reducedMotion)}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, reducedMotion: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
+                <div>
+                  <div className="text-[12px] font-medium mb-1">HUD Information Density</div>
+                  <SegmentedGroup
+                    colsClass="grid-cols-4"
+                    options={[
+                      { value: undefined as HudTier | undefined, label: 'Auto' },
+                      { value: 'Minimal' as HudTier, label: 'Minimal' },
+                      { value: 'Standard' as HudTier, label: 'Standard' },
+                      { value: 'Broadcast' as HudTier, label: 'Broadcast' },
+                    ]}
+                    value={settings.hudTier}
+                    onChange={(hudTier) => patchSettings({ hudTier })}
+                    btnClass="min-h-[36px] py-1 rounded-lg text-[11px]"
                   />
-                  <span>Reduced Motion UI</span>
-                </label>
-
-                <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-black/[0.045] cursor-pointer text-[12.5px]">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings.showTrackDebugOverlay)}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, showTrackDebugOverlay: e.target.checked })
-                    }
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                  />
-                  <span>Track Design Debug</span>
-                </label>
+                </div>
               </div>
-            </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-black/10">
+                {(
+                  [
+                    ['highContrastHud', 'High Contrast HUD', false],
+                    ['colorBlindFlags', 'Color-Blind Symbols', false],
+                    ['ghostEnabled', 'Best-Lap Ghost Car', true],
+                    ['reducedMotion', 'Reduced Motion UI', false],
+                    ['showTrackDebugOverlay', 'Track Design Debug', false],
+                  ] as const
+                ).map(([key, label, defVal]) => (
+                  <CheckTile
+                    key={key}
+                    label={label}
+                    checked={settings[key] ?? defVal}
+                    onChange={(v) => patchSettings({ [key]: v })}
+                  />
+                ))}
+              </div>
+            </CardPanel>
           </>
         )}
 
@@ -1098,183 +969,140 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+              <CardPanel className="space-y-4">
                 <h3 className="text-[14px] font-semibold">Procedural Audio Mixer</h3>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Master Volume</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.masterVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
+                {(
+                  [
+                    ['Master Volume', 'masterVolume'],
+                    ['Engine & Hybrid Synthesizer', 'engineVolume'],
+                    ['Tires, Curbs & Start Lights', 'sfxVolume'],
+                    ['Environment, Rain & Wind Ambience', 'envVolume'],
+                    ['Paddock Ambient Synth', 'musicVolume'],
+                  ] as const
+                ).map(([label, key]) => (
+                  <SliderRow
+                    key={key}
+                    label={label}
+                    display={`${Math.round(settings[key] * 100)}%`}
                     min={0}
                     max={1}
                     step={0.05}
-                    value={settings.masterVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, masterVolume: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
+                    value={settings[key]}
+                    onChange={(v) => patchSettings({ [key]: v })}
+                  />
+                ))}
+
+                <div className="pt-2 border-t border-black/10 space-y-2">
+                  <ToggleSwitch
+                    title="Spotter Audio Callouts"
+                    checked={settings.spotterCallouts ?? true}
+                    onChange={(spotterCallouts) => patchSettings({ spotterCallouts })}
+                    rowClass="min-h-[38px]"
+                    titleClass="text-[12.5px] font-medium"
+                  />
+                  <ToggleSwitch
+                    title="Spoken Radio & Spotter Voice"
+                    checked={Boolean(settings.radioSpeechEnabled)}
+                    onChange={(radioSpeechEnabled) => patchSettings({ radioSpeechEnabled })}
+                    rowClass="min-h-[38px]"
+                    titleClass="text-[12.5px] font-medium"
                   />
                 </div>
+              </CardPanel>
 
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Engine &amp; Hybrid Synthesizer</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.engineVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={settings.engineVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, engineVolume: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Tires, Curbs &amp; Start Lights</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.sfxVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={settings.sfxVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, sfxVolume: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Environment, Rain &amp; Wind Ambience</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.envVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={settings.envVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, envVolume: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[12px] mb-1">
-                    <span>Paddock Ambient Synth</span>
-                    <span className="font-mono-tabular">
-                      {Math.round(settings.musicVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={settings.musicVolume}
-                    onChange={(e) =>
-                      onUpdateSettings({ ...settings, musicVolume: +e.target.value })
-                    }
-                    className="w-full accent-[#1a1d20] cursor-pointer"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-[16px] bg-white/55 space-y-4">
+              <CardPanel className="space-y-4">
                 <h3 className="text-[14px] font-semibold">Display, TV &amp; Units</h3>
 
                 <div>
                   <div className="text-[12px] font-medium mb-1">Speed Units</div>
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/[0.07]">
-                    {(['kmh', 'mph'] as SpeedUnit[]).map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        onClick={() => onUpdateSettings({ ...settings, speedUnit: u })}
-                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] uppercase cursor-pointer ${
-                          settings.speedUnit === u
-                            ? 'bg-white font-semibold shadow-xs'
-                            : 'text-[#4c5258]'
-                        }`}
-                      >
-                        {u === 'kmh' ? 'km/h (Metric)' : 'mph (Imperial)'}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedGroup
+                    colsClass="grid-cols-2"
+                    options={(['kmh', 'mph'] as SpeedUnit[]).map((u) => ({
+                      value: u,
+                      label: u === 'kmh' ? 'km/h (Metric)' : 'mph (Imperial)',
+                    }))}
+                    value={settings.speedUnit}
+                    onChange={(speedUnit) => patchSettings({ speedUnit })}
+                    btnClass="min-h-[40px] py-1.5 rounded-lg text-[12px] uppercase"
+                  />
                 </div>
 
                 <div>
                   <div className="text-[12px] font-medium mb-1">Graphics Quality</div>
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/[0.07]">
-                    {(['Auto', 'Performance', 'High'] as GraphicsQuality[]).map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => onUpdateSettings({ ...settings, graphicsQuality: q })}
-                        className={`min-h-[40px] py-1.5 rounded-lg text-[12px] cursor-pointer ${
-                          settings.graphicsQuality === q
-                            ? 'bg-white font-semibold shadow-xs'
-                            : 'text-[#4c5258]'
-                        }`}
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedGroup
+                    colsClass="grid-cols-3"
+                    options={(['Auto', 'Performance', 'High'] as GraphicsQuality[]).map((q) => ({ value: q, label: q }))}
+                    value={settings.graphicsQuality}
+                    onChange={(graphicsQuality) => patchSettings({ graphicsQuality })}
+                  />
                 </div>
 
-                <label className="min-h-[44px] flex items-center justify-between gap-3 pt-1 cursor-pointer">
-                  <div>
-                    <div className="text-[13px] font-medium">Smart TV / Couch Mode</div>
-                    <div className="text-[11px] text-[#555b62]">
-                      Applies 4% safe overscan margin &amp; larger HUD scale
-                    </div>
+                <ToggleSwitch
+                  title="Smart TV / Couch Mode"
+                  subtitle="Applies 4% safe overscan margin & larger HUD scale"
+                  checked={settings.tvMode}
+                  onChange={(tv) =>
+                    patchSettings({
+                      tvMode: tv,
+                      hudLayout: {
+                        ...settings.hudLayout,
+                        tvSafeMarginPct: tv ? Math.max(4, settings.hudLayout.tvSafeMarginPct) : 0,
+                        hudScale: tv ? 1.1 : 1.0,
+                      },
+                    })
+                  }
+                  rowClass="min-h-[44px] pt-1"
+                />
+
+                {pwaControls && (
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/10">
+                    <button
+                      type="button"
+                      onClick={() => void pwaControls.toggleFullscreen()}
+                      className={`${CHIP_BTN_CLS} bg-black/[0.07] hover:bg-black/[0.13]`}
+                    >
+                      {pwaControls.isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                    </button>
+                    {!pwaControls.isInstalled && pwaControls.isInstallable && (
+                      <button
+                        type="button"
+                        onClick={() => void pwaControls.installApp()}
+                        className={`${CHIP_BTN_CLS} bg-[#1a1d20] text-white font-semibold`}
+                      >
+                        Install App
+                      </button>
+                    )}
+                    {!pwaControls.isInstalled && !pwaControls.isInstallable && pwaControls.isIOS && (
+                      <button
+                        type="button"
+                        onClick={() => setIosGuideOpen((v) => !v)}
+                        className={`${CHIP_BTN_CLS} bg-black/[0.07] hover:bg-black/[0.13]`}
+                      >
+                        iOS Install Steps
+                      </button>
+                    )}
+                    {pwaControls.updateReady && (
+                      <button
+                        type="button"
+                        onClick={pwaControls.applySwUpdate}
+                        className={`${CHIP_BTN_CLS} bg-emerald-600 text-white font-semibold`}
+                      >
+                        Reload New Version
+                      </button>
+                    )}
                   </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.tvMode}
-                    onChange={(e) => {
-                      const tv = e.target.checked;
-                      onUpdateSettings({
-                        ...settings,
-                        tvMode: tv,
-                        hudLayout: {
-                          ...settings.hudLayout,
-                          tvSafeMarginPct: tv ? Math.max(4, settings.hudLayout.tvSafeMarginPct) : 0,
-                          hudScale: tv ? 1.1 : 1.0,
-                        },
-                      });
-                    }}
-                    className="w-5 h-5 shrink-0 accent-[#1a1d20] cursor-pointer"
-                  />
-                </label>
-              </div>
+                )}
+
+                {iosGuideOpen && (
+                  <div className="text-[11.5px] text-[#3c4147] bg-white/80 rounded-lg px-3 py-2 border border-black/10">
+                    On iOS Safari: tap the Share icon and choose <strong>Add to Home Screen</strong> to install Jack Race offline.
+                  </div>
+                )}
+              </CardPanel>
             </div>
 
             {/* Profile Export / Import + Scoped IndexedDB/Cache Clear */}
-            <div className="p-4 rounded-[16px] bg-white/55 space-y-3">
+            <CardPanel className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-[14px] font-semibold">Profile Backup &amp; Storage</h3>
@@ -1310,22 +1138,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => void handleClearScope('records', 'Lap records')}
-                  className="px-3 min-h-[36px] rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Clear Lap Records</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleClearScope('trackCache', 'Track geometry/elevation cache')}
-                  className="px-3 min-h-[36px] rounded-lg bg-black/[0.06] hover:bg-black/[0.12] text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" />
-                  <span>Clear Track Cache</span>
-                </button>
+                {(
+                  [
+                    ['records', 'Lap records', 'Clear Lap Records'],
+                    ['trackCache', 'Track geometry/elevation cache', 'Clear Track Cache'],
+                  ] as const
+                ).map(([scope, msg, label]) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    onClick={() => void handleClearScope(scope, msg)}
+                    className={`${CHIP_BTN_CLS} bg-black/[0.06] hover:bg-black/[0.12] inline-flex items-center gap-1.5`}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>{label}</span>
+                  </button>
+                ))}
               </div>
 
               {storageNotice && (
@@ -1333,14 +1161,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {storageNotice}
                 </div>
               )}
-            </div>
+            </CardPanel>
           </div>
         )}
       </div>
 
       {/* Footer */}
       <div className="px-4 sm:px-6 py-3.5 border-t border-black/[0.08] bg-white/40 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() =>
@@ -1354,6 +1182,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           >
             {tab === 'tuning' ? 'Reset Car Setup' : 'Reset Defaults'}
           </button>
+          {(controllerBrand !== 'keyboard' || settings.tvMode) && (
+            <div className="hidden md:block">
+              <ControllerPromptBar brand={controllerBrand} />
+            </div>
+          )}
         </div>
 
         <button
@@ -1364,6 +1197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {inRace ? <Play className="w-3.5 h-3.5 fill-current" /> : <Check className="w-4 h-4" />}
           <span>{inRace ? 'Continue Race' : 'Done'}</span>
         </button>
+      </div>
       </div>
     </ModalShell>
   );

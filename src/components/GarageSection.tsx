@@ -11,11 +11,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CAR_ERAS, getCarEraSpec, getCarVariantSpec } from '../data/cars';
 import { LIVERIES } from '../data/circuits';
+import { getVisibleCarEras } from '../domain/featureFlags';
 import { getDeviceProfile, getRecommendedPixelRatio } from '../engine/deviceProfile';
 import {
   createGarageCarModel,
   GarageCarHandle,
 } from '../engine/garageCarBuilder';
+import { registerGlbRenderer } from '../engine/glbCarRig';
 import { createProceduralTextures } from '../engine/proceduralTextures';
 import {
   GARAGE_PARTS,
@@ -156,6 +158,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
       alpha: false,
       powerPreference: 'high-performance',
     });
+    registerGlbRenderer(renderer);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.AgXToneMapping;
     renderer.toneMappingExposure = 1.06;
@@ -420,7 +423,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
       <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-start justify-between gap-2">
         {/* Car Switcher */}
         <div className="pointer-events-auto gorace-glass-lite rounded-[16px] p-1.5 flex flex-wrap items-center gap-1 max-w-full">
-          {CAR_ERAS.map((car) => {
+          {getVisibleCarEras(CAR_ERAS).map((car) => {
             const active = car.id === selectedEra;
             return (
               <button

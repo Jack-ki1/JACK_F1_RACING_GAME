@@ -2,6 +2,7 @@ import React from 'react';
 import { Flag, Zap } from 'lucide-react';
 import { formatLapTime } from '../persistence/lapStore';
 import { GameSettings, HudTelemetry, LiveryOption } from '../types/racing';
+import { CompoundBadge } from './hud/BroadcastWidgets';
 
 interface RacePrimaryHudProps {
   telemetry: HudTelemetry;
@@ -95,8 +96,12 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
                 />
               </div>
             </div>
-            <span className="text-[10.5px] text-white/85 hidden xs:inline">
-              {Math.round(telemetry.tireWear)}%
+            <span className="text-[10.5px] text-white/85 hidden xs:inline-flex items-center gap-1">
+              <CompoundBadge
+                compound={telemetry.tireCompound}
+                colorBlind={Boolean(settings.colorBlindFlags)}
+              />
+              <span>{Math.round(telemetry.tireWear)}%</span>
             </span>
             {telemetry.flagState !== 'GREEN' && (
               <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#111827] text-[9.5px] font-bold">
@@ -111,7 +116,7 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
 
   return (
     <div
-      className={`pointer-events-none rounded-2xl px-3.5 py-2 shadow-xl flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 ${containerCls}`}
+      className={`pointer-events-none max-w-full rounded-2xl px-3 py-1.5 shadow-xl flex flex-wrap items-center justify-center gap-x-3 gap-y-1 ${containerCls}`}
     >
       {/* Position & Lap */}
       {layout.showTiming && (
@@ -181,17 +186,9 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
 
           {/* Tire Wear + Temp */}
           <div className="flex items-center gap-1.5 text-[11px] font-mono-tabular">
-            <span
-              className="w-2.5 h-2.5 rounded-full border border-white/40"
-              aria-hidden="true"
-              style={{
-                backgroundColor:
-                  telemetry.tireCompound === 'Soft'
-                    ? '#ef4444'
-                    : telemetry.tireCompound === 'Medium'
-                      ? '#eab308'
-                      : '#f8fafc',
-              }}
+            <CompoundBadge
+              compound={telemetry.tireCompound}
+              colorBlind={Boolean(settings.colorBlindFlags)}
             />
             <span>{Math.round(telemetry.tireWear)}%</span>
             <span className="text-white/65">{telemetry.liveTelemetry.tireTempC}°C</span>

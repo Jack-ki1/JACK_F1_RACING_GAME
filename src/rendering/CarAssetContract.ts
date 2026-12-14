@@ -71,7 +71,7 @@ export interface CarLodDistanceThresholds {
 }
 
 export const CAR_LOD_THRESHOLDS: CarLodDistanceThresholds = {
-  nearMaxM: 32,
+  nearMaxM: 40,
   midMaxM: 95,
 };
 

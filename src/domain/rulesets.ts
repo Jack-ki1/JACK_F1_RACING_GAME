@@ -44,7 +44,7 @@ export const ERA_RULESETS: Record<CarEraId, EraRuleset> = {
   '2026': {
     eraId: '2026',
     code: 'JR-26',
-    label: 'Formula 1 2026 Active-Aero Hybrid',
+    label: 'Open-Wheel 2026 Active-Aero Hybrid',
     regulationNote:
       'Active front/rear low-drag aero on DRS zones + 350 kW MGU-K electrical deployment.',
     isGameFiction: false,

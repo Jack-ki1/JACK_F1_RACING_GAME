@@ -1,6 +1,6 @@
 {
-  "name": "gorace",
-  "description": "Every Formula 1 circuit since 2000. Pick one and just drive.",
+  "name": "Jack Race",
+  "description": "3D open-wheel motorsport simulator across 25 Grand Prix circuits (2025–2026) with offline baked track data and a deterministic 120 Hz physics core.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

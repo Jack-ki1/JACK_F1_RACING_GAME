@@ -203,8 +203,8 @@ export function shouldEnableShadows(
 ): boolean {
   if (isSoftwareGl || quality === 'Performance') return false;
   if (quality === 'High') return true;
-  // In Auto, skip directional shadow pass on phones (cars still use crisp radial contact shadows)
-  return !profile.isMobilePhone;
+  // Auto: tight player-only shadow frustum on mobile, fuller shadows on tablet/desktop
+  return Boolean(profile);
 }
 
 export function getRecommendedAnisotropy(

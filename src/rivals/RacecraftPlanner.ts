@@ -27,9 +27,19 @@ export function evaluateRacecraft(params: {
   aggression: number;
   riskTolerance: number;
   isRecovering: boolean;
+  strategyShouldPit?: boolean;
 }): RacecraftDecision {
-  const { ego, neighbors, trackLength, flagState, totalLaps, aggression, riskTolerance, isRecovering } =
-    params;
+  const {
+    ego,
+    neighbors,
+    trackLength,
+    flagState,
+    totalLaps,
+    aggression,
+    riskTolerance,
+    isRecovering,
+    strategyShouldPit,
+  } = params;
 
   if (isRecovering) {
     return {
@@ -74,11 +84,13 @@ export function evaluateRacecraft(params: {
     }
   }
 
-  // Pit stop decision if severe tire wear (< 28%) or puncture and at least 1 lap remains
+  // Pit stop decision from PitStrategyPlanner or fallback wear/puncture heuristic
   const shouldPit =
     !ego.pitting &&
     ego.lapNumber < totalLaps &&
-    (ego.damage.punctureActive || (ego.tireWear < 0.28 && ego.pitStopCount === 0));
+    (strategyShouldPit !== undefined
+      ? strategyShouldPit
+      : ego.damage.punctureActive || (ego.tireWear < 0.28 && ego.pitStopCount === 0));
 
   if (shouldPit) {
     return {
@@ -121,12 +133,13 @@ export function evaluateRacecraft(params: {
   }
 
   const legalBound = TRACK_HALF_WIDTH_M - 1.15;
-  const attackRangeM = 30 * Math.max(0.7, aggression * (0.65 + 0.45 * riskTolerance));
+  const attackRangeM = 28 * Math.max(0.55, aggression * (0.7 + 0.55 * riskTolerance));
   const closingAhead = nearestAhead ? ego.forwardSpeedMs - nearestAhead.forwardSpeedMs : 0;
+  const minClosingToAttack = aggression > 0.72 ? -3.6 : aggression < 0.4 ? 1.8 : -2.2;
   const wantAttack =
     nearestAhead !== null &&
     nearestAheadDist < attackRangeM &&
-    (closingAhead > -2.5 || ego.drsOpen);
+    (closingAhead > minClosingToAttack || ego.drsOpen);
   const wantDefend =
     !wantAttack && nearestBehind !== null && nearestBehindDist < 16 && riskTolerance > 0.45;
 

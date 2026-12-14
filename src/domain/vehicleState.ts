@@ -8,6 +8,8 @@ export type SurfaceMaterial =
   | 'runoff'
   | 'grass'
   | 'gravel'
+  | 'sand'
+  | 'dirt'
   | 'wet_line'
   | 'puddle';
 

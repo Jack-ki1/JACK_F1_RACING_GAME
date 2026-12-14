@@ -1,13 +1,75 @@
 import { VehicleAuthoritativeState } from '../domain/vehicleState';
 import { getSafeBarrierOffset, TRACK_BARRIER_HALF_WIDTH_M } from '../track/TrackAssetSchema';
+import { CarEraId } from '../types/racing';
+
+export type CollisionContactKind = 'wall' | 'body' | 'wheel_side' | 'wheel_top';
+export type CollisionSeverity = 'minor' | 'moderate' | 'severe';
 
 export interface CollisionEvent {
   type: 'wall' | 'car';
+  contactKind?: CollisionContactKind;
+  severity?: CollisionSeverity;
   carId: string;
   otherId?: string;
   impactSpeedMs: number;
   damageAddedPct: number;
 }
+
+interface CollisionEnvelope {
+  halfW: number;
+  halfL: number;
+  wheelHalfTrack: number;
+  wheelFrontZ: number;
+  wheelRearZ: number;
+  wheelRadius: number;
+}
+
+const F1_ENVELOPE: CollisionEnvelope = {
+  halfW: 0.95, // 1.90 m overall width
+  halfL: 2.60, // 5.20 m overall length
+  wheelHalfTrack: 0.82,
+  wheelFrontZ: 1.72,
+  wheelRearZ: -1.68,
+  wheelRadius: 0.36,
+};
+
+const SPORT_ENVELOPE: CollisionEnvelope = {
+  halfW: 0.96,
+  halfL: 2.35,
+  wheelHalfTrack: 0.80,
+  wheelFrontZ: 1.42,
+  wheelRearZ: -1.36,
+  wheelRadius: 0.34,
+};
+
+function getEnvelopeForEra(eraId: CarEraId): CollisionEnvelope {
+  if (eraId === '2026') {
+    return F1_ENVELOPE;
+  }
+  return SPORT_ENVELOPE;
+}
+
+function classifySeverity(impactSpeedMs: number): CollisionSeverity {
+  if (impactSpeedMs >= 14) return 'severe';
+  if (impactSpeedMs >= 6.5) return 'moderate';
+  return 'minor';
+}
+
+// Pre-allocated fixed-step scratch buffers (zero heap allocations during physics tick)
+const MAX_COLLISION_CARS = 64;
+const _sortedOrder = new Int32Array(MAX_COLLISION_CARS);
+const _carS = new Float64Array(MAX_COLLISION_CARS);
+const _fwdX = new Float64Array(MAX_COLLISION_CARS);
+const _fwdZ = new Float64Array(MAX_COLLISION_CARS);
+const _rightX = new Float64Array(MAX_COLLISION_CARS);
+const _rightZ = new Float64Array(MAX_COLLISION_CARS);
+const _halfW = new Float64Array(MAX_COLLISION_CARS);
+const _halfL = new Float64Array(MAX_COLLISION_CARS);
+const _wheelWorldX = new Float64Array(MAX_COLLISION_CARS * 4);
+const _wheelWorldZ = new Float64Array(MAX_COLLISION_CARS * 4);
+
+const _satAxesX = new Float64Array(4);
+const _satAxesZ = new Float64Array(4);
 
 /**
  * Resolves physical barrier wall collisions and car-to-car 2D collision impulses
@@ -83,19 +145,19 @@ export function resolveBarrierCollision(
 
   let damageAddedPct = 0;
   if (impactSpeed > 4.5 && car.lastCollisionCooldown <= 0) {
-    const severity = Math.min(1, (impactSpeed - 4.5) / 28);
-    car.damage.frontWingLoss = Math.min(0.42, car.damage.frontWingLoss + severity * 0.14);
-    car.damage.floorLoss = Math.min(0.32, car.damage.floorLoss + severity * 0.08);
+    const severityVal = Math.min(1, (impactSpeed - 4.5) / 28);
+    car.damage.frontWingLoss = Math.min(0.42, car.damage.frontWingLoss + severityVal * 0.14);
+    car.damage.floorLoss = Math.min(0.32, car.damage.floorLoss + severityVal * 0.08);
     if (impactSpeed > 18) {
       car.damage.suspensionBend = Math.max(
         -0.035,
-        Math.min(0.035, car.damage.suspensionBend - sign * severity * 0.014)
+        Math.min(0.035, car.damage.suspensionBend - sign * severityVal * 0.014)
       );
     }
     if (impactSpeed > 26 && excess > 0.3) {
       car.damage.punctureActive = true;
     }
-    damageAddedPct = Math.round(severity * 24);
+    damageAddedPct = Math.round(severityVal * 24);
     car.damage.totalDamagePct = Math.min(
       100,
       Math.round((car.damage.frontWingLoss / 0.42) * 45 + (car.damage.floorLoss / 0.32) * 35 + (car.damage.punctureActive ? 20 : 0))
@@ -103,6 +165,8 @@ export function resolveBarrierCollision(
     car.lastCollisionCooldown = 0.35;
     return {
       type: 'wall',
+      contactKind: 'wall',
+      severity: classifySeverity(impactSpeed),
       carId: car.id,
       impactSpeedMs: impactSpeed,
       damageAddedPct,
@@ -113,41 +177,189 @@ export function resolveBarrierCollision(
 }
 
 /**
- * Resolves deck-aware pairwise car-to-car contacts with symmetric impulse transfer.
+ * Resolves deck-aware pairwise car-to-car contacts using s-ordered broad-phase pruning,
+ * oriented-bounding-box SAT (1.9m x 5.2m open-wheel), and 4 wheel circle contact classification
+ * with zero per-step heap allocations.
  */
 export function resolveVehicleCollisions(
   cars: VehicleAuthoritativeState[],
-  eventsOut: CollisionEvent[]
+  eventsOut: CollisionEvent[],
+  trackLengthM = 0
 ): void {
-  const radiusSum = 2.05; // ~1.9m wide x 5.2m open-wheel collision envelope radius
-  const radiusSq = radiusSum * radiusSum;
+  const count = Math.min(cars.length, MAX_COLLISION_CARS);
+  if (count <= 1) return;
 
-  for (let i = 0; i < cars.length; i++) {
-    const a = cars[i];
+  for (let i = 0; i < count; i++) {
+    const car = cars[i];
+    const env = getEnvelopeForEra(car.eraId);
+    const fx = Math.sin(car.heading);
+    const fz = Math.cos(car.heading);
+    // Lateral right vector consistent with vehicle model: (cos(h), -sin(h))
+    const rx = Math.cos(car.heading);
+    const rz = -Math.sin(car.heading);
+
+    _sortedOrder[i] = i;
+    _carS[i] = car.s;
+    _fwdX[i] = fx;
+    _fwdZ[i] = fz;
+    _rightX[i] = rx;
+    _rightZ[i] = rz;
+    _halfW[i] = env.halfW;
+    _halfL[i] = env.halfL;
+
+    // 4 wheel world coordinates: FL, FR, RL, RR
+    const wBase = i * 4;
+    _wheelWorldX[wBase + 0] = car.x + fx * env.wheelFrontZ - rx * env.wheelHalfTrack;
+    _wheelWorldZ[wBase + 0] = car.z + fz * env.wheelFrontZ - rz * env.wheelHalfTrack;
+    _wheelWorldX[wBase + 1] = car.x + fx * env.wheelFrontZ + rx * env.wheelHalfTrack;
+    _wheelWorldZ[wBase + 1] = car.z + fz * env.wheelFrontZ + rz * env.wheelHalfTrack;
+    _wheelWorldX[wBase + 2] = car.x + fx * env.wheelRearZ - rx * env.wheelHalfTrack;
+    _wheelWorldZ[wBase + 2] = car.z + fz * env.wheelRearZ - rz * env.wheelHalfTrack;
+    _wheelWorldX[wBase + 3] = car.x + fx * env.wheelRearZ + rx * env.wheelHalfTrack;
+    _wheelWorldZ[wBase + 3] = car.z + fz * env.wheelRearZ + rz * env.wheelHalfTrack;
+  }
+
+  // Zero-alloc insertion sort by longitudinal distance s (or lapDistanceM)
+  for (let i = 1; i < count; i++) {
+    const keyIdx = _sortedOrder[i];
+    const keyS = _carS[keyIdx];
+    let k = i - 1;
+    while (k >= 0 && _carS[_sortedOrder[k]] > keyS) {
+      _sortedOrder[k + 1] = _sortedOrder[k];
+      k--;
+    }
+    _sortedOrder[k + 1] = keyIdx;
+  }
+
+  const maxLinearBroadDistSq = 38.0; // (2.6 * 2 + 1.0)^2 generous circle pre-screen
+  const longBroadWindow = 10.5;
+  const wheelContactDist = 0.72; // 0.36 * 2
+  const wheelContactDistSq = wheelContactDist * wheelContactDist;
+
+  for (let oi = 0; oi < count; oi++) {
+    const aIdx = _sortedOrder[oi];
+    const a = cars[aIdx];
     if (a.pitting || a.finished) continue;
 
-    for (let j = i + 1; j < cars.length; j++) {
-      const b = cars[j];
+    for (let oj = oi + 1; oj < count; oj++) {
+      const bIdx = _sortedOrder[oj];
+      const b = cars[bIdx];
       if (b.pitting || b.finished) continue;
 
-      // Skip across overpasses/underpasses vertically separated
+      const rawDs = _carS[bIdx] - _carS[aIdx];
+      const isWrapNeighbor = trackLengthM > 30 && rawDs > trackLengthM - longBroadWindow;
+      // Since indices are sorted by s, once outside direct window and not near wrap seam, test stops early
+      if (rawDs > longBroadWindow && !isWrapNeighbor) {
+        // Also check euclidean guard only if no wrap seam; sorted s makes break safe when not wrapping
+        if (trackLengthM <= 0 || _carS[aIdx] > longBroadWindow) {
+          break;
+        }
+      }
+
       if (Math.abs(a.y - b.y) > 2.4) continue;
 
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const distSq = dx * dx + dz * dz;
-      if (distSq >= radiusSq || distSq < 1e-6) continue;
+      if (distSq >= maxLinearBroadDistSq) continue;
 
-      const dist = Math.sqrt(distSq);
-      const nx = dx / dist;
-      const nz = dz / dist;
-      const overlap = radiusSum - dist;
+      // Narrow-phase 1: Oriented Bounding Box SAT along 4 box axes
+      _satAxesX[0] = _rightX[aIdx];
+      _satAxesZ[0] = _rightZ[aIdx];
+      _satAxesX[1] = _fwdX[aIdx];
+      _satAxesZ[1] = _fwdZ[aIdx];
+      _satAxesX[2] = _rightX[bIdx];
+      _satAxesZ[2] = _rightZ[bIdx];
+      _satAxesX[3] = _fwdX[bIdx];
+      _satAxesZ[3] = _fwdZ[bIdx];
 
-      // Separate positions symmetrically
-      a.x -= nx * overlap * 0.5;
-      a.z -= nz * overlap * 0.5;
-      b.x += nx * overlap * 0.5;
-      b.z += nz * overlap * 0.5;
+      let minOverlap = Infinity;
+      let mtvX = 0;
+      let mtvZ = 0;
+      let separated = false;
+
+      for (let ax = 0; ax < 4; ax++) {
+        const ux = _satAxesX[ax];
+        const uz = _satAxesZ[ax];
+
+        const projA =
+          _halfW[aIdx] * Math.abs(ux * _rightX[aIdx] + uz * _rightZ[aIdx]) +
+          _halfL[aIdx] * Math.abs(ux * _fwdX[aIdx] + uz * _fwdZ[aIdx]);
+        const projB =
+          _halfW[bIdx] * Math.abs(ux * _rightX[bIdx] + uz * _rightZ[bIdx]) +
+          _halfL[bIdx] * Math.abs(ux * _fwdX[bIdx] + uz * _fwdZ[bIdx]);
+        const centerDist = dx * ux + dz * uz;
+        const absCenter = Math.abs(centerDist);
+        const overlap = projA + projB - absCenter;
+
+        if (overlap <= 0) {
+          separated = true;
+          break;
+        }
+        if (overlap < minOverlap) {
+          minOverlap = overlap;
+          const dir = centerDist >= 0 ? 1 : -1;
+          mtvX = ux * dir;
+          mtvZ = uz * dir;
+        }
+      }
+
+      // Narrow-phase 2: 4 open-wheel circles check (captures exposed corner wheels slightly outside chassis corners)
+      let wheelTouchCount = 0;
+      let bestWheelOverlap = 0;
+      let wheelMtvX = mtvX;
+      let wheelMtvZ = mtvZ;
+      let wheelContactX = (a.x + b.x) * 0.5;
+      let wheelContactZ = (a.z + b.z) * 0.5;
+
+      const waBase = aIdx * 4;
+      const wbBase = bIdx * 4;
+      for (let wi = 0; wi < 4; wi++) {
+        const axW = _wheelWorldX[waBase + wi];
+        const azW = _wheelWorldZ[waBase + wi];
+        for (let wj = 0; wj < 4; wj++) {
+          const wdx = _wheelWorldX[wbBase + wj] - axW;
+          const wdz = _wheelWorldZ[wbBase + wj] - azW;
+          const wdSq = wdx * wdx + wdz * wdz;
+          if (wdSq < wheelContactDistSq && wdSq > 1e-8) {
+            wheelTouchCount++;
+            const wd = Math.sqrt(wdSq);
+            const wOv = wheelContactDist - wd;
+            if (wOv > bestWheelOverlap) {
+              bestWheelOverlap = wOv;
+              wheelMtvX = wdx / wd;
+              wheelMtvZ = wdz / wd;
+              wheelContactX = (axW + _wheelWorldX[wbBase + wj]) * 0.5;
+              wheelContactZ = (azW + _wheelWorldZ[wbBase + wj]) * 0.5;
+            }
+          }
+        }
+      }
+
+      if (separated && wheelTouchCount === 0) continue;
+
+      const nx = !separated ? mtvX : wheelMtvX;
+      const nz = !separated ? mtvZ : wheelMtvZ;
+      const overlap = !separated ? Math.min(minOverlap, 1.4) : Math.min(bestWheelOverlap, 0.7);
+
+      // Classify contact kind deterministically
+      const latAlign = Math.abs(nx * _rightX[aIdx] + nz * _rightZ[aIdx]);
+      const longAlign = Math.abs(nx * _fwdX[aIdx] + nz * _fwdZ[aIdx]);
+      let contactKind: CollisionContactKind = 'body';
+      if (wheelTouchCount > 0) {
+        if (longAlign > 0.58 && bestWheelOverlap > 0.08) {
+          contactKind = 'wheel_top';
+        } else if (latAlign >= 0.45) {
+          contactKind = 'wheel_side';
+        }
+      }
+
+      // Separate positions symmetrically without teleporting
+      const sepHalf = overlap * 0.5;
+      a.x -= nx * sepHalf;
+      a.z -= nz * sepHalf;
+      b.x += nx * sepHalf;
+      b.z += nz * sepHalf;
 
       const rvx = b.vx - a.vx;
       const rvz = b.vz - a.vz;
@@ -155,28 +367,88 @@ export function resolveVehicleCollisions(
 
       if (velAlongNormal < 0) {
         const impact = -velAlongNormal;
-        const restitution = 0.35;
-        const jImp = ((1 + restitution) * impact) * 0.5;
+        const restitution = contactKind === 'wheel_top' ? 0.46 : contactKind === 'wheel_side' ? 0.28 : 0.34;
+        const jImp = Math.min(26, (1 + restitution) * impact * 0.5);
+
         a.vx -= jImp * nx;
         a.vz -= jImp * nz;
         b.vx += jImp * nx;
         b.vz += jImp * nz;
 
-        if (impact > 5.0 && (a.lastCollisionCooldown <= 0 || b.lastCollisionCooldown <= 0)) {
-          const sev = Math.min(1, (impact - 5.0) / 26);
-          a.damage.frontWingLoss = Math.min(0.42, a.damage.frontWingLoss + sev * 0.08);
-          b.damage.frontWingLoss = Math.min(0.42, b.damage.frontWingLoss + sev * 0.08);
-          a.damage.totalDamagePct = Math.min(100, a.damage.totalDamagePct + Math.round(sev * 12));
-          b.damage.totalDamagePct = Math.min(100, b.damage.totalDamagePct + Math.round(sev * 12));
+        // Tangential wheel scrub damping on wheel-to-wheel touch
+        if (contactKind === 'wheel_side' || contactKind === 'wheel_top') {
+          const tx = -nz;
+          const tz = nx;
+          const relTan = rvx * tx + rvz * tz;
+          const scrub = Math.max(-2.5, Math.min(2.5, relTan * 0.14));
+          a.vx += tx * scrub;
+          a.vz += tz * scrub;
+          b.vx -= tx * scrub;
+          b.vz -= tz * scrub;
+        }
+
+        // Deterministic yaw impulse from contact lever arm
+        const cPosX = wheelTouchCount > 0 ? wheelContactX : (a.x + b.x) * 0.5;
+        const cPosZ = wheelTouchCount > 0 ? wheelContactZ : (a.z + b.z) * 0.5;
+        const rax = cPosX - a.x;
+        const raz = cPosZ - a.z;
+        const rbx = cPosX - b.x;
+        const rbz = cPosZ - b.z;
+        const torqueA = rax * (-jImp * nz) - raz * (-jImp * nx);
+        const torqueB = rbx * (jImp * nz) - rbz * (jImp * nx);
+        a.yawRateRadS += Math.max(-1.6, Math.min(1.6, torqueA * 0.018));
+        b.yawRateRadS += Math.max(-1.6, Math.min(1.6, torqueB * 0.018));
+
+        if (contactKind === 'wheel_top') {
+          a.pitch = Math.max(-0.08, Math.min(0.08, a.pitch - 0.028));
+          b.pitch = Math.max(-0.08, Math.min(0.08, b.pitch + 0.022));
+        }
+
+        // Sync derived forward/lateral speed scalars cleanly
+        a.forwardSpeedMs = a.vx * _fwdX[aIdx] + a.vz * _fwdZ[aIdx];
+        a.lateralSpeedMs = a.vx * _rightX[aIdx] + a.vz * _rightZ[aIdx];
+        b.forwardSpeedMs = b.vx * _fwdX[bIdx] + b.vz * _fwdZ[bIdx];
+        b.lateralSpeedMs = b.vx * _rightX[bIdx] + b.vz * _rightZ[bIdx];
+
+        const minReportImpact = contactKind === 'wheel_top' ? 3.2 : 5.0;
+        if (impact > minReportImpact && (a.lastCollisionCooldown <= 0 || b.lastCollisionCooldown <= 0)) {
+          const sev = Math.min(1, (impact - minReportImpact) / 26);
+          const damageScale = contactKind === 'wheel_top' ? 1.35 : contactKind === 'wheel_side' ? 0.9 : 1.0;
+
+          if (contactKind === 'body') {
+            a.damage.frontWingLoss = Math.min(0.42, a.damage.frontWingLoss + sev * 0.085);
+            b.damage.frontWingLoss = Math.min(0.42, b.damage.frontWingLoss + sev * 0.085);
+            if (sev > 0.45) {
+              a.damage.floorLoss = Math.min(0.32, a.damage.floorLoss + sev * 0.05);
+              b.damage.floorLoss = Math.min(0.32, b.damage.floorLoss + sev * 0.05);
+            }
+          } else {
+            // Wheel contact risks suspension bend & puncture on hard hits
+            const bendDir = (a.x * nx + a.z * nz) >= 0 ? 1 : -1;
+            a.damage.suspensionBend = Math.max(-0.035, Math.min(0.035, a.damage.suspensionBend + bendDir * sev * 0.01));
+            b.damage.suspensionBend = Math.max(-0.035, Math.min(0.035, b.damage.suspensionBend - bendDir * sev * 0.01));
+            if (impact > 11.5) {
+              a.damage.punctureActive = true;
+            }
+            if (impact > 13.0) {
+              b.damage.punctureActive = true;
+            }
+          }
+
+          const pct = Math.max(1, Math.round(sev * 12 * damageScale));
+          a.damage.totalDamagePct = Math.min(100, a.damage.totalDamagePct + pct);
+          b.damage.totalDamagePct = Math.min(100, b.damage.totalDamagePct + pct);
           a.lastCollisionCooldown = 0.35;
           b.lastCollisionCooldown = 0.35;
 
           eventsOut.push({
             type: 'car',
+            contactKind,
+            severity: classifySeverity(impact),
             carId: a.id,
             otherId: b.id,
             impactSpeedMs: impact,
-            damageAddedPct: Math.round(sev * 12),
+            damageAddedPct: pct,
           });
         }
       }

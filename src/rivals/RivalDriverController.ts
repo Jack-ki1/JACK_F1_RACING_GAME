@@ -1,5 +1,7 @@
 import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehicleState';
 import { getEraRuleset } from '../domain/rulesets';
+import { resolveWeatherProfile } from '../domain/weather';
+import { hashDeterministicFloat } from '../simulation/Rng';
 import { interpolateTrackSample, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
 import {
   RaceFlagState,
@@ -8,6 +10,7 @@ import {
   WeatherMode,
 } from '../types/racing';
 import { getDifficultyProfile } from './DifficultyProfiles';
+import { evaluatePitStrategy, RivalDriverTraits } from './PitStrategyPlanner';
 import { planRacingLine } from './RacingLinePlanner';
 import { evaluateRacecraft } from './RacecraftPlanner';
 
@@ -46,11 +49,6 @@ export function createRivalControllerMemory(): RivalControllerMemory {
   };
 }
 
-function deterministicUnitNoise(step: number, salt: number): number {
-  const x = Math.sin((step + 1) * 12.9898 + salt * 78.233) * 43758.5453;
-  return x - Math.floor(x);
-}
-
 /**
  * Produces strictly control inputs (steer, throttle, brake, ERS, DRS, pit) for the shared
  * VehicleModel solver. Never moves cars or edits spline progress directly.
@@ -68,6 +66,8 @@ export function computeRivalDriverCommand(params: {
   stepIndex: number;
   agentPaceOffset: number; // small per-driver skill variance 0.92..1.02
   dt: number;
+  traits?: RivalDriverTraits;
+  seed?: number;
 }): DriverControlCommand {
   const {
     ego,
@@ -82,6 +82,8 @@ export function computeRivalDriverCommand(params: {
     stepIndex,
     agentPaceOffset,
     dt,
+    traits,
+    seed = 2026,
   } = params;
 
   if (!raceStarted) {
@@ -95,26 +97,45 @@ export function computeRivalDriverCommand(params: {
   }
 
   const profile = getDifficultyProfile(difficulty);
+  const aggression = traits?.aggression ?? 0.65;
+  const wetSkill = traits?.wetSkill ?? 0.6;
+  const consistency = traits?.consistency ?? 0.7;
+  const teamDelta = traits?.teamPaceDelta ?? 0;
+
+  // Estimate closest pressure car within ~1 second longitudinal gap
+  let closestGapSec = Infinity;
+  const refSpeed = Math.max(20, Math.abs(ego.forwardSpeedMs));
+  for (let i = 0; i < allCars.length; i++) {
+    const other = allCars[i];
+    if (other.id === ego.id || other.pitting || other.finished) continue;
+    let ds = Math.abs(other.s - ego.s);
+    if (ds > track.totalLength * 0.5) ds = track.totalLength - ds;
+    const gapS = ds / refSpeed;
+    if (gapS < closestGapSec) closestGapSec = gapS;
+  }
+  const underPressure = closestGapSec < 1.0 ? 1.85 : 1.0;
 
   if (stepIndex - memory.lastDecisionStep < Math.max(1, Math.floor(profile.reactionDelaySteps * 0.5))) {
     return memory.cachedCmd;
   }
   memory.lastDecisionStep = stepIndex;
 
-  // Deterministic rare human-like mistake window (tiny late brake / wide run)
+  // Seeded deterministic mistake probability scaled by consistency + battle pressure
   if (memory.mistakeTimerSec > 0) {
     memory.mistakeTimerSec = Math.max(0, memory.mistakeTimerSec - dt);
   } else if (memory.mistakeCooldownSec > 0) {
     memory.mistakeCooldownSec = Math.max(0, memory.mistakeCooldownSec - dt);
   } else {
-    const roll = deterministicUnitNoise(stepIndex, ego.name.length * 17);
-    if (roll < profile.mistakeProbabilityPerSec * 0.15) {
+    const roll = hashDeterministicFloat(seed + stepIndex * 31 + ego.name.length * 17);
+    const mistakeProb =
+      profile.mistakeProbabilityPerSec * 0.15 * (1.45 - consistency * 0.85) * underPressure;
+    if (roll < mistakeProb) {
       memory.mistakeTimerSec = 0.45;
       memory.mistakeCooldownSec = 14;
     }
   }
 
-  const wetGripFactor =
+  const baseWetGrip =
     weather === 'HeavyRain'
       ? 0.78
       : weather === 'Wet' || weather === 'Rain'
@@ -124,7 +145,9 @@ export function computeRivalDriverCommand(params: {
           : weather === 'Overcast'
             ? 0.96
             : 1.0;
-  const paceScale = profile.targetPaceScale * agentPaceOffset;
+  const wetGripFactor =
+    baseWetGrip < 1.0 ? Math.min(1.0, baseWetGrip + (wetSkill - 0.5) * 0.05) : 1.0;
+  const paceScale = profile.targetPaceScale * agentPaceOffset * (1 + teamDelta);
 
   const line = planRacingLine({
     track,
@@ -138,15 +161,34 @@ export function computeRivalDriverCommand(params: {
     apexAdherence: 1.0,
   });
 
+  const wp = resolveWeatherProfile(weather);
+  const pitDecision = traits
+    ? evaluatePitStrategy({
+        currentLap: ego.lapNumber,
+        totalLaps,
+        tireWear: ego.tireWear,
+        currentCompound: ego.tireCompound,
+        pitStopCount: ego.pitStopCount,
+        weather,
+        trackTempC: wp.ambientTempC + (wp.isWet ? 1 : 9),
+        damagePuncture: ego.damage.punctureActive,
+        gapAheadSec: closestGapSec,
+        traits,
+        seed,
+        hasMandatoryStop: getEraRuleset(ego.eraId).hasDrsZones,
+      })
+    : undefined;
+
   const racecraft = evaluateRacecraft({
     ego,
     neighbors: allCars,
     trackLength: track.totalLength,
     flagState,
     totalLaps,
-    aggression: 1.0,
-    riskTolerance: profile.riskTolerance,
+    aggression: 0.65 + aggression * 0.65,
+    riskTolerance: Math.max(0.2, Math.min(1.0, profile.riskTolerance * (0.75 + aggression * 0.4))),
     isRecovering: line.isRecovering,
+    strategyShouldPit: pitDecision?.shouldPitNow,
   });
 
   const legalLimit = TRACK_HALF_WIDTH_M - 0.9;

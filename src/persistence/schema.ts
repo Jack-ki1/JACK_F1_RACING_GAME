@@ -1,5 +1,8 @@
+import { resolveRulesetIdForCar } from '../domain/carCatalog';
+import { resolveActiveCarEra } from '../domain/featureFlags';
 import { normalizeWeatherMode } from '../domain/weather';
 import {
+  CarId,
   CarTuningSetup,
   GameSettings,
   GhostFrame,
@@ -7,7 +10,7 @@ import {
   RaceConfig,
 } from '../types/racing';
 
-export const PERSISTENCE_SCHEMA_VERSION = 2;
+export const PERSISTENCE_SCHEMA_VERSION = 4;
 
 export interface VersionedSettingsEnvelope {
   schemaVersion: number;
@@ -53,6 +56,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   tiltZeroOffsetDeg: 0,
   autoThrottle: false,
   stabilityAssist: 'Low',
+  tractionControl: 'Low',
+  absEnabled: true,
   brakingAssist: false,
   cameraTuning: {
     fovOffset: 0,
@@ -81,6 +86,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
   tvMode: false,
   reducedMotion: false,
   highContrastHud: false,
+  colorBlindFlags: false,
+  hapticsEnabled: true,
+  hudTextScale: 1.0,
+  spotterCallouts: false,
+  radioSpeechEnabled: false,
+  ghostEnabled: true,
   showTrackDebugOverlay: false,
   carSetup: { ...DEFAULT_CAR_SETUP },
 };
@@ -91,11 +102,27 @@ export const DEFAULT_RACE_CONFIG: RaceConfig = {
   difficulty: 'Pro',
   weather: 'Dry',
   tireCompound: 'Soft',
+  assistPreset: 'Rookie',
   carEra: '2026',
+  carId: '2026',
+  rulesetId: 'f1-2026',
   carVariantId: 'jr26-studio',
+  timePreset: 'Day',
 };
 
 const DEPRECATED_VARIANTS = new Set(['jr26-corsa', 'jr26-papaya', 'jr26-stealth']);
+const VALID_HUD_TIERS = new Set(['Minimal', 'Standard', 'Broadcast']);
+const VALID_TIME_PRESETS = new Set([
+  'Auto',
+  'Dawn',
+  'Morning',
+  'Day',
+  'Overcast',
+  'GoldenRain',
+  'Sunset',
+  'Dusk',
+  'Night',
+]);
 
 function clampNum(val: unknown, min: number, max: number, fallback: number): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
@@ -125,6 +152,13 @@ export function migrateSettings(raw: unknown): GameSettings {
     tiltZeroOffsetDeg: clampNum(payload.tiltZeroOffsetDeg, -45, 45, base.tiltZeroOffsetDeg ?? 0),
     autoThrottle: typeof payload.autoThrottle === 'boolean' ? payload.autoThrottle : base.autoThrottle,
     stabilityAssist: payload.stabilityAssist ?? base.stabilityAssist,
+    tractionControl:
+      payload.tractionControl === 'Off' ||
+      payload.tractionControl === 'Low' ||
+      payload.tractionControl === 'High'
+        ? payload.tractionControl
+        : payload.stabilityAssist ?? base.tractionControl ?? 'Low',
+    absEnabled: typeof payload.absEnabled === 'boolean' ? payload.absEnabled : base.absEnabled ?? true,
     brakingAssist: typeof payload.brakingAssist === 'boolean' ? payload.brakingAssist : base.brakingAssist,
     cameraTuning: {
       ...base.cameraTuning,
@@ -144,6 +178,18 @@ export function migrateSettings(raw: unknown): GameSettings {
     tvMode: typeof payload.tvMode === 'boolean' ? payload.tvMode : base.tvMode,
     reducedMotion: Boolean(payload.reducedMotion),
     highContrastHud: Boolean(payload.highContrastHud),
+    colorBlindFlags: Boolean(payload.colorBlindFlags),
+    hapticsEnabled:
+      typeof payload.hapticsEnabled === 'boolean' ? payload.hapticsEnabled : base.hapticsEnabled,
+    hudTextScale: clampNum(payload.hudTextScale, 0.85, 1.35, base.hudTextScale ?? 1.0),
+    spotterCallouts: Boolean(payload.spotterCallouts),
+    radioSpeechEnabled: Boolean(payload.radioSpeechEnabled),
+    hudTier:
+      typeof payload.hudTier === 'string' && VALID_HUD_TIERS.has(payload.hudTier)
+        ? (payload.hudTier as GameSettings['hudTier'])
+        : undefined,
+    ghostEnabled:
+      typeof payload.ghostEnabled === 'boolean' ? payload.ghostEnabled : base.ghostEnabled,
     showTrackDebugOverlay: Boolean(payload.showTrackDebugOverlay),
     carSetup: {
       ...DEFAULT_CAR_SETUP,
@@ -158,10 +204,11 @@ const VALID_GAME_MODES = new Set(['grandprix', 'timetrial', 'free']);
 export function migrateRaceConfig(raw: unknown): RaceConfig {
   const base = structuredClone(DEFAULT_RACE_CONFIG);
   if (!raw || typeof raw !== 'object') return base;
-  const parsed = raw as Partial<Omit<RaceConfig, 'difficulty' | 'mode' | 'carEra'>> & {
+  const parsed = raw as Partial<Omit<RaceConfig, 'difficulty' | 'mode' | 'carEra' | 'carId'>> & {
     difficulty?: string;
     mode?: string;
     carEra?: string;
+    carId?: string;
   };
   const rawDiff = parsed.difficulty;
   const diff =
@@ -176,25 +223,54 @@ export function migrateRaceConfig(raw: unknown): RaceConfig {
       : parsed.mode === 'qualifying'
         ? 'free'
         : base.mode;
-  const safeCarEra =
-    parsed.carEra && VALID_CAR_ERAS.has(parsed.carEra)
-      ? (parsed.carEra as RaceConfig['carEra'])
-      : '2026';
+  const requestedCarId =
+    parsed.carId && VALID_CAR_ERAS.has(parsed.carId)
+      ? parsed.carId
+      : parsed.carEra && VALID_CAR_ERAS.has(parsed.carEra)
+        ? parsed.carEra
+        : '2026';
+  const parsedCarEra = requestedCarId as RaceConfig['carEra'];
+  const safeCarEra = resolveActiveCarEra(parsedCarEra);
+  const safeCarId: CarId = safeCarEra;
+  const safeRulesetId = resolveRulesetIdForCar(safeCarId);
   const safeVariantId =
-    parsed.carVariantId && !DEPRECATED_VARIANTS.has(parsed.carVariantId)
+    parsed.carVariantId && !DEPRECATED_VARIANTS.has(parsed.carVariantId) && parsedCarEra === safeCarEra
       ? parsed.carVariantId
       : safeCarEra === '2026'
         ? 'jr26-studio'
         : undefined;
+
+  const safeAssistPreset =
+    parsed.assistPreset === 'Rookie' ||
+    parsed.assistPreset === 'Club' ||
+    parsed.assistPreset === 'Pro' ||
+    parsed.assistPreset === 'Sim'
+      ? parsed.assistPreset
+      : base.assistPreset;
+
+  const safeTimePreset =
+    typeof parsed.timePreset === 'string' && VALID_TIME_PRESETS.has(parsed.timePreset)
+      ? (parsed.timePreset as RaceConfig['timePreset'])
+      : base.timePreset;
 
   return {
     ...base,
     ...parsed,
     mode: safeMode,
     weather: normalizeWeatherMode(parsed.weather),
+    timePreset: safeTimePreset,
     difficulty: diff,
+    assistPreset: safeAssistPreset,
+    qualifyingEnabled:
+      typeof parsed.qualifyingEnabled === 'boolean' ? parsed.qualifyingEnabled : base.qualifyingEnabled,
+    championshipId:
+      typeof parsed.championshipId === 'string' && parsed.championshipId.trim().length > 0
+        ? parsed.championshipId
+        : undefined,
     totalLaps: clampNum(parsed.totalLaps, 1, 78, base.totalLaps),
     carEra: safeCarEra,
+    carId: safeCarId,
+    rulesetId: safeRulesetId,
     carVariantId: safeVariantId,
   };
 }

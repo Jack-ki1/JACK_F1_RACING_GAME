@@ -1,3 +1,4 @@
+import { ChampionshipSeason } from '../domain/championship';
 import { GameSettings, LapTracePoint, RaceConfig } from '../types/racing';
 import {
   migrateLapRecord,
@@ -7,6 +8,7 @@ import {
   VersionedLapRecord,
 } from './schema';
 import { listAllLapRecords, saveLapRecord } from './lapStore';
+import { loadActiveSeason, migrateSeason, saveActiveSeason } from './seasonStore';
 import { loadRaceConfig, loadSettings, saveRaceConfig, saveSettings } from './settingsStore';
 import { ReplayFrame, ReplayIncidentMarker, ReplayMetadata } from '../simulation/ReplayRecorder';
 
@@ -17,6 +19,7 @@ export interface JackRaceProfileExport {
   settings: GameSettings;
   raceConfig: RaceConfig;
   lapRecords: VersionedLapRecord[];
+  activeSeason?: ChampionshipSeason | null;
 }
 
 export interface JackRaceReplayExport {
@@ -35,6 +38,7 @@ export function exportProfileBundle(): JackRaceProfileExport {
     settings: loadSettings(),
     raceConfig: loadRaceConfig(),
     lapRecords: listAllLapRecords(),
+    activeSeason: loadActiveSeason(),
   };
 }
 
@@ -43,6 +47,7 @@ export function importProfileBundle(jsonText: string): {
   importedRecords: number;
   settings: GameSettings;
   raceConfig: RaceConfig;
+  activeSeason?: ChampionshipSeason | null;
   error?: string;
 } {
   try {
@@ -62,6 +67,11 @@ export function importProfileBundle(jsonText: string): {
     saveSettings(settings);
     saveRaceConfig(raceConfig);
 
+    const activeSeason = parsed.activeSeason ? migrateSeason(parsed.activeSeason) : null;
+    if (parsed.activeSeason !== undefined) {
+      saveActiveSeason(activeSeason);
+    }
+
     let importedRecords = 0;
     if (Array.isArray(parsed.lapRecords)) {
       for (const item of parsed.lapRecords) {
@@ -77,7 +87,7 @@ export function importProfileBundle(jsonText: string): {
       }
     }
 
-    return { ok: true, importedRecords, settings, raceConfig };
+    return { ok: true, importedRecords, settings, raceConfig, activeSeason };
   } catch (err) {
     return {
       ok: false,
