@@ -6,10 +6,12 @@ const TRACKS_DIR = path.join(ROOT, 'public', 'tracks');
 const MODELS_DIR = path.join(ROOT, 'public', 'models');
 const AUDIO_DIR = path.join(ROOT, 'public', 'audio');
 const BASIS_DIR = path.join(ROOT, 'public', 'basis');
+const TRACK_PBR_DIR = path.join(ROOT, 'public', 'textures', 'track-pbr');
 
 const BUDGET_HERO_CAR_BYTES = 4 * 1024 * 1024;
 const BUDGET_FLAGSHIP_TRACK_BYTES = 8 * 1024 * 1024;
 const BUDGET_AUDIO_TOTAL_BYTES = 6 * 1024 * 1024;
+const BUDGET_TRACK_PBR_TOTAL_BYTES = 14 * 1024 * 1024;
 
 function run() {
   let failed = false;
@@ -59,7 +61,45 @@ function run() {
     }
   }
 
-  // 3. Car models & manifest
+  // 3. Track PBR surface pack (local/offline-safe textures, loaded on race entry)
+  const requiredTrackPbr = [
+    'asphalt_diff.jpg', 'asphalt_nor.jpg', 'asphalt_rough.jpg',
+    'grass_diff.jpg', 'grass_nor.jpg', 'grass_rough.jpg',
+    'gravel_diff.jpg', 'gravel_nor.jpg', 'gravel_rough.jpg',
+    'concrete_diff.jpg', 'concrete_nor.jpg', 'concrete_rough.jpg',
+  ];
+  let trackPbrTotal = 0;
+  let trackPbrComplete = true;
+  for (const file of requiredTrackPbr) {
+    const filePath = path.join(TRACK_PBR_DIR, file);
+    if (!fs.existsSync(filePath)) {
+      console.error(`[assets:check] Missing track PBR texture: public/textures/track-pbr/${file}`);
+      failed = true;
+      trackPbrComplete = false;
+      continue;
+    }
+    const bytes = fs.statSync(filePath).size;
+    const header = Buffer.alloc(2);
+    const fd = fs.openSync(filePath, 'r');
+    fs.readSync(fd, header, 0, 2, 0);
+    fs.closeSync(fd);
+    if (bytes < 8 * 1024 || header[0] !== 0xff || header[1] !== 0xd8) {
+      console.error(`[assets:check] Invalid or unexpectedly small JPEG: ${file}`);
+      failed = true;
+      trackPbrComplete = false;
+      continue;
+    }
+    trackPbrTotal += bytes;
+  }
+  const trackPbrMb = (trackPbrTotal / (1024 * 1024)).toFixed(2);
+  if (trackPbrComplete && trackPbrTotal > BUDGET_TRACK_PBR_TOTAL_BYTES) {
+    console.error(`[assets:check] Track PBR pack exceeds 14 MB budget: ${trackPbrMb} MB`);
+    failed = true;
+  } else if (trackPbrComplete) {
+    console.log(`[assets:check] Track PBR surfaces: ${requiredTrackPbr.length} JPEG maps, ${trackPbrMb} MB (<= 14 MB)`);
+  }
+
+  // 4. Car models & manifest
   const manifestPath = path.join(MODELS_DIR, 'manifest.json');
   if (!fs.existsSync(manifestPath)) {
     console.error('[assets:check] Missing public/models/manifest.json');
@@ -92,7 +132,7 @@ function run() {
     }
   }
 
-  // 4. Optional audio pack budget check
+  // 5. Optional audio pack budget check
   if (fs.existsSync(AUDIO_DIR)) {
     const audioFiles = fs
       .readdirSync(AUDIO_DIR)

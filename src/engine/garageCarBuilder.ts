@@ -278,6 +278,7 @@ export function createGarageCarModel(
 ): GarageCarHandle {
   const root = new THREE.Group();
   let currentRig: F1CarRig = createVehicleRig(eraId, livery, textures, false, variantNumber);
+  if (hasGlbAssetForEra(eraId)) currentRig.group.visible = false;
   root.add(currentRig.group);
 
   let indexed = indexRigForGarage(currentRig, eraId, root);

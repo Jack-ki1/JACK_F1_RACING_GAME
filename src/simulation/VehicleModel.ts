@@ -52,6 +52,8 @@ export interface VehicleStepContext {
   pitSpeedLimitMs: number;
   downforceBias?: number;
   speedBonusKmh?: number;
+  mechanicalGripScale?: number;
+  brakeForceScale?: number;
   handlingTuning?: HandlingTuning;
   biome?: string;
   absEnabled?: boolean;
@@ -184,7 +186,8 @@ export function stepVehicleDynamics(
   const eraSpec = getCarEraSpec(car.eraId);
   const setup = ctx.setup;
 
-  const effectiveThrottle = Math.max(0, Math.min(1, cmd.throttle));
+  const boost = Boolean(cmd.boost);
+  const effectiveThrottle = boost ? 1 : Math.max(0, Math.min(1, cmd.throttle));
   const effectiveBrake = Math.max(0, Math.min(1, cmd.brake));
   const steerInput = Math.max(-1, Math.min(1, cmd.steer));
 
@@ -248,7 +251,7 @@ export function stepVehicleDynamics(
   car.floorStallFactor = aero.floorStallFactor;
 
   // Flag speed limit cap
-  let speedCapMs = (rules.maxSpeedKmh + (ctx.speedBonusKmh ?? 0)) / 3.6;
+  let speedCapMs = (rules.maxSpeedKmh + (ctx.speedBonusKmh ?? 0) + (boost ? 160 : 0)) / 3.6;
   car.pitLimiterActive = false;
   if (ctx.flagState === 'SC' || ctx.flagState === 'VSC') {
     speedCapMs = Math.min(speedCapMs, ctx.flagState === 'SC' ? 42 : 52);
@@ -259,6 +262,7 @@ export function stepVehicleDynamics(
     eraId: car.eraId,
     speedMs: vLong,
     throttle: effectiveThrottle,
+    boost,
     brake: effectiveBrake,
     ersRequest: cmd.ersDeploy,
     ersMode: setup.ersMode,
@@ -395,9 +399,10 @@ export function stepVehicleDynamics(
 
     wp.slipAngleRad = isFront ? frontSlipAngle : rearSlipAngle;
     wp.slipRatio = isFront ? frontLongCmd : rearLongCmd;
+    const brakeScale = ctx.brakeForceScale ?? 1;
     const wheelBrakeCmd =
       effectiveBrake > 0.01
-        ? effectiveBrake * (isFront ? brakeBiasFront * 1.45 : (1 - brakeBiasFront) * 1.45)
+        ? effectiveBrake * brakeScale * (isFront ? brakeBiasFront * 1.45 : (1 - brakeBiasFront) * 1.45)
         : 0;
 
     const tireRes = evaluateTirePatch(
@@ -427,8 +432,9 @@ export function stepVehicleDynamics(
     wp.relaxedSlipAngleRad = tireRes.relaxedSlipAngleRad;
     wp.relaxedSlipRatio = tireRes.relaxedSlipRatio;
     wp.brakeTempC = tireRes.nextBrakeTempC;
-    wp.lateralForceN = tireRes.combinedFyN;
-    wp.longitudinalForceN = tireRes.combinedFxN;
+    const gripScale = ctx.mechanicalGripScale ?? 1;
+    wp.lateralForceN = tireRes.combinedFyN * gripScale;
+    wp.longitudinalForceN = tireRes.combinedFxN * gripScale;
     wp.wheelOmega = vLong / Math.max(0.28, isFront ? eraSpec.wheelRadiusFront : eraSpec.wheelRadiusRear);
 
     if (wp.brakeTempC > peakBrakeTempC) peakBrakeTempC = wp.brakeTempC;
@@ -570,7 +576,10 @@ export function stepVehicleDynamics(
   car.progressT = _proj.progressT;
   car.lateralOffsetM = _proj.lateralOffsetM;
   const avgCurbLiftM = totalCurbLiftM * 0.25;
-  car.y = _proj.surfaceY + avgCurbLiftM * 0.45;
+  // surfaceY already includes banking and kerb lift. A small clearance keeps
+  // the tyre contact patch on top of the crowned asphalt instead of in it.
+  const CONTACT_CLEARANCE_M = 0.06;
+  car.y = _proj.surfaceY + CONTACT_CLEARANCE_M;
 
   // Track cumulative forward distance deterministically
   let ds = car.s - prevS;
@@ -619,7 +628,7 @@ export function stepVehicleDynamics(
     barrierLimit
   );
   if (collision !== null) {
-    car.y = _pos.y + car.lateralOffsetM * _right.y + avgCurbLiftM * 0.45;
+    car.y = _pos.y + car.lateralOffsetM * _right.y + 0.06;
   }
   return collision;
 }

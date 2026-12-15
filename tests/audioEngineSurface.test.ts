@@ -54,7 +54,7 @@ test('ProceduralAudioEngine preserves public API surface and safe headless fallb
     inPitLane: false,
     drsOpen: true,
     crowdProximity: 0.75,
-    cameraMode: 'Cockpit',
+    cameraMode: 'Nose',
     nearbyCars: [],
   });
   engine.dispose();

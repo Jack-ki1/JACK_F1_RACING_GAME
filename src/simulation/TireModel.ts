@@ -17,24 +17,24 @@ export const COMPOUND_SPECS: Record<TireCompound, CompoundThermalSpec> = {
     minTempC: 86,
     peakTempC: 97,
     maxTempC: 108,
-    baseGripMult: 1.075,
-    baseWearRatePerSec: 0.0031,
+    baseGripMult: 1.14,
+    baseWearRatePerSec: 0.0058,
     cliffThreshold: 0.32,
   },
   Medium: {
     minTempC: 82,
     peakTempC: 93,
     maxTempC: 104,
-    baseGripMult: 1.015,
-    baseWearRatePerSec: 0.00205,
+    baseGripMult: 1.0,
+    baseWearRatePerSec: 0.0024,
     cliffThreshold: 0.32,
   },
   Hard: {
     minTempC: 78,
     peakTempC: 89,
     maxTempC: 100,
-    baseGripMult: 0.965,
-    baseWearRatePerSec: 0.00135,
+    baseGripMult: 0.86,
+    baseWearRatePerSec: 0.00105,
     cliffThreshold: 0.32,
   },
 };
@@ -228,13 +228,10 @@ export function evaluateTirePatch(
       : 0.68 + Math.pow(Math.max(0, currentWear) / cliff, 1.65) * 0.26;
 
   // Rain/Dry crossover: slicks overheat less in wet but lose hydroplaning stability unless Soft clears cold puddles slightly better
-  const compoundWetScale = compound === 'Soft' ? 0.91 : compound === 'Medium' ? 0.87 : 0.82;
-  const wetBlend = Math.min(1.25, wp.wetness * (0.9 + wp.rainIntensity * 0.25));
-  const weatherMult = wp.isWet
-    ? 1.0 - (1.0 - compoundWetScale) * wetBlend
-    : wp.id === 'Overcast'
-      ? 0.99
-      : 1.0;
+  const compoundWetScale = compound === 'Soft' ? 0.78 : compound === 'Medium' ? 0.7 : 0.62;
+  const wetBlend = Math.min(1, wp.wetness * (0.85 + wp.rainIntensity * 0.2));
+  const slickInWet = wp.isWet ? 1.0 - (1.0 - compoundWetScale) * wetBlend : 1;
+  const weatherMult = wp.gripMultiplier * slickInWet;
 
   const grooveRubberBonus =
     surface === 'groove' || surface === 'rubber' ? trackRubberLevel * 0.045 : 0;

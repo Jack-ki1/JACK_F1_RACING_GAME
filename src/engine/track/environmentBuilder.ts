@@ -662,7 +662,15 @@ export function addStreetSkylineAndYachts(params: {
       });
       const quayMat = pool.getMaterial(
         'prop:harborQuayMat',
-        () => new THREE.MeshStandardMaterial({ map: textures.concreteMap, color: 0xcbd5e1, roughness: 0.86 })
+        () =>
+          new THREE.MeshStandardMaterial({
+            map: textures.concreteMap,
+            color: 0xcbd5e1,
+            roughness: 0.86,
+            normalMap: deviceIsMobilePhone ? undefined : textures.concreteNormalMap,
+            roughnessMap: deviceIsMobilePhone ? undefined : textures.concreteRoughnessMap,
+            normalScale: new THREE.Vector2(0.58, 0.58),
+          })
       );
       commitInstancedScratch(pool, group, 'im:harborQuays', quayGeo, quayMat, 'harborQuays', false, true);
 

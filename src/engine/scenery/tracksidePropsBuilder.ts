@@ -275,7 +275,15 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
   });
   const padMat = pool.getMaterial(
     'prop:marshalServicePadMat',
-    () => new THREE.MeshStandardMaterial({ map: textures.asphaltMap, color: 0x565f6b, roughness: 0.82 })
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: textures.asphaltMap,
+        color: 0x68717b,
+        roughness: 0.88,
+        normalMap: device.isMobilePhone ? undefined : textures.asphaltNormalMap,
+        roughnessMap: device.isMobilePhone ? undefined : textures.asphaltRoughnessMap,
+        normalScale: new THREE.Vector2(0.52, 0.52),
+      })
   );
   addInstancedGroup('im:marshalServicePads', padGeo, padMat, 'marshalPosts');
 
@@ -326,6 +334,13 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
   pool.resetMatrixScratch('signPosts');
   pool.resetMatrixScratch('chevrons');
 
+  const propBaseY = (x: number, trackY: number, z: number) => {
+    const ground = terrain.sampleHeight(x, z);
+    if (!Number.isFinite(ground)) return trackY;
+    if (ground < trackY - 0.04 && ground > trackY - 2.6) return ground;
+    return trackY;
+  };
+
   const pushBrakeBoardCluster = (turnIdx: number, side: -1 | 1, include200m: boolean) => {
     const offsets = [
       ...(include200m ? [{ distM: 185, matIdx: 0 }] : []),
@@ -345,9 +360,10 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       const bx = bs.position.x + bs.right.x * off;
       const bz = bs.position.z + bs.right.z * off;
       const yaw = Math.atan2(bs.tangent.x, bs.tangent.z);
+      const baseY = propBaseY(bx, bs.position.y, bz);
 
-      pushDummy(boardScratchKeys[b.matIdx], bx, bs.position.y + 1.72, bz, yaw);
-      pushDummy('signPosts', bx, bs.position.y, bz, yaw);
+      pushDummy(boardScratchKeys[b.matIdx], bx, baseY + 1.55, bz, yaw);
+      pushDummy('signPosts', bx, baseY, bz, yaw);
     }
 
     const ads = designSamples[turnIdx];
@@ -355,11 +371,13 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     const apexOff = side * Math.max(runoffHalfWidth + 0.5, apexEdgeW + 0.35);
     if (isOffsetClearOfTrack(samples, turnIdx, apexOff, trackHalfWidth + 3.2)) {
       const as = samples[turnIdx];
+      const ax = as.position.x + as.right.x * apexOff;
+      const az = as.position.z + as.right.z * apexOff;
       pushDummy(
         'chevrons',
-        as.position.x + as.right.x * apexOff,
-        as.position.y + 1.8,
-        as.position.z + as.right.z * apexOff,
+        ax,
+        propBaseY(ax, as.position.y, az) + 1.15,
+        az,
         Math.atan2(as.tangent.x, as.tangent.z) + side * 0.35
       );
     }
@@ -392,8 +410,9 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     const dx = ds.position.x + ds.right.x * dOff;
     const dz = ds.position.z + ds.right.z * dOff;
     const yaw = Math.atan2(ds.tangent.x, ds.tangent.z);
-    pushDummy('drsBoard', dx, ds.position.y + 1.7, dz, yaw);
-    pushDummy('signPosts', dx, ds.position.y, dz, yaw);
+    const drsBase = propBaseY(dx, ds.position.y, dz);
+    pushDummy('drsBoard', dx, drsBase + 1.55, dz, yaw);
+    pushDummy('signPosts', dx, drsBase, dz, yaw);
   };
 
   const drsAnchors = design.anchors.filter((a) => a.type === 'drs_board');
@@ -494,7 +513,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       const tz = cs.position.z + cs.right.z * off;
       const tYaw = Math.atan2(cs.tangent.x, cs.tangent.z);
       const signMesh = new THREE.Mesh(turnBoardGeo, turnMat);
-      signMesh.position.set(tx, cs.position.y + 2.35, tz);
+      signMesh.position.set(tx, propBaseY(tx, cs.position.y, tz) + 1.25, tz);
       signMesh.rotation.y = tYaw;
       group.add(signMesh);
     }
@@ -547,7 +566,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       pushDummy(
         `barrierHoarding:${slot}`,
         s.position.x + s.right.x * off,
-        s.position.y + 0.56,
+        propBaseY(s.position.x + s.right.x * off, s.position.y, s.position.z + s.right.z * off) + 0.62,
         s.position.z + s.right.z * off,
         yaw + (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5)
       );
@@ -566,7 +585,8 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     const bx = s.position.x + s.right.x * lat;
     const bz = s.position.z + s.right.z * lat;
     if (Math.hypot(bx - sf.position.x, bz - sf.position.z) < 68) continue;
-    const by = Math.max(s.position.y - 0.25, terrain.sampleHeight(bx, bz) - 0.08);
+    const sampled = terrain.sampleHeight(bx, bz);
+    const by = Number.isFinite(sampled) ? propBaseY(bx, s.position.y, bz) : s.position.y;
     if (profile.hasWater && by < waterY + 0.5) continue;
     const yaw = Math.atan2(-s.right.x * side, -s.right.z * side) + side * 0.14;
     const slot = (Math.floor(i / freeStep) * 3 + (side > 0 ? 1 : 5)) % 8;

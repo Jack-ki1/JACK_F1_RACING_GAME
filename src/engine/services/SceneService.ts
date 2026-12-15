@@ -78,6 +78,10 @@ export class SceneService {
     this.textures = createProceduralTextures(renderer.capabilities.getMaxAnisotropy());
     this.skyRig = createSkyAndLighting(scene, isSoftwareGl);
     this.playerCar = createVehicleRig(initialEra, initialLivery, this.textures, false, '16');
+    if (hasGlbAssetForEra(initialEra)) {
+      this.playerCar.group.visible = false;
+      void preloadCarGlb(initialEra);
+    }
     this.ghostCar = createVehicleRig(initialEra, initialLivery, this.textures, true, '00');
     this.ghostCar.group.visible = false;
     this.rivalField = new RivalFieldManager(this.textures, initialEra);
@@ -163,8 +167,11 @@ export class SceneService {
       this.playerCar = glbRig;
       this.scene.add(this.playerCar.group);
       onMenuWake();
-    } catch {
-      // Fall back to procedural F1 rig if GLB fails to load
+    } catch (err) {
+      console.warn(`Shipped GLB failed for ${eraId}; showing the placeholder chassis.`, err);
+      if (!isDisposed() && seq === this.playerCarLoadSeq) {
+        this.playerCar.group.visible = true;
+      }
     }
   }
 
@@ -189,6 +196,7 @@ export class SceneService {
     }
 
     this.playerCar = createVehicleRig(eraId, selectedLivery, this.textures, false, num);
+    this.playerCar.group.visible = !hasGlbAssetForEra(eraId);
     this.playerCar.setTireCompound(tireCompound);
     this.ghostCar = createVehicleRig(eraId, selectedLivery, this.textures, true, '00');
     this.ghostCar.group.visible = false;
@@ -236,6 +244,9 @@ export class SceneService {
 
     this.currentTrack = track;
     this.spatialIndex = new TrackSpatialIndex(track);
+    // PBR scans are local/offline-safe, but defer their requests until the first
+    // circuit load so the home and garage experience stays lightweight.
+    this.textures.loadTrackSurfaceMaps();
     const wp = resolveWeatherProfile(raceConfig.weather);
     const builtHandle = await buildTrackSceneAsync(track, this.textures, this.trackAssetPool);
     if (isDisposed() || this.loadingCircuitId !== circuit.id) {
@@ -399,7 +410,7 @@ export class SceneService {
       rideHeightDeltaM,
       pWheels ? _playerWheelSlips : undefined
     );
-    if (cameraMode === 'Cockpit' || cameraMode === 'T-Cam' || phase === 'home') {
+    if (cameraMode === 'Nose' || phase === 'home') {
       this.playerCar.updateCockpitDisplay(
         Math.abs(physics.speedMs) * 3.6,
         physics.gear,
@@ -411,7 +422,10 @@ export class SceneService {
     }
 
     if (this.ghostCar) {
-      const showGhost = phase === 'racing' && physics.ghostVisible;
+      const ghostDx = physics.ghostPosition.x - physics.position.x;
+      const ghostDz = physics.ghostPosition.z - physics.position.z;
+      const ghostOnTopOfCar = ghostDx * ghostDx + ghostDz * ghostDz < 4;
+      const showGhost = phase === 'racing' && physics.ghostVisible && !ghostOnTopOfCar;
       this.ghostCar.group.visible = showGhost;
       if (showGhost) {
         this.ghostCar.group.position.copy(physics.ghostPosition);

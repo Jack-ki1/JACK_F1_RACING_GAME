@@ -63,7 +63,7 @@ export class RaceParticleSystem {
   constructor(textures: ProceduralTexturePack) {
     const compact = getDeviceProfile().isMobileOrTablet;
     this.maxParticles = compact ? 130 : 260;
-    this.rainCount = compact ? 190 : 380;
+    this.rainCount = compact ? 320 : 720;
 
     for (let i = 0; i < this.maxParticles; i++) {
       this.slots.push({
@@ -110,11 +110,11 @@ export class RaceParticleSystem {
     this.group.add(this.points);
 
     // Velocity-aligned instanced rain streak quads around player & camera
-    this.rainGeo = new THREE.PlaneGeometry(0.03, 1.35);
+    this.rainGeo = new THREE.PlaneGeometry(0.018, 2.4);
     this.rainMat = new THREE.MeshBasicMaterial({
-      color: 0xdbeafe,
+      color: 0xc5d4e4,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.42,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -130,11 +130,11 @@ export class RaceParticleSystem {
       const r1 = ((i * 73) % 199) / 199 - 0.5;
       const r2 = ((i * 137) % 211) / 211;
       const r3 = ((i * 179) % 223) / 223 - 0.5;
-      this.rainOffsets[i * 3] = r1 * 68;
-      this.rainOffsets[i * 3 + 1] = r2 * 24;
-      this.rainOffsets[i * 3 + 2] = r3 * 68;
-      this.rainSpeeds[i] = 24 + (i % 9) * 2.4;
-      this.rainScales[i] = 0.65 + ((i * 11) % 10) * 0.075;
+      this.rainOffsets[i * 3] = r1 * 54;
+      this.rainOffsets[i * 3 + 1] = r2 * 28;
+      this.rainOffsets[i * 3 + 2] = r3 * 54;
+      this.rainSpeeds[i] = 18 + (i % 11) * 2.8;
+      this.rainScales[i] = 0.55 + ((i * 11) % 10) * 0.09;
     }
     this.group.add(this.rainMesh);
   }
@@ -242,7 +242,7 @@ export class RaceParticleSystem {
     this.rainMesh.count = activeRainCount;
 
     if (this.rainMesh.visible) {
-      this.rainMat.opacity = 0.16 + wp.rainIntensity * 0.34;
+      this.rainMat.opacity = 0.22 + wp.rainIntensity * 0.55;
       if (skyLighting) {
         _rainTintScratch.copy(_rainBaseCol).lerp(skyLighting.horizonColor, 0.38).lerp(skyLighting.sunColor, 0.16);
         const dim = 1 - skyLighting.nightFactor * 0.42;
@@ -259,7 +259,7 @@ export class RaceParticleSystem {
       const relVz = (carForward ? -carForward.z * speedMs * 0.42 : 0) - wp.windStrength * 1.6;
       _rainVelDir.set(relVx, -28, relVz).normalize();
       _rainTiltQuat.setFromUnitVectors(_rainUp, _rainVelDir);
-      const streakStretch = (0.78 + wp.rainIntensity * 0.62) + Math.min(1.85, Math.abs(speedMs) * 0.02);
+      const streakStretch = (0.85 + wp.rainIntensity * 1.15) + Math.min(1.4, Math.abs(speedMs) * 0.018);
 
       for (let i = 0; i < activeRainCount; i++) {
         const speed = this.rainSpeeds[i] * (0.8 + wp.rainIntensity * 0.35);

@@ -485,10 +485,19 @@ export class ProceduralAudioEngine {
       }
       return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
     };
-    this.periodicWaves.v6_hybrid = makeWave([0.92, 0.64, 0.88, 0.34, 0.28, 0.42, 0.16, 0.12]);
-    this.periodicWaves.v8_tt = makeWave([0.96, 0.72, 0.38, 0.82, 0.28, 0.36, 0.18, 0.22]);
-    this.periodicWaves.flat6_na = makeWave([0.82, 0.88, 0.68, 0.42, 0.62, 0.48, 0.26, 0.18, 0.14]);
-    this.periodicWaves.v12_na = makeWave([0.70, 0.88, 0.64, 0.52, 0.78, 0.44, 0.34, 0.28, 0.22, 0.24]);
+    // Partials follow the real firing order, not one shared buzz.
+    // 2026 1.6 L V6 turbo-hybrid: even orders, turbo muffles the rasp.
+    this.periodicWaves.v6_hybrid = makeWave([0.55, 0.92, 0.28, 0.74, 0.16, 0.38, 0.08, 0.14]);
+    // Ferrari F40 flat-plane twin-turbo V8: strong odd rasp, exhaust bark.
+    this.periodicWaves.v8_tt = makeWave([1.0, 0.22, 0.86, 0.18, 0.64, 0.14, 0.42, 0.1, 0.28]);
+    // Porsche 911 Turbo (930) air-cooled flat-6: lumpy 1.5-order boxer, low even orders.
+    this.periodicWaves.flat6_na = makeWave([0.95, 0.42, 0.7, 0.55, 0.28, 0.36, 0.16, 0.12]);
+    // Countach LPI 800-4 6.5 L V12: six pulses per rev, smooth even stack, no turbo bark.
+    this.periodicWaves.v12_na = makeWave([0.42, 0.95, 0.22, 0.72, 0.16, 0.48, 0.1, 0.28, 0.08, 0.16]);
+    // Fiat Punto GT 1.4 turbo inline-4: two pulses per rev, odd rasp, turbo softens the top.
+    this.periodicWaves.i4_turbo = makeWave([0.92, 0.34, 0.8, 0.18, 0.52, 0.12, 0.3, 0.08]);
+    // BMW E30 M3 S14 naturally aspirated inline-4: sharper even orders, no turbo bark.
+    this.periodicWaves.i4_na = makeWave([0.68, 0.58, 0.9, 0.32, 0.64, 0.22, 0.4, 0.14]);
   }
 
   private async tryLoadOptionalSampleBank(ctx: AudioContext): Promise<void> {
@@ -1013,14 +1022,22 @@ export class ProceduralAudioEngine {
       return;
     }
 
-    const voiceScale =
+    // Pulse rates from real redlines. A 4-stroke pulse rate is (cylinders/2) * rpm / 60.
+    // 2026 V6 hybrid ~15,000 rpm → ~750 Hz. F40 V8 ~7,750 rpm → ~520 Hz.
+    // 930 flat-6 ~6,800 rpm → ~340 Hz. Countach V12 ~8,500 rpm → ~850 Hz.
+    // Punto GT inline-4 ~6,000 rpm → ~200 Hz. E30 M3 S14 ~7,250 rpm → ~240 Hz.
+    const voice =
       this.voice === 'v12_na'
-        ? 1.56
+        ? { idleHz: 88, redlineHz: 840, tri: 2.0, sub: 0.5, filter: 1.45, turbo: false, wastegate: false, electric: true, gain: 1.05 }
         : this.voice === 'flat6_na'
-          ? 1.18
+          ? { idleHz: 42, redlineHz: 330, tri: 1.5, sub: 0.5, filter: 0.72, turbo: true, wastegate: true, electric: false, gain: 1.12 }
           : this.voice === 'v8_tt'
-            ? 0.86
-            : 1.0;
+            ? { idleHz: 58, redlineHz: 490, tri: 2.05, sub: 0.5, filter: 0.95, turbo: true, wastegate: true, electric: false, gain: 1.22 }
+            : this.voice === 'i4_turbo'
+              ? { idleHz: 36, redlineHz: 210, tri: 2.0, sub: 0.5, filter: 0.82, turbo: true, wastegate: true, electric: false, gain: 0.96 }
+              : this.voice === 'i4_na'
+                ? { idleHz: 46, redlineHz: 242, tri: 2.0, sub: 0.5, filter: 1.28, turbo: false, wastegate: false, electric: false, gain: 1.08 }
+                : { idleHz: 175, redlineHz: 720, tri: 2.0, sub: 0.5, filter: 1.15, turbo: true, wastegate: false, electric: true, gain: 1.0 };
 
     // Cross-fade optional sample engine layers when present
     if (this.sampleEngineActive) {
@@ -1034,7 +1051,7 @@ export class ProceduralAudioEngine {
         const center = ENGINE_BAND_CENTERS[band];
         const dist = Math.abs(clampedRpm - center);
         const weight = Math.max(0, 1 - dist / 0.26);
-        const pitch = Math.min(1.15, Math.max(0.85, 1 + (clampedRpm - center) * 0.65)) * voiceScale;
+        const pitch = Math.min(1.15, Math.max(0.85, 1 + (clampedRpm - center) * 0.65));
         nodes.onSource?.playbackRate.setTargetAtTime(pitch, now, 0.03);
         nodes.offSource?.playbackRate.setTargetAtTime(pitch, now, 0.03);
         nodes.onGain.gain.setTargetAtTime(weight * onMix, now, 0.03);
@@ -1043,44 +1060,54 @@ export class ProceduralAudioEngine {
     }
 
     const oscDuck = this.sampleEngineActive ? 0.08 : 1.0;
-    const baseFreq = (68 + rpmRatio * 248) * voiceScale;
-    this.oscSaw?.frequency.setTargetAtTime(baseFreq, now, 0.025);
-    this.oscTri?.frequency.setTargetAtTime(baseFreq * (this.voice === 'v12_na' ? 2.48 : 1.98), now, 0.025);
-    this.oscSub?.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.025);
+    const baseFreq = voice.idleHz + rpmRatio * (voice.redlineHz - voice.idleHz);
+    this.oscSaw?.frequency.setTargetAtTime(baseFreq, now, 0.02);
+    this.oscTri?.frequency.setTargetAtTime(baseFreq * voice.tri, now, 0.02);
+    this.oscSub?.frequency.setTargetAtTime(Math.max(28, baseFreq * voice.sub), now, 0.02);
 
-    const filterFreq =
-      (340 + rpmRatio * 1880 + throttle * 560) *
-      (this.voice === 'v12_na' ? 1.32 : this.voice === 'flat6_na' ? 1.15 : 1.0);
+    const filterFreq = (280 + rpmRatio * 2100 + throttle * 640) * voice.filter;
     this.engineFilter?.frequency.setTargetAtTime(filterFreq, now, 0.03);
-    this.formantFilter?.frequency.setTargetAtTime(310 + rpmRatio * 680 + throttle * 160, now, 0.035);
+    this.formantFilter?.frequency.setTargetAtTime(
+      (this.voice === 'flat6_na' ? 180 : this.voice === 'i4_turbo' ? 210 : this.voice === 'v8_tt' ? 260 : this.voice === 'i4_na' ? 430 : 340) + rpmRatio * 720 + throttle * 180,
+      now,
+      0.035
+    );
+    this.formantGain?.gain.setTargetAtTime(
+      this.voice === 'v8_tt' ? 0.55 : this.voice === 'i4_na' ? 0.48 : this.voice === 'i4_turbo' ? 0.4 : this.voice === 'flat6_na' ? 0.22 : 0.34,
+      now,
+      0.05
+    );
 
-    const targetEngineGain = (0.15 + throttle * 0.19 + rpmRatio * 0.1) * oscDuck;
+    const targetEngineGain = (0.16 + throttle * 0.22 + rpmRatio * 0.12) * voice.gain * oscDuck;
     if (now >= this.shiftDipUntil) {
       this.engineGain?.gain.setTargetAtTime(targetEngineGain, now, 0.04);
     }
 
     const cam = envOpts?.cameraMode ?? 'Chase';
-    const cockpitCutoff =
-      cam === 'Cockpit'
-        ? 1620
-        : cam === 'Hood' || cam === 'T-Cam'
-          ? 3400
-          : 18000;
+    const cockpitCutoff = cam === 'Nose' ? 2400 : cam === 'Overhead' ? 9000 : cam === 'Deep' ? 16000 : 14000;
     this.cockpitFilter?.frequency.setTargetAtTime(cockpitCutoff, now, 0.06);
-    const cockpitTurboMul = cam === 'Cockpit' ? 1.24 : cam === 'T-Cam' || cam === 'Hood' ? 1.08 : 1.0;
-    const cockpitWindMul = cam === 'Cockpit' ? 1.28 : cam === 'Hood' ? 1.18 : 1.0;
+    const cockpitTurboMul = cam === 'Nose' ? 1.28 : cam === 'Deep' ? 0.85 : 1.0;
+    const cockpitWindMul = cam === 'Nose' ? 1.2 : cam === 'Deep' ? 1.35 : cam === 'Overhead' ? 1.15 : 1.0;
 
-    // ERS + Turbo whine + lift/harvest pitch shimmer
-    const offThrottleHarvest = throttle < 0.15 && speedKmh > 120 ? 220 : 0;
-    const turboFreq =
-      950 + (speedKmh / 350) * 2600 + rpmRatio * 450 + (ersActive ? 650 : 0) + offThrottleHarvest;
-    this.oscTurbo?.frequency.setTargetAtTime(turboFreq, now, 0.045);
-    const targetTurboGain =
-      (Math.max(0, (speedKmh - 40) / 300) * 0.025 * (0.4 + throttle * 0.6) +
-        (ersActive ? 0.038 : 0) +
-        (offThrottleHarvest > 0 ? 0.014 : 0)) *
-      cockpitTurboMul;
-    this.turboGain?.gain.setTargetAtTime(targetTurboGain, now, 0.045);
+    const lifting = throttle < 0.14 && rpmRatio > 0.42;
+    let turboFreq = voice.turbo
+      ? 1400 + throttle * 2800 + rpmRatio * 1600 + (ersActive ? 500 : 0)
+      : 1600 + speedKmh * 6;
+    let targetTurboGain = 0;
+    if (voice.turbo) {
+      targetTurboGain = (0.012 + throttle * 0.055 + rpmRatio * 0.02) * cockpitTurboMul;
+      if (voice.wastegate && lifting) {
+        // F40 and 930 wastegates chatter on a closed throttle.
+        turboFreq = 420 + Math.abs(Math.sin(now * 86)) * 180;
+        targetTurboGain = 0.07 * (0.4 + 0.6 * Math.abs(Math.sin(now * 74)));
+      }
+    }
+    if (voice.electric && (ersActive || speedKmh < 70 || this.voice === 'v6_hybrid')) {
+      targetTurboGain += 0.018 + (ersActive ? 0.03 : 0);
+      if (!voice.turbo) turboFreq = 2100 + rpmRatio * 900;
+    }
+    this.oscTurbo?.frequency.setTargetAtTime(Math.max(80, turboFreq), now, 0.04);
+    this.turboGain?.gain.setTargetAtTime(targetTurboGain, now, 0.04);
 
     const speedRatio = Math.min(1, Math.max(0, speedKmh / 330));
     const wp = resolveWeatherProfile(envOpts?.weather);
@@ -1202,7 +1229,7 @@ export class ProceduralAudioEngine {
         continue;
       }
       const doppler = Math.min(1.36, Math.max(0.72, 1 / Math.max(0.65, 1 - car.closingRateMs / 343)));
-      const aiFreq = (74 + car.rpmRatio * 230) * voiceScale * doppler;
+      const aiFreq = (voice.idleHz + car.rpmRatio * (voice.redlineHz - voice.idleHz)) * doppler;
       sv.osc.frequency.setTargetAtTime(aiFreq, now, 0.035);
       sv.subOsc.frequency.setTargetAtTime(aiFreq * 2.0, now, 0.035);
       sv.filter.frequency.setTargetAtTime(420 + car.rpmRatio * 1450, now, 0.05);

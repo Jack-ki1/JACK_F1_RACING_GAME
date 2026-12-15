@@ -237,7 +237,7 @@ export function createSkyAndLighting(
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyDome);
 
-  const fog = new THREE.FogExp2(0xc8e1f5, 0.00034);
+  const fog = new THREE.FogExp2(0xc8e1f5, 0.00022);
   scene.fog = fog;
 
   const hemiLight = new THREE.HemisphereLight(0x8bc4f2, 0x3b4e32, 0.64);
@@ -281,8 +281,10 @@ export function createSkyAndLighting(
 
   const _sceneBgColor = new THREE.Color('#c8e1f5');
   const overcastTint = new THREE.Color('#8e9baa');
-  const wetTint = new THREE.Color('#5a6775');
-  const stormTint = new THREE.Color('#2d3846');
+  const drizzleTint = new THREE.Color('#6d7d8e');
+  const rainTint = new THREE.Color('#3a4858');
+  const stormTint = new THREE.Color('#1c2733');
+  const clearingTint = new THREE.Color('#b7c6d4');
   const desertHorizonTint = new THREE.Color('#ead2ab');
   const alpineHorizonTint = new THREE.Color('#cde3f7');
   const desertGround = new THREE.Color('#705a40');
@@ -409,40 +411,47 @@ export function createSkyAndLighting(
 
     const wp = resolveWeatherProfile(weather);
     currentWeather = wp.id;
-    const stormScale = wp.id === 'Overcast' ? 0.56 : wp.isWet ? 0.45 + wp.rainIntensity * 0.45 : 0;
     const isWarmLowSun = resolved === 'GoldenRain' || resolved === 'Sunset' || resolved === 'Dawn';
 
     if (wp.id === 'Overcast') {
-      zenith.lerp(overcastTint, isWarmLowSun ? 0.46 : 0.68);
-      horizon.lerp(overcastTint, isWarmLowSun ? 0.36 : 0.58);
-      cloudCol.lerp(overcastTint, 0.62);
-      sunMul *= 0.48;
-      fogMul *= wp.fogMultiplier * 1.12;
-      cover = wp.cloudCover;
+      zenith.lerp(overcastTint, isWarmLowSun ? 0.5 : 0.78);
+      horizon.lerp(overcastTint, isWarmLowSun ? 0.42 : 0.7);
+      cloudCol.lerp(overcastTint, 0.8);
+      sunMul *= 0.42;
+      fogMul *= wp.fogMultiplier * 0.85;
+      cover = 0.97;
+    } else if (wp.id === 'Drizzle') {
+      zenith.lerp(drizzleTint, isWarmLowSun ? 0.48 : 0.72);
+      horizon.lerp(drizzleTint, isWarmLowSun ? 0.4 : 0.62);
+      cloudCol.lerp(overcastTint, 0.55);
+      sunMul *= 0.58;
+      fogMul *= 1.85;
+      cover = 0.9;
+    } else if (wp.id === 'Wet') {
+      zenith.lerp(rainTint, isWarmLowSun ? 0.62 : 0.86);
+      horizon.lerp(rainTint, isWarmLowSun ? 0.55 : 0.8);
+      cloudCol.lerp(stormTint, 0.62);
+      sunMul *= 0.28 * (isWarmLowSun ? 1.2 : 1.0);
+      fogMul *= 2.35;
+      cover = 0.98;
     } else if (wp.id === 'HeavyRain') {
-      zenith.lerp(stormTint, isWarmLowSun ? 0.72 : 0.88);
-      horizon.lerp(wetTint, isWarmLowSun ? 0.68 : 0.84);
-      cloudCol.lerp(stormTint, 0.78);
-      sunMul *= 0.22 * (isWarmLowSun ? 1.18 : 1.0);
-      fogMul *= wp.fogMultiplier * 1.16;
-      cover = 0.99;
+      zenith.lerp(stormTint, isWarmLowSun ? 0.82 : 0.96);
+      horizon.lerp(stormTint, isWarmLowSun ? 0.74 : 0.92);
+      cloudCol.lerp(stormTint, 0.9);
+      sunMul *= 0.1 * (isWarmLowSun ? 1.25 : 1.0);
+      fogMul *= wp.fogMultiplier * 1.45;
+      cover = 1;
     } else if (wp.id === 'PostRain') {
-      zenith.lerp(wetTint, isWarmLowSun ? 0.30 : 0.44);
-      horizon.lerp(cfg.sunColor, 0.14);
-      cloudCol.lerp(cfg.sunColor, 0.24);
-      sunMul *= 0.78;
-      fogMul *= wp.fogMultiplier;
-      cover = wp.cloudCover;
-    } else if (wp.isWet) {
-      zenith.lerp(wetTint, Math.min(0.84, stormScale * (isWarmLowSun ? 0.74 : 0.90)));
-      horizon.lerp(wetTint, Math.min(0.76, stormScale * (isWarmLowSun ? 0.58 : 0.82)));
-      cloudCol.lerp(wetTint, Math.min(0.76, stormScale * 0.82));
-      sunMul *= Math.max(0.28, 0.58 - wp.rainIntensity * 0.30) * (isWarmLowSun ? 1.15 : 1.0);
-      fogMul *= wp.fogMultiplier * 1.08;
-      cover = wp.cloudCover;
+      zenith.lerp(clearingTint, isWarmLowSun ? 0.22 : 0.36);
+      horizon.lerp(cfg.sunColor, isWarmLowSun ? 0.28 : 0.18);
+      cloudCol.lerp(cfg.sunColor, 0.34);
+      sunMul *= 0.92;
+      fogMul *= 1.05;
+      cover = 0.42;
     } else {
-      fogMul *= 0.90;
-      cover = resolved === 'Overcast' ? 0.82 : resolved === 'GoldenRain' ? 0.72 : Math.max(0.18, wp.cloudCover + 0.12);
+      fogMul *= 0.62;
+      cover = Math.min(cover, 0.12);
+      sunMul *= 1.06;
     }
 
     skyUniforms.topColor.value.copy(zenith);
@@ -567,18 +576,32 @@ export function createSkyAndLighting(
 
     let sunMul = 1.0;
     let fogMul = 1.0;
-    let cover = wp.isWet ? wp.cloudCover : wp.id === 'Overcast' ? wp.cloudCover : 0.42;
+    let cover = wp.cloudCover;
     if (wp.id === 'Overcast') {
-      _progZenith.lerp(overcastTint, 0.58);
-      _progHorizon.lerp(overcastTint, 0.48);
-      _progCloud.lerp(overcastTint, 0.56);
-      sunMul *= 0.48;
-      fogMul *= wp.fogMultiplier;
+      _progZenith.lerp(overcastTint, 0.72);
+      _progHorizon.lerp(overcastTint, 0.62);
+      _progCloud.lerp(overcastTint, 0.7);
+      sunMul *= 0.42;
+      fogMul *= wp.fogMultiplier * 0.85;
+    } else if (wp.id === 'Drizzle') {
+      _progZenith.lerp(drizzleTint, 0.66);
+      _progHorizon.lerp(drizzleTint, 0.52);
+      _progCloud.lerp(overcastTint, 0.5);
+      sunMul *= 0.58;
+      fogMul *= 1.7;
+    } else if (wp.id === 'PostRain') {
+      _progZenith.lerp(clearingTint, 0.28);
+      _progHorizon.lerp(clearingTint, 0.18);
+      _progCloud.lerp(startCfg.sunColor, 0.2);
+      sunMul *= 0.9;
+      fogMul *= 1.05;
     } else if (wp.isWet) {
-      _progZenith.lerp(wp.id === 'HeavyRain' ? stormTint : wetTint, Math.min(0.86, 0.45 + wp.rainIntensity * 0.42));
-      _progHorizon.lerp(wetTint, Math.min(0.76, 0.38 + wp.rainIntensity * 0.38));
-      sunMul *= Math.max(0.22, 0.60 - wp.rainIntensity * 0.38);
-      fogMul *= wp.fogMultiplier * 1.08;
+      const stormCol = wp.id === 'HeavyRain' ? stormTint : rainTint;
+      _progZenith.lerp(stormCol, wp.id === 'HeavyRain' ? 0.94 : 0.8);
+      _progHorizon.lerp(stormCol, wp.id === 'HeavyRain' ? 0.88 : 0.72);
+      _progCloud.lerp(stormCol, wp.id === 'HeavyRain' ? 0.86 : 0.6);
+      sunMul *= wp.id === 'HeavyRain' ? 0.12 : 0.3;
+      fogMul *= wp.id === 'HeavyRain' ? wp.fogMultiplier * 1.4 : 2.2;
     }
 
     skyUniforms.topColor.value.copy(_progZenith);

@@ -25,6 +25,7 @@ export function stepPowertrain(params: {
   currentErsEnergy: number;
   speedCapMs: number;
   dt: number;
+  boost?: boolean;
 }): PowertrainStepOutput {
   const {
     eraId,
@@ -99,7 +100,9 @@ export function stepPowertrain(params: {
   // ICE + Hybrid longitudinal thrust scaled to era physics
   const totalKw = rules.icePowerKw + (ersActive ? rules.ersMaxPowerKw : 0);
   const basePeakForce = (totalKw * 1000) / Math.max(16, absSpeed);
-  const cappedThrust = Math.min(13200, basePeakForce) * rules.accelScale * (0.78 + 0.22 * ratioNorm);
+  const thrustCap = params.boost ? 34000 : 13200;
+  const boostMul = params.boost ? 2.7 : 1;
+  const cappedThrust = Math.min(thrustCap, basePeakForce) * rules.accelScale * (0.78 + 0.22 * ratioNorm) * boostMul;
 
   // Speed limiter taper near era vMax
   const speedRatio = absSpeed / Math.max(30, speedCapMs);

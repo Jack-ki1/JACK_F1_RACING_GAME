@@ -267,7 +267,7 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
 
   const gantryMat = pool.getMaterial(
     'prop:gantry',
-    () => new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.38, metalness: 0.72 })
+    () => new THREE.MeshStandardMaterial({ color: 0xd5dbe3, roughness: 0.32, metalness: 0.62 })
   );
   const bannerTiledMat = pool.getMaterial(
     'prop:bannerTiled',

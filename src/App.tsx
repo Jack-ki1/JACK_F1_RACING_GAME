@@ -534,6 +534,7 @@ function MainGameApp() {
     const engine = engineRef.current;
     if (!engine || !qualifyingResult) return;
     engine.setQualifiedGridSlot(qualifyingResult.playerGridSlot);
+    engine.setQualifyingOrder(qualifyingResult.entries.filter((entry) => !entry.isPlayer).map((entry) => entry.id));
     launchSessionForCircuit(raceConfig, true);
   }, [launchSessionForCircuit, qualifyingResult, raceConfig]);
 
@@ -640,7 +641,7 @@ function MainGameApp() {
   }, []);
 
   const handleCycleCamera = useCallback(() => {
-    const order: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
+    const order: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
     const next = order[(order.indexOf(cameraMode) + 1) % order.length];
     handleChangeCamera(next);
   }, [cameraMode, handleChangeCamera]);

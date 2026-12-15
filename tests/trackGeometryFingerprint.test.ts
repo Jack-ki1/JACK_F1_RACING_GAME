@@ -27,6 +27,8 @@ function createHeadlessTexturePack(): ProceduralTexturePack {
     chevronMap: ct,
     paintedRunoffMap: ct,
     grassMap: ct,
+    grassNormalMap: ct,
+    grassRoughnessMap: ct,
     sandMap: ct,
     sandNormalMap: ct,
     gravelMap: ct,
@@ -65,6 +67,7 @@ function createHeadlessTexturePack(): ProceduralTexturePack {
     marshalSignMap: ct,
     contactShadowMap: ct,
     particleMap: ct,
+    loadTrackSurfaceMaps: () => undefined,
     dispose: () => tex.dispose(),
   };
 }
@@ -99,29 +102,28 @@ function summarizeScene(root: THREE.Group) {
   };
 }
 
-// Baseline updated after 2026-era circuit terrain relief, perimeter service roads, starting grid slot numbers,
-// smoked glass pit/control buildings, and cloth-shader flag/banner meshes.
+// Baseline updated after flat paved corners: grass starts outside the runoff, banking is a drainage crown.
 const EXPECTED_MONZA = {
-  meshCount: 1163,
-  totalVertices: 613121,
-  boxMin: [-5079.62, -10.01, -5050],
-  boxMax: [5421.67, 165.71, 5451.3],
+  meshCount: 801,
+  totalVertices: 503757,
+  boxMin: [-5079.62, -9.73, -5050],
+  boxMax: [5421.67, 60.11, 5451.3],
   firstThreeMeshes: [
-    { verts: 47089, min: [-1096.58, -6.15, -1066.96], max: [1438.63, 23.23, 1468.26] },
-    { verts: 5310, min: [-2156.58, -3.97, -2126.96], max: [2498.63, 83.21, 2528.26] },
-    { verts: 3190, min: [-5079.62, -10.01, -5050], max: [5421.67, 165.71, 5451.3] },
+    { verts: 32761, min: [-1096.58, -6.9, -1066.96], max: [1438.63, 15.64, 1468.26] },
+    { verts: 5310, min: [-2156.58, -9.73, -2126.96], max: [2498.63, 33.73, 2528.26] },
+    { verts: 3190, min: [-5079.62, -9.53, -5050], max: [5421.67, 60.11, 5451.3] },
   ],
 };
 
 const EXPECTED_SPA = {
-  meshCount: 1173,
-  totalVertices: 623382,
-  boxMin: [-5006.78, -38.82, -5254.98],
-  boxMax: [4993.73, 731.08, 4745.53],
+  meshCount: 1182,
+  totalVertices: 632938,
+  boxMin: [-5006.78, -39.54, -5254.98],
+  boxMax: [4993.73, 830.08, 4745.53],
   firstThreeMeshes: [
-    { verts: 47089, min: [-1222.5, -20.93, -1470.7], max: [1209.46, 83.49, 961.26] },
-    { verts: 5310, min: [-2223.13, 3.18, -2471.33], max: [2210.08, 380.36, 1961.88] },
-    { verts: 3190, min: [-5006.78, -38.82, -5254.98], max: [4993.73, 731.08, 4745.53] },
+    { verts: 32761, min: [-1222.5, -21.34, -1470.7], max: [1209.46, 94.5, 961.26] },
+    { verts: 5310, min: [-2223.13, 5.99, -2471.33], max: [2210.08, 430.24, 1961.88] },
+    { verts: 3190, min: [-5006.78, -39.54, -5254.98], max: [4993.73, 830.08, 4745.53] },
   ],
 };
 

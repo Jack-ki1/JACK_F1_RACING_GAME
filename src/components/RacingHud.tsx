@@ -59,6 +59,7 @@ interface RacingHudProps {
     steerRight?: boolean;
     ersBoost?: boolean;
     drsToggle?: boolean;
+    boost?: boolean;
   }) => void;
   onAnalogInput: (patch: {
     active?: boolean;
@@ -155,6 +156,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   const steerPidRef = useRef<number | null>(null);
   const brakePidRef = useRef<number | null>(null);
   const gasPidRef = useRef<number | null>(null);
+  const boostPidRef = useRef<number | null>(null);
   const ersPidRef = useRef<number | null>(null);
   const drsPidRef = useRef<number | null>(null);
   const steerTrackRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +164,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   const [steerUiNorm, setSteerUiNorm] = useState(0); // -1 left thumb, +1 right thumb visual
   const [brakeDown, setBrakeDown] = useState(false);
   const [gasDown, setGasDown] = useState(false);
+  const [boostDown, setBoostDown] = useState(false);
   const [ersDown, setErsDown] = useState(false);
 
   useEffect(() => {
@@ -180,11 +183,13 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       steerPidRef.current = null;
       brakePidRef.current = null;
       gasPidRef.current = null;
+      boostPidRef.current = null;
       ersPidRef.current = null;
       drsPidRef.current = null;
       setSteerUiNorm(0);
       setBrakeDown(false);
       setGasDown(false);
+      setBoostDown(false);
       setErsDown(false);
       onAnalogInput({ active: false, steer: 0 });
       onTouchInput({
@@ -194,6 +199,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
         steerRight: false,
         ersBoost: false,
         drsToggle: false,
+        boost: false,
       });
     }
   }, [telemetry.paused, telemetry.hudHidden, onAnalogInput, onTouchInput]);
@@ -411,7 +417,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       </div>
     ) : null;
 
-  const isOnboardCam = cameraMode === 'Cockpit' || cameraMode === 'Hood' || cameraMode === 'T-Cam';
+  const isOnboardCam = cameraMode === 'Nose';
   const wpHud = resolveWeatherProfile(weather);
   const showSpeedVignette = !settings.reducedMotion && !telemetry.paused && telemetry.speedKmh > 265;
   const speedVignetteAlpha = showSpeedVignette
@@ -532,21 +538,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
             );
             const muteIcon = telemetry.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />;
             const pauseIcon = telemetry.paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />;
-            const panelsNode = (
-              <RaceSecondaryPanels
-                activePanel={activePanel}
-                circuit={circuit}
-                telemetry={telemetry}
-                livery={livery}
-                settings={settings}
-                onClosePanel={() => setActivePanel(null)}
-              />
-            );
             return isCompactHud ? (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-start justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {renderMinimap('w-[48px] h-[48px]')}
+                    {renderMinimap('w-[72px] h-[72px]')}
                   </div>
 
                   <div className="flex-1 min-w-0 flex justify-center">
@@ -559,117 +555,17 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     />
                   </div>
 
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <div className="flex items-center gap-1 pointer-events-auto">
-                      {pitBtn}
-                      {iconBtn(
-                        onCycleCamera,
-                        `Switch Camera View (current ${cameraMode})`,
-                        `Camera: ${cameraMode}`,
-                        false,
-                        <Camera className="w-4 h-4" />
-                      )}
-                      <div className="relative">
-                        {iconBtn(
-                          () => setMoreOpen((v) => !v),
-                          'More Race Controls',
-                          undefined,
-                          moreOpen || Boolean(activePanel),
-                          moreOpen ? <X className="w-4 h-4" /> : <MoreHorizontal className="w-4 h-4" />,
-                          undefined,
-                          moreOpen
-                        )}
-                        {moreOpen && (
-                          <div className="absolute right-0 top-[50px] z-30 w-[216px] rounded-2xl bg-[#0f172a]/95 border border-white/20 p-2 shadow-2xl grid grid-cols-2 gap-1.5 text-white text-[11.5px] font-medium">
-                            {(
-                              [
-                                showTeleBtn && {
-                                  key: 'tele',
-                                  onClick: () => togglePanel('telemetry'),
-                                  active: activePanel === 'telemetry',
-                                  icon: <Gauge className="w-3.5 h-3.5 shrink-0" />,
-                                  label: 'Telemetry',
-                                },
-                                showGridBtn && {
-                                  key: 'grid',
-                                  onClick: () => togglePanel('standings'),
-                                  active: activePanel === 'standings',
-                                  icon: <Trophy className="w-3.5 h-3.5 shrink-0" />,
-                                  label: 'Grid',
-                                },
-                                {
-                                  key: 'mute',
-                                  onClick: onToggleMute,
-                                  active: telemetry.muted,
-                                  icon: telemetry.muted ? (
-                                    <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                                  ) : (
-                                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                                  ),
-                                  label: telemetry.muted ? 'Muted' : 'Sound',
-                                },
-                              ] as const
-                            ).map(
-                              (item) =>
-                                item && (
-                                  <button
-                                    key={item.key}
-                                    type="button"
-                                    onClick={item.onClick}
-                                    className={`min-h-[42px] px-2.5 rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                                      item.active ? 'bg-[#dc2626]' : 'bg-white/10 hover:bg-white/15'
-                                    }`}
-                                  >
-                                    {item.icon}
-                                    <span>{item.label}</span>
-                                  </button>
-                                )
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      {iconBtn(onTogglePause, 'Pause Race', undefined, telemetry.paused, pauseIcon, telemetry.paused)}
-                    </div>
-
-                    <div className="max-h-[54dvh] overflow-y-auto no-scrollbar">{panelsNode}</div>
+                  <div className="flex items-start shrink-0 pointer-events-auto">
+                    {pitBtn}
+                    {iconBtn(onTogglePause, 'Pause Race', undefined, telemetry.paused, pauseIcon, telemetry.paused)}
                   </div>
                 </div>
               </div>
             ) : (
               <div className="flex items-start justify-between gap-2.5">
-                {(layout.showMinimap || layout.showElevation) && trackDiagrams ? (
+                {layout.showMinimap && trackDiagrams ? (
                   <div className="flex items-start gap-2 shrink-0">
-                    {renderMinimap('w-[94px] h-[94px] xl:w-[112px] xl:h-[112px]')}
-
-                    {layout.showElevation && (
-                      <div
-                        className={`rounded-2xl px-2.5 py-2 w-[156px] xl:w-[184px] ${
-                          highContrast ? 'bg-black/95 border-2 border-white' : 'bg-[#0f172a]/78 border border-white/15'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-[9.5px] font-medium tracking-[0.05em] text-white/85 uppercase font-mono-tabular">
-                          <span>TERRAIN · {loadedTrack?.elevationDeltaM ?? circuit.elevationDeltaM}M</span>
-                          <span>
-                            {Math.round(telemetry.currentElevationM)}M · {Math.round(telemetry.currentGradePct)}%
-                          </span>
-                        </div>
-                        <svg
-                          viewBox={`0 0 ${trackDiagrams.elevW} ${trackDiagrams.elevH}`}
-                          className="w-full h-[34px] mt-1 overflow-visible"
-                          aria-label="Circuit elevation profile"
-                        >
-                          <StaticElevationPaths elevArea={trackDiagrams.elevArea} elevLine={trackDiagrams.elevLine} />
-                          <circle
-                            cx={carElevPt[0]}
-                            cy={carElevPt[1]}
-                            r="3.2"
-                            fill="#ef4444"
-                            stroke="#ffffff"
-                            strokeWidth="1.2"
-                          />
-                        </svg>
-                      </div>
-                    )}
+                    {renderMinimap('w-[108px] h-[108px] xl:w-[124px] xl:h-[124px]')}
                   </div>
                 ) : (
                   <div />
@@ -684,63 +580,23 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     settings={settings}
                     highContrast={highContrast}
                   />
-                  {hudTier !== 'Minimal' && layout.showTiming && (
-                    <DeltaBarWidget sectors={telemetry.sectors} />
-                  )}
-                  {hudTier === 'Broadcast' && (
-                    <TireErsMiniStrip settings={settings} pbOnly={layout.showTelemetry} />
-                  )}
+                  {layout.showTiming && <DeltaBarWidget sectors={telemetry.sectors} />}
                 </div>
 
                 <div className="flex flex-col items-end gap-2 shrink-0 min-w-0">
-                  <div className="flex items-center flex-wrap justify-end gap-1.5 pointer-events-auto">
-                    {showTeleBtn &&
-                      iconBtn(
-                        () => togglePanel('telemetry'),
-                        'Toggle Detailed Telemetry',
-                        'Detailed Telemetry',
-                        activePanel === 'telemetry',
-                        <Gauge className="w-4 h-4" />,
-                        undefined,
-                        activePanel === 'telemetry'
-                      )}
-                    {showGridBtn &&
-                      iconBtn(
-                        () => togglePanel('standings'),
-                        'Toggle Race Classification',
-                        'Race Classification',
-                        activePanel === 'standings',
-                        <Trophy className="w-4 h-4" />,
-                        undefined,
-                        activePanel === 'standings'
-                      )}
+                  <div className="flex items-center justify-end gap-1.5 pointer-events-auto">
                     {pitBtn}
-                    {iconBtn(
-                      onCycleCamera,
-                      'Cycle Camera View',
-                      `Camera View: ${cameraMode} (${formatKeyCode(kb.camera)})`,
-                      false,
-                      <Camera className="w-4 h-4" />
-                    )}
-                    {iconBtn(
-                      onToggleMute,
-                      'Toggle Audio Mute',
-                      telemetry.muted ? 'Unmute Audio (M)' : 'Mute Audio (M)',
-                      telemetry.muted,
-                      muteIcon,
-                      telemetry.muted
-                    )}
                     {iconBtn(
                       onTogglePause,
                       'Pause Race',
-                      telemetry.paused ? 'Resume Race (Esc)' : 'Pause Race & Setup (Esc)',
+                      telemetry.paused ? 'Resume Race (Esc)' : 'Pause Race (Esc)',
                       telemetry.paused,
                       pauseIcon,
                       telemetry.paused
                     )}
                   </div>
 
-                  {panelsNode}
+                  {null}
                 </div>
               </div>
             );
@@ -756,34 +612,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
           </div>
 
           {/* Left Broadcast Timing Tower + Right Team Radio Banner (never overlaps mobile thumb controls) */}
-          {!isCompactHud && (
-            <div className="flex items-start justify-between gap-4 mt-1">
-              {hudTier === 'Broadcast' ? <TimingTowerWidget settings={settings} /> : <div />}
-              {hudTier !== 'Minimal' && (
-                <TeamRadioBanner
-                  message={telemetry.radioMessage ?? null}
-                  speechEnabled={Boolean(settings.radioSpeechEnabled)}
-                  muted={telemetry.muted}
-                />
-              )}
-            </div>
-          )}
+          <div />
         </div>
 
         {/* Bottom Desktop Keybind Legend */}
-        {!isCompactHud && layout.showKeybinds && !showWheelControl && !showButtonsControl && !showTiltPedals ? (
-          <div className="flex justify-center pointer-events-none">
-            <div className="rounded-full bg-[#0f172a]/76 border border-white/15 px-4 py-1.5 text-[11px] text-white/85 font-mono-tabular flex items-center gap-3">
-              <span>{formatKeyCode(kb.throttle)}/{formatKeyCode(kb.brake)} Pedals</span>
-              <span>· {formatKeyCode(kb.steerLeft)}/{formatKeyCode(kb.steerRight)} Steer</span>
-              {telemetry.ersAllowed && <span>· {formatKeyCode(kb.ers)} {telemetry.ersLabel}</span>}
-              {telemetry.drsAllowed && <span>· {formatKeyCode(kb.drs)} DRS</span>}
-              <span>· {formatKeyCode(kb.camera)} Cam · H Hide HUD</span>
-            </div>
-          </div>
-        ) : (
-          <div />
-        )}
+        <div />
       </div>
 
       {/* Virtual Interactive F1 Steering Wheel */}
@@ -921,6 +754,24 @@ export const RacingHud: React.FC<RacingHudProps> = ({
               </div>
             )}
 
+            <div className="flex flex-col items-end gap-1.5">
+              <TouchHoldButton
+                pidRef={boostPidRef}
+                pressed={boostDown}
+                onChange={(down) => {
+                  setBoostDown(down);
+                  onTouchInput({ boost: down, throttle: down || gasDown });
+                }}
+                className={`${
+                  isCompactHeight ? 'w-[70px] h-[36px]' : 'w-[76px] sm:w-[86px] h-[40px]'
+                } rounded-xl text-[11px] font-semibold touch-none cursor-pointer border transition-transform ${
+                  boostDown
+                    ? 'bg-amber-400 text-[#111827] border-amber-100 scale-95'
+                    : 'bg-amber-500/90 border-amber-200 text-[#111827]'
+                }`}
+              >
+                Boost
+              </TouchHoldButton>
             <div className="flex items-end gap-2">
               <TouchHoldButton
                 pidRef={brakePidRef}
@@ -961,6 +812,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
               >
                 Gas
               </TouchHoldButton>
+            </div>
             </div>
           </div>
         </div>

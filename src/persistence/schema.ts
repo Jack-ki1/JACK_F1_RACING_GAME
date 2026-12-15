@@ -198,7 +198,7 @@ export function migrateSettings(raw: unknown): GameSettings {
   };
 }
 
-const VALID_CAR_ERAS = new Set(['2026', 'ferrari', 'porsche', 'mclaren', 'valkyrie']);
+const VALID_CAR_ERAS = new Set(['2026', 'ferrari', 'porsche', 'mclaren', 'fiat', 'bmw', 'valkyrie']);
 const VALID_GAME_MODES = new Set(['grandprix', 'timetrial', 'free']);
 
 export function migrateRaceConfig(raw: unknown): RaceConfig {

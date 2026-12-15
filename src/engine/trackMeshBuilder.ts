@@ -647,9 +647,9 @@ export function buildTrackScene(
   const vergeRepeat = track.totalLength / 10;
   const vergeMat = makeStdMat(
     { map: textures.vergeMap, color: profile.vergeTint, roughness: 0.92, metalness: 0.01 },
-    textures.terrainNormalMap,
+    profile.biome === 'desert' ? textures.sandNormalMap : textures.grassNormalMap,
     0.48,
-    undefined,
+    profile.biome === 'desert' ? undefined : textures.grassRoughnessMap,
     1
   );
   attachWorldDetailRibbonShader(
@@ -660,20 +660,31 @@ export function buildTrackScene(
     0.075,
     0.18
   );
+  const vergeEdge = (side: -1 | 1, idx: number, extra: number) => {
+    const d = designSamples[idx];
+    const half = side < 0 ? d.halfWidthLeftM : d.halfWidthRightM;
+    const desired = side * (half + extra);
+    const curv = samples[idx].curvature;
+    const turnRadius = 1 / Math.max(0.001, Math.abs(curv));
+    // Stay off the asphalt on open corners, and meet the narrowed apex
+    // when the turn radius is tighter than the road is wide.
+    const floor = Math.min(half + 0.35, Math.max(1.6, turnRadius * 0.88));
+    return safeLateralOffset(desired, curv, floor);
+  };
   const [leftVerge, rightVerge] = addRibbonPair(
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].runoffLeftWidthM + 4.4),
-    (i) => -(designSamples[i].halfWidthLeftM - 0.15),
-    (i) => designSamples[i].halfWidthRightM - 0.15,
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].runoffRightWidthM + 4.4,
-    -0.022,
+    (i) => vergeEdge(-1, i, designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM + 5.6),
+    (i) => vergeEdge(-1, i, designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM + 0.35),
+    (i) => vergeEdge(1, i, designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM + 0.35),
+    (i) => vergeEdge(1, i, designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM + 5.6),
+    -0.08,
     vergeRepeat,
     vergeMat,
     'runoff_verge',
     undefined,
     undefined,
-    true,
-    -0.32,
-    -0.32
+    false,
+    -0.22,
+    -0.22
   );
 
   // 1c. Organic Outer Soil & Loam Transition Skirt
@@ -684,9 +695,9 @@ export function buildTrackScene(
       roughness: 0.94,
       metalness: 0.01,
     },
-    textures.terrainNormalMap,
+    profile.biome === 'desert' ? textures.sandNormalMap : textures.gravelNormalMap,
     0.58,
-    undefined,
+    profile.biome === 'desert' ? undefined : textures.gravelRoughnessMap,
     2
   );
   attachWorldDetailRibbonShader(
@@ -707,17 +718,17 @@ export function buildTrackScene(
     return THREE.MathUtils.clamp(hDiff, -0.95, 0.35);
   };
   const [leftSoilMesh, rightSoilMesh] = addRibbonPair(
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].runoffLeftWidthM + 7.4),
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].runoffLeftWidthM + 1.4),
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].runoffRightWidthM + 1.4,
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].runoffRightWidthM + 7.4,
-    -0.05,
+    (i) => vergeEdge(-1, i, designSamples[i].runoffLeftWidthM + 7.4),
+    (i) => vergeEdge(-1, i, designSamples[i].runoffLeftWidthM + 1.2),
+    (i) => vergeEdge(1, i, designSamples[i].runoffRightWidthM + 1.2),
+    (i) => vergeEdge(1, i, designSamples[i].runoffRightWidthM + 7.4),
+    -0.12,
     track.totalLength / 8,
     soilMat,
     'runoff_soil',
     undefined,
     undefined,
-    true,
+    false,
     makeSoilOuterDelta(-1),
     makeSoilOuterDelta(1)
   );
@@ -736,7 +747,7 @@ export function buildTrackScene(
   const reflVPUniform = { value: new THREE.Matrix4() };
   const reflStrengthUniform = { value: 0 };
   const asphaltMat = makeStdMat(
-    { map: textures.asphaltMap, roughness: 0.78, metalness: 0.06, envMapIntensity: 1.0 },
+    { map: textures.asphaltMap, color: 0x8e969e, roughness: 0.78, metalness: 0.06, envMapIntensity: 1.0 },
     textures.asphaltNormalMap,
     0.58,
     textures.asphaltRoughnessMap,
@@ -830,23 +841,6 @@ export function buildTrackScene(
     rightCurbFinal
   );
 
-  if (design.venueType !== 'street_circuit' && profile.biome !== 'desert') {
-    const isAstro = (kind: string) => kind === 'negative_exit' || kind === 'bevelled' || kind === 'combo';
-    const astroMat = makeStdMat({ color: 0x166534, roughness: 0.9, metalness: 0.02 }, undefined, undefined, undefined, -1);
-    addRibbonPair(
-      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + 1.15),
-      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM - 0.05),
-      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM - 0.05,
-      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + 1.15,
-      0.008,
-      track.totalLength / 6,
-      astroMat,
-      undefined,
-      designSamples.map((d, idx) => leftCurbFinal[idx] && isAstro(d.curbLeftType)),
-      designSamples.map((d, idx) => rightCurbFinal[idx] && isAstro(d.curbRightType))
-    );
-  }
-
   pool.resetMatrixScratch('sausageKerbs');
   const sausageStep = Math.max(1, Math.round(3.4 / segLen));
   for (let i = 0; i < n; i += sausageStep) {
@@ -889,7 +883,7 @@ export function buildTrackScene(
   const gravelTrapMat = makeStdMat(
     {
       map: usePaintedOnly ? textures.paintedRunoffMap : isDesert ? textures.sandMap : textures.gravelMap,
-      color: usePaintedOnly ? profile.runoffTint : isDesert ? 0xe8cfa4 : 0xebe4d6,
+      color: usePaintedOnly ? profile.runoffTint : isDesert ? 0xe8cfa4 : 0xc4a574,
       roughness: usePaintedOnly ? 0.72 : isDesert ? 0.93 : 0.94,
       metalness: 0.02,
     },
@@ -1005,7 +999,8 @@ export function buildTrackScene(
   const concreteWallMat = makeStdMat(
     { map: textures.concreteMap, color: 0xcbd5e1, roughness: 0.84, metalness: 0.06 },
     textures.concreteNormalMap,
-    0.7
+    0.7,
+    textures.concreteRoughnessMap
   );
   const tecproMat = trackMat(new THREE.MeshStandardMaterial({ map: textures.tecproMap, roughness: 0.48, metalness: 0.1 }));
   const fenceMat = trackMat(

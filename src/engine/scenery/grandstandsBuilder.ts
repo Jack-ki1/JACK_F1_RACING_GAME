@@ -63,7 +63,15 @@ export function buildGrandstandGroup(
 
   const standWallConcreteMat = pool.getMaterial(
     'prop:standConcreteWall',
-    () => new THREE.MeshStandardMaterial({ map: textures.concreteMap, color: 0xd8dee6, roughness: 0.86 })
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: textures.concreteMap,
+        color: 0xd8dee6,
+        roughness: 0.86,
+        normalMap: deviceIsMobile ? undefined : textures.concreteNormalMap,
+        roughnessMap: deviceIsMobile ? undefined : textures.concreteRoughnessMap,
+        normalScale: new THREE.Vector2(0.58, 0.58),
+      })
   );
   const bannerTiledMat = pool.getMaterial(
     'prop:bannerTiled',

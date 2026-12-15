@@ -42,9 +42,21 @@ const SPORT_ENVELOPE: CollisionEnvelope = {
   wheelRadius: 0.34,
 };
 
+const HATCH_ENVELOPE: CollisionEnvelope = {
+  halfW: 0.84,
+  halfL: 1.92,
+  wheelHalfTrack: 0.72,
+  wheelFrontZ: 1.18,
+  wheelRearZ: -1.22,
+  wheelRadius: 0.3,
+};
+
 function getEnvelopeForEra(eraId: CarEraId): CollisionEnvelope {
   if (eraId === '2026') {
     return F1_ENVELOPE;
+  }
+  if (eraId === 'fiat') {
+    return HATCH_ENVELOPE;
   }
   return SPORT_ENVELOPE;
 }
@@ -91,12 +103,16 @@ export function resolveBarrierCollision(
   const maxLat = car.inPitLane
     ? Math.max(baseBarrier, TRACK_BARRIER_HALF_WIDTH_M) + 4.5
     : Math.abs(getSafeBarrierOffset(sign, curvature, baseBarrier));
-  if (Math.abs(car.lateralOffsetM) <= maxLat) {
+  // Stop the chassis centre short of the wall face so the body cannot sink
+  // through the barrier mesh. halfW is the car's lateral extent.
+  const bodyHalf = getEnvelopeForEra(car.eraId).halfW;
+  const wallFace = Math.max(2.8, maxLat - bodyHalf - 0.16);
+  if (Math.abs(car.lateralOffsetM) <= wallFace) {
     return null;
   }
 
-  const excess = Math.abs(car.lateralOffsetM) - maxLat;
-  car.lateralOffsetM = sign * maxLat;
+  const excess = Math.abs(car.lateralOffsetM) - wallFace;
+  car.lateralOffsetM = sign * wallFace;
 
   // Push world coordinates cleanly inside barrier envelope
   car.x = trackCenterX + trackRightX * car.lateralOffsetM;
@@ -110,7 +126,7 @@ export function resolveBarrierCollision(
 
   if (vn < 0) {
     impactSpeed = -vn;
-    const restitution = 0.22;
+    const restitution = 0.46;
     const impulse = -(1 + restitution) * vn;
     car.vx += nx * impulse;
     car.vz += nz * impulse;
@@ -144,8 +160,8 @@ export function resolveBarrierCollision(
   }
 
   let damageAddedPct = 0;
-  if (impactSpeed > 4.5 && car.lastCollisionCooldown <= 0) {
-    const severityVal = Math.min(1, (impactSpeed - 4.5) / 28);
+  if (impactSpeed > 1.6 && car.lastCollisionCooldown <= 0) {
+    const severityVal = Math.min(1, (impactSpeed - 1.6) / 22);
     car.damage.frontWingLoss = Math.min(0.42, car.damage.frontWingLoss + severityVal * 0.14);
     car.damage.floorLoss = Math.min(0.32, car.damage.floorLoss + severityVal * 0.08);
     if (impactSpeed > 18) {

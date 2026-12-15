@@ -27,36 +27,30 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="text-[38px] font-light tracking-[-0.03em] leading-none text-[#1a1d20]">
-            jack race
-          </h1>
-          <p className="mt-1.5 text-[12px] leading-[1.4] text-[#4c5258]">
-            Choose a circuit, car, and session format — or hit Drive immediately.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-[18px] font-light tracking-[-0.03em] leading-none text-[#1a1d20]">
+          jack race
+        </h1>
         <button
           type="button"
           onClick={onOpenHome}
           title="Home Showcase"
           aria-label="Return to Home Showcase"
-          className="min-w-[44px] min-h-[44px] rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[#1a1d20] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+          className="min-w-[36px] min-h-[36px] rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[#1a1d20] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
         >
           <Home className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="mt-4 pt-3 border-t border-black/10">
-        <div className="text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
+      <div className="mt-2 pt-2 border-t border-black/10">
+        <div className="text-[10px] font-medium tracking-[0.12em] uppercase text-[#5b6269] truncate">
           {selectedCircuit.gpName}
         </div>
-        <h2 className="mt-0.5 text-[27px] font-light tracking-[-0.02em] leading-[1.15] text-[#1a1d20]">
+        <h2 className="mt-0.5 text-[16px] font-light tracking-[-0.02em] leading-[1.1] text-[#1a1d20] truncate">
           {selectedCircuit.name}
         </h2>
 
-        {/* Plain inline metadata separated cleanly without static pills */}
-        <div className="mt-2 text-[12px] text-[#3c4147] leading-relaxed tabular-nums">
+        <div className="mt-1 text-[11.5px] text-[#3c4147] leading-snug tabular-nums">
           <span>
             {selectedCircuit.country} ({selectedCircuit.city})
           </span>
@@ -79,16 +73,7 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
           {wp.isWet ? ` · Surface ${Math.round(wp.wetness * 100)}% wet` : ` · ${wp.ambientTempC}°C`}
         </div>
 
-        {selectedCircuit.criticReport && (
-          <div className="mt-2 text-[11px] font-medium text-[#2c3136] bg-black/[0.05] rounded-xl px-2.5 py-1.5 tabular-nums">
-            Circuit Score {selectedCircuit.criticReport.overallScore}/100 ·{' '}
-            {selectedCircuit.criticReport.brakingZones} Brake Zones ·{' '}
-            {selectedCircuit.criticReport.overtakeStraights} DRS Straights
-            {selectedCircuit.criticReport.hasOverpass ? ' · 3D Overpass' : ''}
-          </div>
-        )}
-
-        <div className="mt-2 text-[12px] text-[#5b6269] font-mono-tabular">
+        <div className="mt-1 text-[11.5px] text-[#5b6269] font-mono-tabular">
           {personalBestMs !== null ? `Personal Best: ${formatLapTime(personalBestMs)}` : 'No lap set yet'}
         </div>
       </div>

@@ -583,7 +583,7 @@ function applyAuthoredBlueprint(
       out.overtakingWidthM = out.halfWidthLeftM + out.halfWidthRightM;
 
       if (c.camberRad !== undefined) {
-        out.camberRad = c.camberRad * bell;
+        out.camberRad = Math.max(-0.016, Math.min(0.016, c.camberRad)) * bell;
       }
 
       const insideSide = c.direction; // -1 = left, +1 = right
@@ -616,14 +616,19 @@ function applyAuthoredBlueprint(
         }
       }
 
-      if (c.runoffType) {
-        if (insideSide > 0) {
-          out.runoffLeftType = c.runoffType;
-          if (c.runoffWidthM) out.runoffLeftWidthM = c.runoffWidthM;
-        } else {
-          out.runoffRightType = c.runoffType;
-          if (c.runoffWidthM) out.runoffRightWidthM = c.runoffWidthM;
-        }
+      const authoredRunoff = !c.runoffType || c.runoffType === 'grass' ? 'asphalt' : c.runoffType;
+      const outsideRunoff = authoredRunoff === 'street_apron' ? 'street_apron' : 'asphalt';
+      const runoffWidth = Math.max(6.2, c.runoffWidthM ?? 6.2);
+      if (insideSide < 0) {
+        out.runoffLeftType = authoredRunoff;
+        out.runoffLeftWidthM = runoffWidth;
+        out.runoffRightType = outsideRunoff;
+        out.runoffRightWidthM = Math.max(5.4, out.runoffRightWidthM);
+      } else {
+        out.runoffRightType = authoredRunoff;
+        out.runoffRightWidthM = runoffWidth;
+        out.runoffLeftType = outsideRunoff;
+        out.runoffLeftWidthM = Math.max(5.4, out.runoffLeftWidthM);
       }
 
       if (c.barrierType) {
@@ -654,7 +659,7 @@ function applyAuthoredBlueprint(
   for (let i = 0; i < samples.length; i++) {
     const sp = samples[i];
     const d = designedSamples[i];
-    const bank = d.camberRad;
+    const bank = Math.max(-0.016, Math.min(0.016, d.camberRad));
     if (Math.abs(bank) > 0.0008) {
       // Smooth blend between terrain banking and authored camber without rotating upside down
       const horizRightX = sp.right.x;

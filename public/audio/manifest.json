@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "note": "Drop seamless CC0 or original Opus/OGG loops in public/audio/ (<= 6 MB total) and map keys here. See scripts/audio-sourcing.md.",
+  "note": "Drop seamless CC0 or original Opus/OGG loops in public/audio/ (<= 6 MB total) and map keys here. Engine sound is synthesized in src/engine/audioEngine.ts.",
   "samples": {}
 }

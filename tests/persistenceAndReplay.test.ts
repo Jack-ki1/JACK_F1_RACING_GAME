@@ -61,15 +61,19 @@ test('Schema migration upgrades legacy qualifying/eras, clamps out-of-range fiel
   const invalidTimeCfg = migrateRaceConfig({ timePreset: 'InvalidTime' });
   assert.equal(invalidTimeCfg.timePreset, 'Day');
 
-  const migratedHiddenCar = migrateRaceConfig({
+  const migratedRoadCar = migrateRaceConfig({
     carEra: 'porsche',
     carVariantId: 'porsche-gt3rs',
     totalLaps: 5,
   });
-  assert.equal(migratedHiddenCar.carEra, '2026');
-  assert.equal(migratedHiddenCar.carId, '2026');
-  assert.equal(migratedHiddenCar.rulesetId, 'f1-2026');
-  assert.equal(migratedHiddenCar.carVariantId, 'jr26-studio');
+  assert.equal(migratedRoadCar.carEra, 'porsche');
+  assert.equal(migratedRoadCar.carId, 'porsche');
+  assert.equal(migratedRoadCar.rulesetId, 'gt3-na');
+  assert.equal(migratedRoadCar.carVariantId, 'porsche-gt3rs');
+
+  const migratedMissingMesh = migrateRaceConfig({ carEra: 'valkyrie', totalLaps: 5 });
+  assert.equal(migratedMissingMesh.carEra, '2026');
+  assert.equal(migratedMissingMesh.carId, '2026');
   assert.ok(PERSISTENCE_SCHEMA_VERSION >= 3);
 
   const migratedSettings = migrateSettings({

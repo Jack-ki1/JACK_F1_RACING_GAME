@@ -85,7 +85,7 @@ const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
   { id: 'tilt', label: 'Tilt / Gyro', desc: 'Tilt mobile/tablet device to steer' },
 ];
 
-const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
 const GEAR_RATIOS: GearRatioPreset[] = ['Short', 'Balanced', 'Tall'];
 const ERS_MODES: ErsDeployMode[] = ['Harvest', 'Balanced', 'Attack', 'Quali'];
 

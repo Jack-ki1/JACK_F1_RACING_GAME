@@ -106,31 +106,56 @@ type CircuitTuple = [
 ];
 
 const CIRCUIT_OVERRIDE_TUPLES: Record<string, CircuitTuple> = {
-  'au-1953': ['parkland', 'modern', 11, 0.36, 165, '#6b7544', '#787b45', '#385226', '#8a8272', '#6a6858', 0xdfe4c8, 0xdbeafe, 0x105572],
-  'es-1991': ['parkland', 'modern', 12, 1.06, 180, '#84784c', '#827e4c', '#425529', '#9c8a72', '#7c6d59', 0xdfd4b6, 0xfecaca],
-  'ca-1978': ['parkland', 'modern', 13, 0.38, 170, '#54683d', '#4c6d36', '#294c24', '#6f757b', '#555e66', 0xdbe6d5, 0xe2e8f0, 0x0d4c68],
-  'hu-1986': ['parkland', 'historic', 12, 0.92, 175, '#867b4c', '#827f4e', '#425426', '#93846c', '#746a56', 0xded5b0, 0xe2e8f0],
-  'it-1953': ['alpine', 'historic', 12, 1.04, 175, '#647340', '#587038', '#2e4e24', '#857e72', '#67685c', 0xe2ebd5, 0xdcfce7, undefined, 9999, 0],
-  'br-1940': ['alpine', 'historic', 13, 0.96, 175, '#5f6c3d', '#4c6d32', '#264b20', '#756b60', '#585b4d', 0xd9e4cb, 0xfef08a, 0x104c5a, 9999, 0],
-  'mc-1929': ['street', 'historic', 15, 1.18, 135, '#444b52', '#5c6a4a', '#385230', '#b6ad9c', '#988f7e', 0x868d94, 0xfecaca, 0x0a5e7e],
-  'it-1922': ['parkland', 'historic', 12, 0.42, 195, '#626d3c', '#767a44', '#344c22', '#7c7b70', '#626557', 0xdfe6cc, 0xdcfce7],
-  'at-1969': ['alpine', 'modern', 12, 1.58, 145, '#546938', '#48682f', '#23451c', '#6e747a', '#575e66', 0xdcebd2, 0xe0f2fe, undefined, 245, 0.72],
-  'gb-1948': ['parkland', 'modern', 12, 0.44, 195, '#6b7240', '#7e7d4a', '#3d5426', '#807e76', '#66675a', 0xe2e6cc, 0xe2e8f0],
-  'be-1925': ['alpine', 'historic', 12, 1.54, 150, '#3e542e', '#2f4e25', '#1a3616', '#595f64', '#444b50', 0xcfdcc6, 0xfef08a, undefined, 310, 0.25],
-  'jp-1962': ['alpine', 'modern', 12, 1.06, 165, '#4c5f36', '#3b5c2c', '#213f1c', '#65696f', '#4e545c', 0xdce6d4, 0xdbeafe, undefined, 285, 0.35],
-  'bh-2002': ['desert', 'desert', 2, 0.72, 75, '#ad9169', '#c6a779', '#9e7d50', '#866b4c', '#735a3e', 0xceb896, 0xfef3c7],
-  'cn-2004': ['parkland', 'modern', 13, 0.44, 180, '#556542', '#486238', '#2d4824', '#6a6f74', '#52595b', 0xd6decb, 0xfecaca, 0x165263],
-  'sg-2008': ['street', 'tropical', 11, 0.45, 160, '#344149', '#3a5738', '#1e4022', '#59636e', '#414c58', 0x67727c, 0xe2e8f0, 0x0a4966],
-  'ae-2009': ['desert', 'desert', 3, 0.56, 80, '#a9916d', '#c7af88', '#9d8259', '#8b7355', '#756046', 0xcab698, 0xbae6fd, 0x0b6d85],
-  'us-2012': ['parkland', 'modern', 8, 0.92, 160, '#847e4f', '#767543', '#49582a', '#b6a88a', '#978a70', 0xd9cfa8, 0xbfdbfe],
-  'mx-1962': ['parkland', 'modern', 12, 1.12, 170, '#726b49', '#5f683a', '#3a4f28', '#7a7068', '#5e5854', 0xd4cbb0, 0xdcfce7, undefined, 295, 0.35],
-  'az-2016': ['street', 'historic', 9, 0.62, 150, '#54534e', '#6e6553', '#4a4e37', '#b8a27c', '#988564', 0x8e8678, 0xe2e8f0, 0x0f4964],
-  'sa-2021': ['street', 'tropical', 3, 0.42, 90, '#7a7568', '#baa786', '#968362', '#8d7d66', '#736552', 0x9b9282, 0xd1fae5, 0x0b6c88],
-  'qa-2004': ['desert', 'desert', 2, 0.6, 75, '#a88d65', '#bfa274', '#97784d', '#826749', '#6d553a', 0xc9b28d, 0xfde68a],
-  'nl-1948': ['parkland', 'historic', 9, 0.72, 95, '#948d5d', '#9f9962', '#627644', '#bca579', '#c5ad80', 0xd6c8a2, 0xfed7aa, 0x164a63],
-  'us-2022': ['street', 'tropical', 11, 0.3, 170, '#445448', '#486b42', '#2a4d29', '#7a807e', '#5d6664', 0x8aa296, 0xa5f3fc, 0x0e6e86],
-  'us-2023': ['street', 'neon', 0, 0.88, 120, '#48454b', '#947c64', '#6f5c4a', '#856c5c', '#6b554a', 0x76707a, 0xf5d0fe],
-  'es-2026': ['street', 'modern', 12, 0.78, 165, '#6b6750', '#766f46', '#4a542f', '#8d8272', '#70675a', 0x9b9582, 0xfecaca],
+  // Albert Park: flat lake park, eucalyptus, city beyond the water.
+  'au-1953': ['parkland', 'modern', 11, 0.22, 210, '#3f7a38', '#2f6830', '#1d4e24', '#7d7568', '#5c6858', 0x3f7a38, 0xb7c4c8, 0x14667a],
+  // Catalunya: dry Mediterranean scrub and pale soil hills.
+  'es-1991': ['parkland', 'historic', 8, 0.95, 150, '#8a7340', '#c4a56a', '#6a7034', '#b08968', '#8c6a48', 0x8a7340, 0xd2b48c],
+  // Île Notre-Dame: flat, St Lawrence on both sides, park green.
+  'ca-1978': ['parkland', 'modern', 9, 0.18, 190, '#3a6e34', '#2c5c2c', '#1c4a22', '#6a737a', '#4e585e', 0x3a6e34, 0xc5ced4, 0x0c4a62],
+  // Hungaroring: dusty valley grass, low wooded hills.
+  'hu-1986': ['parkland', 'historic', 8, 0.72, 160, '#8d8444', '#b7a15a', '#667030', '#9a8464', '#74644c', 0x8d8444, 0xd8c89a],
+  // Imola: Santerno park, river, gentle Apennine shoulder.
+  'it-1953': ['parkland', 'historic', 13, 0.62, 170, '#3e6b32', '#4a7a3c', '#245428', '#8a8074', '#5e6858', 0x3e6b32, 0xc8d4b8, 0x1a5a48, 9999, 0],
+  // Interlagos: subtropical green, lakes, yellow runoff.
+  'br-1940': ['parkland', 'historic', 9, 0.82, 165, '#2f7a32', '#3d8a38', '#1b5c22', '#6e6458', '#4a5244', 0x2f7a32, 0xe6c84a, 0x0e4e58, 9999, 0],
+  // Monaco: harbour, cliff rock, concrete instead of lawn.
+  'mc-1929': ['street', 'historic', 3, 1.2, 40, '#6a7278', '#8e9894', '#3d4a3c', '#c4b5a0', '#8a7e70', 0x6a7278, 0x9aa3ab, 0x0a5878],
+  // Monza: flat royal park, dense broadleaf, grey gravel traps.
+  'it-1922': ['parkland', 'historic', 8, 0.14, 240, '#2e6b28', '#3a7a32', '#1a4e1c', '#7a7468', '#5a584c', 0x2e6b28, 0xc4b49a],
+  // Spielberg: bright alpine meadow under a high ridge.
+  'at-1969': ['alpine', 'modern', 12, 1.85, 130, '#5ea04a', '#6cb85a', '#2f6a28', '#7a848c', '#5a646c', 0x5ea04a, 0xd5e4c8, undefined, 210, 0.82],
+  // Silverstone: flat airfield, hedgerows, pale runoff.
+  'gb-1948': ['parkland', 'modern', 8, 0.16, 220, '#5d7a48', '#6e8a52', '#3a5428', '#8a8880', '#6a6a62', 0x5d7a48, 0xc5c9c0],
+  // Spa: dark Ardennes forest, elevation, pines.
+  'be-1925': ['alpine', 'historic', 12, 1.75, 120, '#1e4a28', '#163c20', '#0e2c14', '#4a5458', '#343c40', 0x1e4a28, 0x8a9a48, undefined, 280, 0.4],
+  // Suzuka: cedar and pine hills around the figure-eight.
+  'jp-1962': ['alpine', 'modern', 12, 1.05, 150, '#2f6a38', '#245830', '#163c1c', '#5e6468', '#454c52', 0x2f6a38, 0xb7c8b0, undefined, 9999, 0],
+  // Sakhir: open desert, a few palms, sand traps.
+  'bh-2002': ['desert', 'desert', 2, 0.48, 70, '#c4a06a', '#d4b484', '#a88448', '#8a6844', '#6e5236', 0xc4a06a, 0xe6d2a4],
+  // Shanghai: wetland lake and a low modern skyline.
+  'cn-2004': ['parkland', 'modern', 9, 0.28, 185, '#4a7a48', '#3a6840', '#245434', '#6a7074', '#4e5658', 0x4a7a48, 0xc8d0c4, 0x165868],
+  // Marina Bay: tropical street, harbour, little lawn.
+  'sg-2008': ['street', 'tropical', 11, 0.26, 150, '#2a6840', '#1e5030', '#143820', '#5a646c', '#3a444c', 0x2a6840, 0x8a949c, 0x0a4460],
+  // Yas Marina: desert meeting the marina.
+  'ae-2009': ['desert', 'desert', 3, 0.36, 75, '#c2a878', '#d8c4a0', '#a89060', '#8a7358', '#6e5c44', 0xc2a878, 0xd8c8a8, 0x0b6880],
+  // COTA: Texas hill country, limestone, dry grass.
+  'us-2012': ['parkland', 'modern', 8, 0.98, 145, '#a89458', '#c4b07a', '#6a6830', '#d2c4a4', '#a89878', 0xa89458, 0xe4d8bc],
+  // Mexico City: volcanic basin, dry grass, stadium rock.
+  'mx-1962': ['parkland', 'modern', 8, 1.15, 155, '#7a6a40', '#8a7848', '#4a5830', '#6b5344', '#4a3c34', 0x7a6a40, 0xd4c8a8, undefined, 9999, 0],
+  // Baku: old-city stone and the Caspian.
+  'az-2016': ['street', 'historic', 1, 0.68, 80, '#8a8070', '#a89880', '#5a5840', '#cbb892', '#9a8464', 0x8a8070, 0xc8c0b0, 0x0e4c68],
+  // Jeddah corniche: sea walls, low palms, night street.
+  'sa-2021': ['street', 'tropical', 3, 0.22, 70, '#6a6458', '#8a8070', '#4a5040', '#8a7c68', '#5e564c', 0x6a6458, 0xb8c4c0, 0x0b647c],
+  // Lusail: desert floodlit sand.
+  'qa-2004': ['desert', 'desert', 2, 0.42, 65, '#c9b28d', '#d8c4a0', '#a88858', '#8a6c48', '#6a5238', 0xc9b28d, 0xe8d4a8],
+  // Zandvoort: North Sea dunes, sand, marram grass.
+  'nl-1948': ['parkland', 'historic', 9, 0.48, 80, '#d7c07a', '#e4d09a', '#8a9a48', '#e8d7a8', '#c4b48a', 0xd7c07a, 0xe8d7a0, 0x1a5870],
+  // Miami: marina, palms, saturated lawn.
+  'us-2022': ['street', 'tropical', 11, 0.18, 175, '#3d8a55', '#2f7044', '#1c5830', '#7a8884', '#5a6a66', 0x3d8a55, 0xb7e0ea, 0x0e6e88],
+  // Las Vegas strip: dark desert rock, almost no lawn.
+  'us-2023': ['street', 'neon', 0, 0.4, 90, '#5c5348', '#6a5c4c', '#3a342c', '#8a6c58', '#5a483c', 0x5c5348, 0x6a6468],
+  // Madrid IFEMA: urban park edges and dry Castilian grass.
+  'es-2026': ['street', 'modern', 8, 0.32, 140, '#7a7348', '#8a8040', '#4a5428', '#8a8070', '#6a6458', 0x7a7348, 0xc8c0b0],
 };
 
 function unpackCircuitOverride(id: string): CircuitOverride | undefined {
@@ -310,15 +335,15 @@ export function getCircuitVenueProfile(circuit: TrackData['circuit']): VenueProf
     treeLineOffset: ov?.treeLineOffset ?? (biome === 'alpine' ? 145 : biome === 'desert' ? 65 : 185),
     snowLineOffset: ov?.snowLineOffset ?? (biome === 'alpine' ? 275 : 9999),
     snowStrength: ov?.snowStrength ?? (biome === 'alpine' ? 0.55 : 0),
-    cVerge: ov?.cVerge ?? (biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : '#666f3f'),
-    cMid: ov?.cMid ?? (biome === 'desert' ? '#b59a70' : biome === 'street' ? '#414c57' : '#7b7a48'),
-    cLush: ov?.cLush ?? (biome === 'desert' ? '#95774d' : biome === 'street' ? '#334632' : '#3a4e24'),
+    cVerge: ov?.cVerge ?? (biome === 'desert' ? '#9f8764' : biome === 'street' ? '#363d46' : biome === 'alpine' ? '#5f8a58' : '#2f7d34'),
+    cMid: ov?.cMid ?? (biome === 'desert' ? '#b59a70' : biome === 'street' ? '#414c57' : biome === 'alpine' ? '#7aa36e' : '#3e9442'),
+    cLush: ov?.cLush ?? (biome === 'desert' ? '#95774d' : biome === 'street' ? '#245c32' : biome === 'alpine' ? '#3d6844' : '#1b5c28'),
     cRock: ov?.cRock ?? (biome === 'desert' ? '#7a6144' : '#747269'),
     cRidge: ov?.cRidge ?? (biome === 'desert' ? '#6b533a' : biome === 'alpine' ? '#565b62' : '#5e5f53'),
     waterColor: ov?.waterColor ?? (circuitId === 'ae-2009' ? 0x0c637a : circuitId === 'nl-1948' ? 0x164a63 : 0x0b425e),
     waterEmissive: 0x000000,
     waterEmissiveIntensity: 0,
-    vergeTint: ov?.vergeTint ?? (biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : 0xeff3eb),
+    vergeTint: ov?.vergeTint ?? (biome === 'desert' ? 0xb8a586 : biome === 'street' ? 0x626a73 : biome === 'alpine' ? 0x6f9a62 : 0x3c8f3a),
     runoffTint: ov?.runoffTint ?? 0xffffff,
   };
 }
@@ -934,10 +959,12 @@ export function buildTerrainSystem(
     const baseTerrain = track.minElevationM + nearHills + mountainElevation;
     const naturalY = hasCoastalBay ? baseTerrain * (1 - waterMask) + (waterY - 2.4) * waterMask : baseTerrain;
 
-    const shoulderLock = Math.max(14.2, q.sideRunoffW - 0.45);
+    const shoulderLock = Math.max(36, q.sideRunoffW + 16);
     let finalY: number;
     if (dist <= shoulderLock) {
-      finalY = roadDatum;
+      // Keep the racing corridor and its runoff below the asphalt ribbon so
+      // meadow hills cannot rise through the tarmac or the kerbs.
+      finalY = roadDatum - 0.12;
     } else if (dist < 175) {
       const swaleDist = shoulderLock + 2.4;
       const swale = -0.14 * Math.exp(-Math.pow((dist - swaleDist) / 2.8, 2));
@@ -947,7 +974,7 @@ export function buildTerrainSystem(
         finalY = roadDatum * (1 - bridgeBlend) + Math.min(naturalY, roadDatum + 4) * bridgeBlend;
       } else if (delta > 0) {
         const cutDist = Math.max(0, dist - swaleDist);
-        const maxCutRise = cutDist * 0.68 + Math.sin(Math.min(cutDist, 32) * 0.14) * 0.75;
+        const maxCutRise = cutDist * 0.16 + Math.sin(Math.min(cutDist, 24) * 0.1) * 0.2;
         const cutBlend = smoothstep(shoulderLock, shoulderLock + 26, dist);
         finalY = roadDatum + swale + Math.min(delta, maxCutRise) * cutBlend;
       } else {
@@ -1043,7 +1070,7 @@ export function buildTerrainSystem(
   const farSpan = Math.max(trackRadius * 4.85, 4800);
 
   // ── Ring 1: High-Detail Near Track Corridor Mesh (~5.5m cells desktop, ~9.5m mobile) ─
-  const nearSegs = device.isMobileOrTablet ? 124 : 216;
+  const nearSegs = device.isMobilePhone ? 72 : device.isMobileOrTablet ? 96 : 180;
   const nearCount = (nearSegs + 1) * (nearSegs + 1);
   const nearPos = new Float32Array(nearCount * 3);
   const nearUv = new Float32Array(nearCount * 2);
@@ -1190,6 +1217,16 @@ export function buildTerrainSystem(
     : profile.biome === 'desert'
       ? textures.sandMap
       : textures.grassMap;
+  const baseNormalMap = useMineralBase
+    ? textures.gravelNormalMap
+    : profile.biome === 'desert'
+      ? textures.sandNormalMap
+      : textures.grassNormalMap;
+  const baseRoughnessMap = useMineralBase
+    ? textures.gravelRoughnessMap
+    : profile.biome === 'desert'
+      ? undefined
+      : textures.grassRoughnessMap;
 
   const sharedUniforms = {
     uDirtWearMap: { value: textures.dirtWearMap },
@@ -1222,11 +1259,12 @@ export function buildTerrainSystem(
       envMapIntensity: 0.62,
     };
     if (microBumpScale > 0.3 && !device.isMobilePhone) {
-      matOpts.normalMap = profile.biome === 'desert' ? textures.sandNormalMap : textures.terrainNormalMap;
+      matOpts.normalMap = baseNormalMap;
       matOpts.normalScale = new THREE.Vector2(
-        profile.biome === 'desert' ? 0.72 : 0.56,
-        profile.biome === 'desert' ? 0.72 : 0.56
+        profile.biome === 'desert' ? 0.68 : useMineralBase ? 0.72 : 0.62,
+        profile.biome === 'desert' ? 0.68 : useMineralBase ? 0.72 : 0.62
       );
+      if (baseRoughnessMap) matOpts.roughnessMap = baseRoughnessMap;
     }
     const mat = new THREE.MeshStandardMaterial(matOpts);
     mat.customProgramCacheKey = () =>

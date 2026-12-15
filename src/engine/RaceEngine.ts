@@ -28,7 +28,7 @@ import { SceneService } from './services/SceneService';
 import { RaceSession } from './services/RaceSession';
 import { getCircuitVenueProfile } from './terrainBuilder';
 
-const CAMERA_MODES: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
+const CAMERA_MODES: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
 
 export interface RaceEngineCallbacks {
   onTelemetry: (t: HudTelemetry) => void;
@@ -244,6 +244,7 @@ export class RaceEngine {
       return;
     }
     this.session.qualifiedGridSlot = 0;
+    this.session.qualifyingOrderIds = [];
     this.setupSession(this.phase === 'menu', this.phase === 'home');
     this.callbacks.onTrackLoadState?.(false, null);
     this.callbacks.onTrackLoaded(track);
@@ -369,6 +370,10 @@ export class RaceEngine {
 
   public setQualifiedGridSlot(slot: number): void {
     this.session.qualifiedGridSlot = Math.max(0, Math.min(10, Math.floor(slot)));
+  }
+
+  public setQualifyingOrder(ids: readonly string[]): void {
+    this.session.qualifyingOrderIds = ids.filter((id) => id && id !== 'player');
   }
 
   public startRace(): void {

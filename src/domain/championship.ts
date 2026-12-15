@@ -20,7 +20,7 @@ export const CHAMPIONSHIP_AUTHORED_CIRCUITS: readonly string[] = [
   'mc-1929', // Monaco
   'jp-1962', // Suzuka
   'at-1969', // Spielberg
-  'br-1973', // Interlagos
+  'br-1940', // Interlagos
   'sg-2008', // Marina Bay
 ];
 

@@ -9,6 +9,7 @@ export interface AnalogInputState {
   brake: number;
   ersBoost: boolean;
   drsToggle: boolean;
+  boost: boolean;
 }
 
 export interface TouchButtonState {
@@ -18,6 +19,7 @@ export interface TouchButtonState {
   steerRight: boolean;
   ersBoost: boolean;
   drsToggle: boolean;
+  boost: boolean;
 }
 
 export interface InputActionHandlers {
@@ -45,6 +47,7 @@ export class InputController {
     brake: 0,
     ersBoost: false,
     drsToggle: false,
+    boost: false,
   };
   private touchButtons: TouchButtonState = {
     throttle: false,
@@ -53,6 +56,7 @@ export class InputController {
     steerRight: false,
     ersBoost: false,
     drsToggle: false,
+    boost: false,
   };
   private gyroSteer = 0;
   private gamepadConnected = false;
@@ -69,6 +73,7 @@ export class InputController {
     handbrake: false,
     ersBoost: false,
     drsToggle: false,
+    boost: false,
   };
 
   constructor(isMobileOrTablet: boolean, handlers: InputActionHandlers) {
@@ -168,12 +173,14 @@ export class InputController {
     this.analogInput.brake = 0;
     this.analogInput.ersBoost = false;
     this.analogInput.drsToggle = false;
+    this.analogInput.boost = false;
     this.touchButtons.throttle = false;
     this.touchButtons.brake = false;
     this.touchButtons.steerLeft = false;
     this.touchButtons.steerRight = false;
     this.touchButtons.ersBoost = false;
     this.touchButtons.drsToggle = false;
+    this.touchButtons.boost = false;
   }
 
   private handleWindowBlur = () => {
@@ -206,7 +213,9 @@ export class InputController {
       e.code === kb.brake ||
       e.code === kb.steerLeft ||
       e.code === kb.steerRight ||
-      e.code === kb.handbrake
+      e.code === kb.handbrake ||
+      e.code === 'ShiftLeft' ||
+      e.code === 'ShiftRight'
     ) {
       if (this.handlers.isRacing()) {
         e.preventDefault();
@@ -280,6 +289,10 @@ export class InputController {
     let ersBoost =
       this.heldKeys.has(kb.ers) || this.heldKeys.has('KeyE') || this.touchButtons.ersBoost;
     let drsToggle = this.heldKeys.has(kb.drs) || this.touchButtons.drsToggle;
+    const boost =
+      this.heldKeys.has('ShiftLeft') ||
+      this.heldKeys.has('ShiftRight') ||
+      this.touchButtons.boost;
 
     if (this.analogInput.active) {
       if (Math.abs(this.analogInput.steer) > 0.001) {
@@ -336,6 +349,7 @@ export class InputController {
     this.inputScratch.handbrake = handbrake;
     this.inputScratch.ersBoost = ersBoost;
     this.inputScratch.drsToggle = drsToggle;
+    this.inputScratch.boost = boost || this.analogInput.boost;
     return this.inputScratch;
   }
 

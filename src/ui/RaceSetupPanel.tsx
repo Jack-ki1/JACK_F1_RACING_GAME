@@ -34,7 +34,7 @@ interface RaceSetupPanelProps {
   onOpenGarage: () => void;
 }
 
-const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
 const MODE_OPTIONS: { id: GameMode; label: string }[] = [
   { id: 'grandprix', label: 'Grand Prix' },
   { id: 'timetrial', label: 'Time Trial' },
@@ -44,7 +44,7 @@ const TIRE_OPTIONS: TireCompound[] = ['Soft', 'Medium', 'Hard'];
 const DIFFICULTY_OPTIONS: RivalDifficulty[] = ['Rookie', 'Pro', 'Ace'];
 const LAP_OPTIONS = [1, 3, 5, 10, 20];
 
-const segBtnCls = (active: boolean, extra = 'min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] whitespace-nowrap') =>
+const segBtnCls = (active: boolean, extra = 'min-h-[32px] py-1 text-[11px] rounded-[8px] whitespace-nowrap') =>
   `${extra} transition-all cursor-pointer ${
     active ? 'bg-white/95 text-[#1a1d20] font-medium shadow-xs' : 'text-[#4c5258] hover:text-[#1a1d20]'
   }`;
@@ -79,15 +79,16 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
   const [copiedDaily, setCopiedDaily] = React.useState(false);
 
   return (
-    <div className="mt-4 space-y-2.5">
+    <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 items-start">
       {onApplyDaily && (
+        <div className="col-span-2">
         <SetupRow label="Daily">
           <div className="flex-1 flex items-center gap-1.5">
             <button
               type="button"
               aria-pressed={dailyActive}
               onClick={onApplyDaily}
-              className={`flex-1 min-h-[36px] px-3 py-1 rounded-[10px] text-[11.5px] font-medium transition-colors cursor-pointer ${
+              className={`flex-1 min-h-[32px] px-3 py-1 rounded-[10px] text-[11px] font-medium transition-colors cursor-pointer ${
                 dailyActive
                   ? 'bg-[#1a1d20] text-white'
                   : 'bg-black/[0.07] text-[#1a1d20] hover:bg-black/[0.12]'
@@ -104,16 +105,28 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                   setCopiedDaily(true);
                   window.setTimeout(() => setCopiedDaily(false), 1800);
                 }}
-                className="min-h-[36px] px-2.5 py-1 rounded-[10px] bg-black/[0.07] hover:bg-black/[0.12] text-[11px] font-medium text-[#1a1d20] cursor-pointer whitespace-nowrap"
+                className="min-h-[32px] px-2.5 py-1 rounded-[10px] bg-black/[0.07] hover:bg-black/[0.12] text-[11px] font-medium text-[#1a1d20] cursor-pointer whitespace-nowrap"
               >
                 {copiedDaily ? 'Copied' : 'Copy Link'}
               </button>
             )}
           </div>
         </SetupRow>
+        </div>
       )}
-      <div>
-        <SetupRow label="Car" cols={visibleCars.length === 1 ? 'grid-cols-1' : 'grid-cols-5'}>
+      <div className="col-span-2">
+        <SetupRow
+          label="Car"
+          cols={
+            visibleCars.length <= 1
+              ? 'grid-cols-1'
+              : visibleCars.length === 2
+                ? 'grid-cols-2'
+                : visibleCars.length === 3
+                  ? 'grid-cols-3'
+                  : 'grid-cols-3 sm:grid-cols-6'
+          }
+        >
           {visibleCars.map((car) => (
             <button
               key={car.id}
@@ -126,7 +139,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                   carVariantId: car.variants[0].id,
                 })
               }
-              className={`${segBtnCls(raceConfig.carEra === car.id, 'min-h-[40px] px-1 py-1.5 text-[11px] rounded-[9px] truncate')}${
+              className={`${segBtnCls(raceConfig.carEra === car.id, 'min-h-[32px] px-1 py-1 text-[11px] rounded-[8px] truncate')}${
                 raceConfig.carEra === car.id ? ' font-semibold' : ''
               }`}
             >
@@ -134,25 +147,22 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
             </button>
           ))}
         </SetupRow>
-        <div className="pl-[74px] pt-1 flex items-center justify-between gap-2 text-[11px] text-[#5b6269]">
+        <div className="pl-[74px] pt-0.5 flex items-center justify-between gap-2 text-[11px] text-[#5b6269]">
           <span className="truncate font-medium text-[#2c3137]">
-            {activeCar.name} · {activeVariant.name}
+            {activeVariant.name}
+            {' · '}
+            {ruleset.hasDrsZones ? 'DRS' : 'Fixed aero'}
+            {' · '}
+            {activeCar.massKg} kg
           </span>
           <button
             type="button"
             onClick={onOpenGarage}
-            className="min-h-[36px] inline-flex items-center gap-0.5 text-[#1a1d20] font-semibold hover:underline shrink-0 cursor-pointer"
+            className="min-h-[28px] inline-flex items-center gap-0.5 text-[#1a1d20] font-semibold hover:underline shrink-0 cursor-pointer"
           >
-            <span>3D Garage</span>
+            <span>Garage</span>
             <ChevronRight className="w-3 h-3" />
           </button>
-        </div>
-        <div className="pl-[74px] text-[10.5px] text-[#5b6269] leading-snug">
-          {activeCar.powertrain}
-          {' · '}
-          {ruleset.hasDrsZones ? 'DRS Aero' : 'Fixed Aero'}
-          {' · '}
-          {activeCar.massKg} kg
         </div>
       </div>
 
@@ -179,7 +189,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                 type="button"
                 aria-pressed={raceConfig.totalLaps === laps}
                 onClick={() => onChangeRaceConfig({ ...raceConfig, totalLaps: laps })}
-                className={segBtnCls(raceConfig.totalLaps === laps, 'min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] tabular-nums')}
+                className={segBtnCls(raceConfig.totalLaps === laps, 'min-h-[32px] py-1 text-[11px] rounded-[8px] tabular-nums')}
               >
                 {laps}
               </button>
@@ -209,7 +219,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                   type="button"
                   aria-pressed={active}
                   onClick={() => onChangeRaceConfig({ ...raceConfig, qualifyingEnabled: enabled })}
-                  className={segBtnCls(active, 'min-h-[38px] py-1 text-[11.5px] rounded-[9px] whitespace-nowrap')}
+                  className={segBtnCls(active, 'min-h-[32px] py-1 text-[11px] rounded-[8px] whitespace-nowrap')}
                 >
                   {enabled ? '3-Lap Grid' : 'Direct Grid'}
                 </button>
@@ -232,7 +242,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                       championshipId: rds ? `champ-${rds}` : undefined,
                     })
                   }
-                  className={segBtnCls(active, 'min-h-[38px] py-1 text-[11px] rounded-[9px] whitespace-nowrap')}
+                  className={segBtnCls(active, 'min-h-[32px] py-1 text-[11px] rounded-[8px] whitespace-nowrap')}
                 >
                   {rds ? `${rds} Rds` : 'Single'}
                 </button>
@@ -259,7 +269,8 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
         })}
       </SetupRow>
 
-      <SetupRow label="Weather" cols="grid-cols-3 gap-1">
+      <div className="col-span-2">
+      <SetupRow label="Weather" cols="grid-cols-6 gap-1">
         {WEATHER_OPTIONS_ORDERED.map((w) => (
           <button
             key={w.id}
@@ -267,12 +278,13 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
             title={w.label}
             aria-pressed={raceConfig.weather === w.id}
             onClick={() => onChangeRaceConfig({ ...raceConfig, weather: w.id })}
-            className={segBtnCls(raceConfig.weather === w.id, 'min-h-[36px] py-1 text-[11px] rounded-[9px] whitespace-nowrap')}
+            className={segBtnCls(raceConfig.weather === w.id, 'min-h-[32px] py-1 text-[10.5px] rounded-[8px] whitespace-nowrap')}
           >
             {w.shortLabel}
           </button>
         ))}
       </SetupRow>
+      </div>
 
       <SetupRow label="Time">
         <select
@@ -284,7 +296,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               timePreset: e.target.value as TimePreset,
             })
           }
-          className="flex-1 min-h-[38px] px-3 rounded-[11px] bg-black/[0.07] text-[12px] font-medium text-[#1a1d20] cursor-pointer"
+          className="flex-1 min-h-[32px] px-3 rounded-[11px] bg-black/[0.07] text-[12px] font-medium text-[#1a1d20] cursor-pointer"
         >
           {TIME_PRESETS_ORDERED.map((tp) => (
             <option key={tp} value={tp}>
@@ -301,7 +313,8 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
             type="button"
             aria-pressed={raceConfig.tireCompound === comp}
             onClick={() => onChangeRaceConfig({ ...raceConfig, tireCompound: comp })}
-            className={segBtnCls(raceConfig.tireCompound === comp, 'min-h-[40px] py-1.5 text-[11.5px] rounded-[9px] flex items-center justify-center gap-1.5')}
+            title={comp === 'Soft' ? 'Highest grip, wears fast, loses the most in the wet' : comp === 'Medium' ? 'Balanced grip and life' : 'Lowest peak grip, lasts longest, steadier in the wet'}
+            className={segBtnCls(raceConfig.tireCompound === comp, 'min-h-[32px] py-1 text-[11px] rounded-[8px] flex items-center justify-center gap-1')}
           >
             <span
               className="w-2 h-2 rounded-full border border-black/25"
@@ -315,21 +328,23 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
         ))}
       </SetupRow>
 
-      <SetupRow label="Camera" cols="grid-cols-5 gap-1">
+      <div className="col-span-2">
+      <SetupRow label="Camera" cols="grid-cols-4 gap-1">
         {CAMERA_OPTIONS.map((mode) => (
           <button
             key={mode}
             type="button"
             aria-pressed={cameraMode === mode}
             onClick={() => onChangeCamera(mode)}
-            className={segBtnCls(cameraMode === mode, 'min-h-[38px] px-1.5 py-1.5 text-[11px] rounded-[8px] whitespace-nowrap')}
+            className={segBtnCls(cameraMode === mode, 'min-h-[32px] px-1 py-1 text-[11px] rounded-[8px] whitespace-nowrap')}
           >
             {mode}
           </button>
         ))}
       </SetupRow>
+      </div>
 
-      <div className="flex items-center gap-2 pt-0.5">
+      <div className="col-span-2 flex items-center gap-2 pt-0.5">
         <span className="w-[62px] shrink-0 text-[12px] text-[#555b62]">Livery</span>
         <div className="flex-1 flex flex-wrap items-center justify-between gap-0.5">
           {LIVERIES.map((liv) => {
@@ -342,7 +357,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
                 aria-label={liv.name}
                 aria-pressed={active}
                 onClick={() => onChangeLivery(liv)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full cursor-pointer"
+                className="min-w-[36px] min-h-[32px] flex items-center justify-center rounded-full cursor-pointer"
               >
                 <span
                   className={`w-6 h-6 rounded-full transition-transform border border-black/15 ${

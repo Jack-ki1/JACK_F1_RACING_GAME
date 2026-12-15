@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -6,9 +6,9 @@ import {
   Cpu,
   RefreshCw,
 } from 'lucide-react';
-import { CIRCUITS, SEASONS_LIST } from '../data/circuits';
+import { CIRCUITS } from '../data/circuits';
 import { getCircuitSvgOutline } from '../data/fallbackOutlines';
-import { FEATURE_FANTASY_TRACKS, getVisibleCircuits } from '../domain/featureFlags';
+import { getVisibleCircuits } from '../domain/featureFlags';
 import {
   CircuitMeta,
   TrackData,
@@ -27,6 +27,71 @@ interface TrackPickerProps {
 const CIRCUIT_OUTLINES = new Map(
   CIRCUITS.map((c) => [c.id, getCircuitSvgOutline(c.id, undefined, c)])
 );
+
+type CircuitRegion = 'Europe' | 'Americas' | 'Asia-Pacific' | 'Middle East' | 'Fantasy';
+
+const CIRCUIT_REGION: Record<string, CircuitRegion> = {
+  'au-1953': 'Asia-Pacific',
+  'es-1991': 'Europe',
+  'ca-1978': 'Americas',
+  'hu-1986': 'Europe',
+  'it-1953': 'Europe',
+  'br-1940': 'Americas',
+  'mc-1929': 'Europe',
+  'it-1922': 'Europe',
+  'at-1969': 'Europe',
+  'gb-1948': 'Europe',
+  'be-1925': 'Europe',
+  'jp-1962': 'Asia-Pacific',
+  'bh-2002': 'Middle East',
+  'cn-2004': 'Asia-Pacific',
+  'sg-2008': 'Asia-Pacific',
+  'ae-2009': 'Middle East',
+  'us-2012': 'Americas',
+  'mx-1962': 'Americas',
+  'az-2016': 'Europe',
+  'sa-2021': 'Middle East',
+  'qa-2004': 'Middle East',
+  'nl-1948': 'Europe',
+  'us-2022': 'Americas',
+  'us-2023': 'Americas',
+  'es-2026': 'Europe',
+};
+
+const VENUE_LINE: Record<string, string> = {
+  'au-1953': 'Lake park, gums, city beyond the water',
+  'es-1991': 'Dry scrub and pale hills above Barcelona',
+  'ca-1978': 'Flat island, St Lawrence on both sides',
+  'hu-1986': 'Dusty valley grass, low wooded hills',
+  'it-1953': 'Santerno park and the river shoulder',
+  'br-1940': 'Subtropical green, lakes, yellow runoff',
+  'mc-1929': 'Harbour, cliff rock, almost no lawn',
+  'it-1922': 'Flat royal park and grey gravel traps',
+  'at-1969': 'Alpine meadow under a high ridge',
+  'gb-1948': 'Old airfield, hedgerows, pale runoff',
+  'be-1925': 'Dark Ardennes forest and real elevation',
+  'jp-1962': 'Cedar and pine around the figure-eight',
+  'bh-2002': 'Open desert and sand traps',
+  'cn-2004': 'Wetland lake and a low skyline',
+  'sg-2008': 'Harbour street, palms, little grass',
+  'ae-2009': 'Desert meeting the marina',
+  'us-2012': 'Hill country, limestone, dry grass',
+  'mx-1962': 'Volcanic basin and stadium rock',
+  'az-2016': 'Old-city stone and the Caspian',
+  'sa-2021': 'Corniche walls, low palms, night street',
+  'qa-2004': 'Floodlit desert sand',
+  'nl-1948': 'North Sea dunes and marram grass',
+  'us-2022': 'Marina, palms, saturated lawn',
+  'us-2023': 'Strip rock, almost no lawn',
+  'es-2026': 'IFEMA park edges and dry grass',
+};
+
+const REGION_ORDER: CircuitRegion[] = ['Europe', 'Americas', 'Asia-Pacific', 'Middle East'];
+
+function regionOf(circuit: CircuitMeta): CircuitRegion {
+  if (circuit.isCustom) return 'Fantasy';
+  return CIRCUIT_REGION[circuit.id] ?? 'Europe';
+}
 
 function getStatusBadge(status: TrackSourceStatus | undefined, loading: boolean) {
   if (loading) {
@@ -87,14 +152,14 @@ const CircuitGridCard = React.memo<{
       type="button"
       onClick={() => onSelect(circuit)}
       aria-pressed={isSelected}
-      className={`group text-left rounded-[16px] p-3 sm:p-3.5 transition-all cursor-pointer flex flex-col justify-between min-h-[154px] sm:min-h-[178px] focus-visible:outline-2 focus-visible:outline-[#1a1d20] ${
+      className={`group text-left rounded-[12px] p-2 transition-all cursor-pointer flex flex-col focus-visible:outline-2 focus-visible:outline-[#1a1d20] ${
         isSelected
           ? 'bg-white/95 border-[1.5px] border-[#1a1d20] shadow-sm'
           : 'bg-black/[0.055] hover:bg-white/60 border border-transparent'
       }`}
     >
-      <div className="w-full h-[72px] sm:h-[88px] flex items-center justify-center">
-        <svg viewBox="0 0 100 100" className="w-[84px] h-[84px] overflow-visible" aria-hidden="true">
+      <div className="w-full h-10 flex items-center justify-center">
+        <svg viewBox="0 0 100 100" className="w-10 h-10 overflow-visible" aria-hidden="true">
           <path
             d={outline.pathD}
             fill="none"
@@ -107,15 +172,15 @@ const CircuitGridCard = React.memo<{
         </svg>
       </div>
 
-      <div className="mt-2">
-        <div className="text-[13.5px] font-semibold text-[#1a1d20] leading-snug truncate">
+      <div className="mt-1">
+        <div className="text-[12px] font-semibold text-[#1a1d20] leading-tight truncate">
           {circuit.name}
         </div>
-        <div className="text-[11.5px] text-[#555c63] leading-snug truncate tabular-nums">
+        <div className="text-[10.5px] text-[#555c63] leading-tight truncate tabular-nums">
           {circuit.country} · {circuit.lengthKm.toFixed(3)} km
         </div>
-        <div className="text-[11px] text-[#6b727a] leading-snug truncate mt-0.5">
-          {circuit.seasonsLabel}
+        <div className="text-[10.5px] text-[#3d444b] leading-tight line-clamp-2 mt-0.5">
+          {VENUE_LINE[circuit.id] ?? circuit.seasonsLabel}
         </div>
       </div>
     </button>
@@ -130,15 +195,24 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
   onSelectCircuit,
   onRetryTrack,
 }) => {
-  const [seasonFilter, setSeasonFilter] = useState<number | 'All' | 'Custom'>('All');
-
   const visibleCircuits = useMemo(() => getVisibleCircuits(CIRCUITS), []);
+  const [region, setRegion] = useState<CircuitRegion>(() => regionOf(selectedCircuit));
 
-  const filteredCircuits = useMemo(() => {
-    if (seasonFilter === 'All') return visibleCircuits;
-    if (seasonFilter === 'Custom') return visibleCircuits.filter((c) => c.isCustom);
-    return visibleCircuits.filter((c) => c.seasons.includes(seasonFilter));
-  }, [seasonFilter, visibleCircuits]);
+  useEffect(() => {
+    setRegion(regionOf(selectedCircuit));
+  }, [selectedCircuit]);
+
+  const regions = useMemo(() => {
+    const present = new Set(visibleCircuits.map(regionOf));
+    const ordered = REGION_ORDER.filter((id) => present.has(id));
+    if (present.has('Fantasy')) ordered.push('Fantasy');
+    return ordered;
+  }, [visibleCircuits]);
+
+  const filteredCircuits = useMemo(
+    () => visibleCircuits.filter((c) => regionOf(c) === region),
+    [region, visibleCircuits]
+  );
 
   const activeStatus: TrackSourceStatus | undefined = trackError
     ? 'unavailable'
@@ -153,49 +227,23 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
 
   return (
     <section className="gorace-glass rounded-[22px] p-3.5 sm:p-5 md:p-6 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar touch-pan-x py-0.5 pr-1">
-          <button
-            type="button"
-            onClick={() => setSeasonFilter('All')}
-            aria-pressed={seasonFilter === 'All'}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              seasonFilter === 'All'
-                ? 'bg-[#1a1d20] text-white'
-                : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
-            }`}
-          >
-            All
-          </button>
-          {SEASONS_LIST.map((year) => (
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 py-0.5">
+          {regions.map((id) => (
             <button
-              key={year}
+              key={id}
               type="button"
-              onClick={() => setSeasonFilter(year)}
-              aria-pressed={seasonFilter === year}
-              className={`min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
-                seasonFilter === year
+              onClick={() => setRegion(id)}
+              aria-pressed={region === id}
+              className={`min-h-[32px] px-3 py-1 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                region === id
                   ? 'bg-[#1a1d20] text-white'
                   : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
               }`}
             >
-              {year}
+              {id}
             </button>
           ))}
-          {FEATURE_FANTASY_TRACKS && (
-            <button
-              type="button"
-              onClick={() => setSeasonFilter('Custom')}
-              aria-pressed={seasonFilter === 'Custom'}
-              className={`min-h-[38px] px-3 py-1.5 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                seasonFilter === 'Custom'
-                  ? 'bg-[#1a1d20] text-white'
-                  : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
-              }`}
-            >
-              Custom
-            </button>
-          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -245,7 +293,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto gorace-scroll pr-1 sm:pr-2 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 content-start">
+      <div className="min-h-0 grid grid-cols-3 xl:grid-cols-4 gap-2 content-start">
         {filteredCircuits.map((circuit) => (
           <CircuitGridCard
             key={circuit.id}
@@ -256,7 +304,7 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
         ))}
       </div>
 
-      <footer className="pt-3 mt-1 text-[11px] leading-[1.45] text-[#5b6269] shrink-0 flex flex-wrap items-center justify-between gap-2">
+      <footer className="pt-2 mt-auto text-[10.5px] leading-snug text-[#5b6269] shrink-0 flex flex-wrap items-center justify-between gap-2">
         <span>
           Outlines:{' '}
           <a

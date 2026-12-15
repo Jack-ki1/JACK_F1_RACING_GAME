@@ -145,14 +145,16 @@ export class CameraRig {
 
     _carUp.set(0, 1, 0).applyQuaternion(q);
     _carRight.set(-1, 0, 0).applyQuaternion(q);
+    // Overhead sets camera.up to the car's forward. Every other shot uses world up.
+    camera.up.set(0, 1, 0);
 
     const aspect = Math.max(0.42, camera.aspect || 1);
     const isPortrait = aspect < 1.0;
     const isCompactHeight = compactTouchHud && aspect >= 1.25;
     const portraitDistMul = isPortrait
-      ? THREE.MathUtils.clamp(1.0 + (1.0 - aspect) * 0.45, 1.0, 1.26)
+      ? THREE.MathUtils.clamp(1.0 + (1.0 - aspect) * 0.12, 1.0, 1.08)
       : isCompactHeight
-        ? 1.04
+        ? 1.0
         : 1.0;
 
     if (directorMode === 'grid_intro' && directorElapsedSec < 2.2) {
@@ -179,7 +181,7 @@ export class CameraRig {
       return;
     }
 
-    if (directorMode === 'tv_director' || (phase !== 'home' && cameraMode === 'TV')) {
+    if (directorMode === 'tv_director') {
       // Deterministic trackside & helicopter camera cuts anchored to TrackDesign anchors without frame popping
       const anchors = track?.design?.anchors ?? [];
       if (track && track.samples.length > 0) {
@@ -267,7 +269,7 @@ export class CameraRig {
     }
 
     if (phase === 'home') {
-      const dist = isPortrait ? 6.1 * portraitDistMul : isCompactHeight ? 5.8 : 5.45;
+      const dist = isPortrait ? 3.55 * portraitDistMul : isCompactHeight ? 3.35 : 3.15;
       const rightBias = isPortrait ? 0 : isCompactHeight ? 0.52 : 0.92;
       const camX = p.x + Math.sin(homeOrbitAngle) * dist - _carRight.x * rightBias;
       const camZ = p.z + Math.cos(homeOrbitAngle) * dist - _carRight.z * rightBias;
@@ -324,63 +326,62 @@ export class CameraRig {
     const minVfov = 42;
 
     if (cameraMode === 'Chase') {
-      baseFov = THREE.MathUtils.lerp(58, 68, speedRatio) + tune.fovOffset;
-      const targetLatLag = -steerAngle * 0.45;
-      this.smoothLatLag = THREE.MathUtils.damp(this.smoothLatLag, targetLatLag, 12, dt);
-      const baseHeight = isSupercar ? 1.96 : 1.88;
-      const camHeightMul = isPortrait ? 1.04 : isCompactHeight ? 0.98 : 1.0;
+      // Close follow. Forward is the car tangent. A negative scale sits behind it.
+      // Check: forward (0,0,1), offset -1.72 → camera z = -1.72, look z = +4.4, car stays large.
+      baseFov = THREE.MathUtils.lerp(76, 86, speedRatio) + tune.fovOffset;
+      const targetLatLag = -steerAngle * 0.28;
+      this.smoothLatLag = THREE.MathUtils.damp(this.smoothLatLag, targetLatLag, 14, dt);
+      const baseHeight = isSupercar ? 1.28 : 1.16;
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, (-5.4 - speedRatio * 0.42) * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, baseHeight * tune.heightScale * camHeightMul + gOffset.buffetY * 0.5 + this.smoothHeaveY)
+        .addScaledVector(f, (-1.72 - speedRatio * 0.12) * tune.distanceScale * portraitDistMul)
+        .addScaledVector(_carUp, baseHeight * tune.heightScale + gOffset.buffetY * 0.35 + this.smoothHeaveY)
         .addScaledVector(_carRight, this.smoothLatLag);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, (compactTouchHud ? 19.5 : 18.0) * tune.lookAheadScale)
-        .addScaledVector(_carUp, compactTouchHud ? 0.42 : 0.55);
-      posDamp = 16;
-      lookDamp = 20;
-    } else if (cameraMode === 'T-Cam') {
-      baseFov = THREE.MathUtils.lerp(58, 64, speedRatio) + tune.fovOffset;
+        .addScaledVector(f, (compactTouchHud ? 5.1 : 4.4) * tune.lookAheadScale)
+        .addScaledVector(_carUp, 0.62);
+      posDamp = 18;
+      lookDamp = 22;
+    } else if (cameraMode === 'Nose') {
+      baseFov = THREE.MathUtils.lerp(68, 74, speedRatio) + tune.fovOffset;
+      const baseHeight = isSupercar ? 1.42 : 1.28;
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, -0.28 + this.smoothSurgeZ * 0.3)
-        .addScaledVector(_carUp, (isSupercar ? 1.44 : 1.32) + gOffset.buffetY * 0.6)
-        .addScaledVector(_carRight, this.smoothLatX * 0.35);
+        .addScaledVector(f, -0.48 + this.smoothSurgeZ * 0.15)
+        .addScaledVector(_carUp, baseHeight + gOffset.buffetY * 0.4);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, 22 * tune.lookAheadScale)
-        .addScaledVector(_carUp, compactTouchHud ? 0.44 : 0.48)
-        .addScaledVector(_carRight, -this.smoothApexX * 0.3);
-      posDamp = 65;
-      lookDamp = 52;
-    } else if (cameraMode === 'Cockpit') {
-      baseFov = THREE.MathUtils.lerp(60, 66, speedRatio) + tune.fovOffset;
+        .addScaledVector(f, 2.15 * tune.lookAheadScale)
+        .addScaledVector(_carUp, 0.48)
+        .addScaledVector(_carRight, -this.smoothApexX * 0.15);
+      posDamp = 28;
+      lookDamp = 26;
+    } else if (cameraMode === 'Deep') {
+      // Same follow as Chase, three times further back.
+      // Check: forward (0,0,1), chase offset -1.72 → deep offset -5.16.
+      baseFov = THREE.MathUtils.lerp(74, 84, speedRatio) + tune.fovOffset;
+      const baseHeight = (isSupercar ? 1.28 : 1.16) * 2.15;
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, 0.28 + this.smoothSurgeZ)
-        .addScaledVector(_carUp, (isSupercar ? 0.96 : 0.80) + gOffset.buffetY)
-        .addScaledVector(_carRight, this.smoothLatX);
+        .addScaledVector(f, (-1.72 - speedRatio * 0.12) * 3 * tune.distanceScale * portraitDistMul)
+        .addScaledVector(_carUp, baseHeight * tune.heightScale + this.smoothHeaveY)
+        .addScaledVector(_carRight, this.smoothLatLag);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, 24 * tune.lookAheadScale)
-        .addScaledVector(_carUp, isSupercar ? 0.82 : 0.68)
-        .addScaledVector(_carRight, -this.smoothApexX);
-      posDamp = 65;
-      lookDamp = 55;
+        .addScaledVector(f, (compactTouchHud ? 5.1 : 4.4) * 2.2 * tune.lookAheadScale)
+        .addScaledVector(_carUp, 0.7);
+      posDamp = 12;
+      lookDamp = 14;
     } else {
-      baseFov = THREE.MathUtils.lerp(56, 62, speedRatio) + tune.fovOffset;
-      _camDesiredPos
-        .copy(p)
-        .addScaledVector(f, 1.25 + this.smoothSurgeZ * 0.3)
-        .addScaledVector(_carUp, (isSupercar ? 0.80 : 0.56) + gOffset.buffetY * 0.6);
-      _camDesiredLook
-        .copy(p)
-        .addScaledVector(f, 26 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.42)
-        .addScaledVector(_carRight, -this.smoothApexX * 0.55);
-      posDamp = 65;
-      lookDamp = 58;
+      // Overhead, directly above the car so the whole body is in frame.
+      // camera.up is the horizontal forward, so the nose points to the top of the screen.
+      // Check: forward (0,0,1) → camera at y=6.4, up (0,0,1), look at the car.
+      baseFov = 50 + tune.fovOffset;
+      _camDesiredPos.copy(p).addScaledVector(_carUp, isSupercar ? 7.1 : 6.4);
+      _camDesiredLook.copy(p);
+      posDamp = 18;
+      lookDamp = 20;
     }
 
     const targetFov = THREE.MathUtils.clamp(
@@ -389,7 +390,7 @@ export class CameraRig {
       maxVfov
     );
 
-    if (!this.initialized || cameraMode === 'T-Cam' || cameraMode === 'Cockpit' || cameraMode === 'Hood') {
+    if (!this.initialized || cameraMode === 'Nose' || cameraMode === 'Overhead') {
       _camCurrentPos.copy(_camDesiredPos);
       _camCurrentLook.copy(_camDesiredLook);
       this.initialized = true;
@@ -407,7 +408,7 @@ export class CameraRig {
       camera.updateProjectionMatrix();
     }
 
-    if (terrainHeightSampler && cameraMode === 'Chase') {
+    if (terrainHeightSampler) {
       const groundY = terrainHeightSampler(_camCurrentPos.x, _camCurrentPos.z);
       if (Number.isFinite(groundY) && _camCurrentPos.y < groundY + 0.56) {
         _camCurrentPos.y = groundY + 0.56;
@@ -419,7 +420,7 @@ export class CameraRig {
         ? Math.min(0.028, Math.abs(speedMs) * 0.00038)
         : 0;
     const speedVibrationAmp =
-      !reducedMotion && (cameraMode === 'Cockpit' || cameraMode === 'Hood') && speedKmh > 220
+      !reducedMotion && cameraMode === 'Nose' && speedKmh > 220
         ? Math.min(0.009, ((speedKmh - 220) / 140) * 0.008)
         : 0;
     const totalShake = reducedMotion ? 0 : Math.max(this.shake, curbRumbleAmp, speedVibrationAmp);
@@ -433,6 +434,11 @@ export class CameraRig {
       this.shake = THREE.MathUtils.damp(this.shake, 0, 12, dt);
     } else {
       camera.position.copy(_camCurrentPos);
+    }
+    if (cameraMode === 'Overhead' && phase !== 'home' && directorMode === 'none') {
+      camera.up.set(f.x, 0, f.z);
+      if (camera.up.lengthSq() < 1e-4) camera.up.set(0, 0, 1);
+      else camera.up.normalize();
     }
     camera.lookAt(_camCurrentLook);
   }

@@ -57,6 +57,7 @@ export interface DriverControlCommand {
   drsRequest: boolean;
   pitRequest: boolean;
   gearShift?: -1 | 0 | 1;
+  boost?: boolean;
 }
 
 export interface VehicleAuthoritativeState {

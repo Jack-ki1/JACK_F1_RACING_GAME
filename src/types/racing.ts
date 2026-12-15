@@ -13,7 +13,7 @@ export type TimePreset =
   | 'Sunset'
   | 'Dusk'
   | 'Night';
-export type CameraMode = 'Chase' | 'T-Cam' | 'Cockpit' | 'Hood' | 'TV';
+export type CameraMode = 'Chase' | 'Nose' | 'Deep' | 'Overhead';
 export type GamePhase = 'home' | 'menu' | 'racing' | 'results';
 export type GameMode = 'grandprix' | 'timetrial' | 'free';
 export type WeatherMode =
@@ -34,13 +34,15 @@ export type AssistPresetId = 'Rookie' | 'Club' | 'Pro' | 'Sim';
 export type HudTier = 'Minimal' | 'Standard' | 'Broadcast';
 export type SpeedUnit = 'kmh' | 'mph';
 export type GraphicsQuality = 'Auto' | 'Performance' | 'High';
-export type CarEraId = '2026' | 'ferrari' | 'porsche' | 'mclaren' | 'valkyrie';
+export type CarEraId = '2026' | 'ferrari' | 'porsche' | 'mclaren' | 'fiat' | 'bmw' | 'valkyrie';
 export type CarId = CarEraId;
 export type RulesetId =
   | 'f1-2026'
   | 'hypercar-phev'
   | 'gt3-na'
   | 'supercar-v8'
+  | 'hatch-i4t'
+  | 'touring-i4'
   | 'hypercar-v12';
 export type TrackSourceStatus = 'ready' | 'baked' | 'procedural' | 'unavailable';
 
@@ -55,7 +57,7 @@ export type GaragePartId =
 
 export type GarageCarCondition = Record<GaragePartId, number>;
 
-export type EngineAudioVoice = 'v6_hybrid' | 'v8_tt' | 'flat6_na' | 'v12_na';
+export type EngineAudioVoice = 'v6_hybrid' | 'v8_tt' | 'flat6_na' | 'v12_na' | 'i4_turbo' | 'i4_na';
 
 export interface CarVariantSpec {
   id: string;

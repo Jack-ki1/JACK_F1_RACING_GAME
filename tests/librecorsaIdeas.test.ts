@@ -30,7 +30,7 @@ test('computeCockpitGForceOffset produces physical braking lunge, launch pullbac
   assert.ok(braking.buffetY !== 0);
 });
 
-test('CameraRig supports the 4 driving cameras (Chase, T-Cam, Cockpit, Hood) for F1 and Supercars', () => {
+test('CameraRig places Chase, Nose, a 3x Deep chase, and Overhead above a +Z car', () => {
   const { track } = buildCircularTrackData(320, 360);
   const rig = new CameraRig();
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 5000);
@@ -38,16 +38,7 @@ test('CameraRig supports the 4 driving cameras (Chase, T-Cam, Cockpit, Hood) for
   const forward = new THREE.Vector3(0, 0, 1);
   const quat = new THREE.Quaternion();
 
-  const modes: CameraMode[] = ['Chase', 'T-Cam', 'Cockpit', 'Hood', 'TV'];
-  const yHeightsF1: Record<CameraMode, number> = {
-    Chase: 0,
-    'T-Cam': 0,
-    Cockpit: 0,
-    Hood: 0,
-    TV: 0,
-  };
-
-  for (const mode of modes) {
+  const place = (mode: CameraMode) => {
     rig.reset();
     rig.update({
       camera,
@@ -65,35 +56,25 @@ test('CameraRig supports the 4 driving cameras (Chase, T-Cam, Cockpit, Hood) for
       bodyStyle: 'f1',
       timeSec: 1.0,
     });
-    yHeightsF1[mode] = camera.position.y;
-    assert.ok(Number.isFinite(camera.position.x) && Number.isFinite(camera.position.y));
-  }
+    return {
+      dx: camera.position.x - pos.x,
+      dy: camera.position.y - pos.y,
+      dz: camera.position.z - pos.z,
+      upZ: camera.up.z,
+    };
+  };
 
-  assert.ok(yHeightsF1.Chase > yHeightsF1['T-Cam'], 'Chase cam should sit higher than T-Cam');
-  assert.ok(yHeightsF1['T-Cam'] > yHeightsF1.Cockpit, 'T-Cam should sit above Cockpit eye height');
+  const chase = place('Chase');
+  const nose = place('Nose');
+  const deep = place('Deep');
+  const overhead = place('Overhead');
 
-  // Verify Supercar cockpit sits higher than F1 cockpit
-  rig.reset();
-  rig.update({
-    camera,
-    dt: 1 / 60,
-    phase: 'racing',
-    cameraMode: 'Cockpit',
-    homeOrbitAngle: 0,
-    pos,
-    forward,
-    quat,
-    speedMs: 55,
-    steerAngle: 0,
-    tuning: DEFAULT_SETTINGS.cameraTuning,
-    track,
-    bodyStyle: 'supercar',
-    timeSec: 1.0,
-  });
-  assert.ok(
-    camera.position.y > yHeightsF1.Cockpit,
-    `Expected Supercar cockpit height (${camera.position.y.toFixed(3)}) > F1 (${yHeightsF1.Cockpit.toFixed(3)})`
-  );
+  assert.ok(chase.dz < -1.4, `Chase should sit behind the nose, dz=${chase.dz.toFixed(2)}`);
+  assert.ok(nose.dz < -0.2 && nose.dz > chase.dz, 'Nose is closer than Chase');
+  assert.ok(-deep.dz > -chase.dz * 2.6, `Deep should be about 3x Chase, deep=${deep.dz.toFixed(2)} chase=${chase.dz.toFixed(2)}`);
+  assert.ok(overhead.dy > 5, `Overhead should sit above the car, dy=${overhead.dy.toFixed(2)}`);
+  assert.ok(Math.hypot(overhead.dx, overhead.dz) < 1.2, 'Overhead stays over the car, not off to the side');
+  assert.ok(overhead.upZ > 0.9, 'Overhead uses the car forward as screen-up so the nose points up');
 });
 
 test('exportLapTraceCsv produces valid MoTeC-style CSV headers and formatted telemetry rows', () => {

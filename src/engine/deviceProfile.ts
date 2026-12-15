@@ -179,7 +179,7 @@ export function getRecommendedPixelRatio(
     return Math.min(dpr, 2);
   }
   // Auto
-  if (profile.isMobilePhone) return Math.min(dpr, 1.15);
+  if (profile.isMobilePhone) return Math.min(dpr, 1);
   if (profile.isTablet) return Math.min(dpr, 1.35);
   return Math.min(dpr, 1.75);
 }

@@ -23,9 +23,16 @@ export function fastCos(rad: number): number {
 }
 
 export function safeLateralOffset(offset: number, curvature: number, minInnerOffset = 1.5): number {
-  if (offset * curvature < -0.72) {
-    const maxSafe = Math.max(minInnerOffset, 0.72 / Math.max(0.001, Math.abs(curvature)));
-    return Math.sign(offset) * Math.min(Math.abs(offset), maxSafe);
+  const sign = Math.sign(offset) || 1;
+  const absOff = Math.abs(offset);
+  // Inside of a turn only. Clamp to just short of the turn centre so a wide
+  // verge or kerb cannot fold across the racing line. Never pull a vertex
+  // inward of `minInnerOffset` (pass the asphalt edge when the ribbon must
+  // stay off the tarmac).
+  if (offset * curvature < -0.45 && absOff > minInnerOffset) {
+    const turnRadius = 1 / Math.max(0.001, Math.abs(curvature));
+    const maxSafe = Math.min(absOff, Math.max(minInnerOffset, turnRadius * 0.9));
+    return sign * maxSafe;
   }
   return offset;
 }
@@ -56,6 +63,7 @@ export function buildRibbonGeometry(
   const uvs: number[] = [];
   const surfAttr: number[] = [];
   const indices: number[] = [];
+  const spans: number[] = [];
 
   for (let i = 0; i <= n; i++) {
     const idx = i % n;
@@ -64,6 +72,7 @@ export function buildRibbonGeometry(
     const baseR = typeof offsetRight === 'function' ? offsetRight(idx) : offsetRight;
     const effL = clampInner ? safeLateralOffset(baseL, s.curvature, 0.8) : baseL;
     const effR = clampInner ? safeLateralOffset(baseR, s.curvature, 0.8) : baseR;
+    spans.push(Math.abs(effR - effL));
     const yBase = typeof yOffset === 'function' ? yOffset(idx) : yOffset;
     const yOut = typeof yOuterDelta === 'function' ? yOuterDelta(idx) : yOuterDelta;
     const leftDelta = Math.abs(baseL) > Math.abs(baseR) ? yOut : 0;
@@ -94,6 +103,7 @@ export function buildRibbonGeometry(
 
   for (let i = 0; i < n; i++) {
     if (mask && (!mask[i] || !mask[(i + 1) % n])) continue;
+    if (spans[i] < 0.45 || spans[i + 1] < 0.45) continue;
     const a = i * 2;
     const b = i * 2 + 1;
     const c = (i + 1) * 2;
@@ -138,8 +148,8 @@ export function buildSweptAsphaltGeometry(
     const idx = i % n;
     const s = samples[idx];
     const ds = design.samples[idx];
-    const effL = -ds.halfWidthLeftM;
-    const effR = ds.halfWidthRightM;
+    const effL = safeLateralOffset(-ds.halfWidthLeftM, s.curvature, 2.4);
+    const effR = safeLateralOffset(ds.halfWidthRightM, s.curvature, 2.4);
     const normGroove = Math.max(
       0,
       Math.min(1, (ds.racingLineLatM + ds.halfWidthLeftM) / Math.max(4, ds.halfWidthLeftM + ds.halfWidthRightM))

@@ -38,6 +38,7 @@ export class RaceSession {
   public readonly trackEvolution = new TrackEvolutionField();
 
   public qualifiedGridSlot = 0;
+  public qualifyingOrderIds: readonly string[] = [];
   public sessionWearRecorded = false;
   public resultsTriggered = false;
   public lapEventSeq = 0;
@@ -157,7 +158,8 @@ export class RaceSession {
         slot,
         spatialIndex,
         sessionSeed,
-        raceConfig.weather
+        raceConfig.weather,
+        inMenuAttract ? undefined : this.qualifyingOrderIds
       );
       if (!inMenuAttract) {
         this.physics.resetToGrid(slot * 7.5);

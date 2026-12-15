@@ -161,7 +161,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     registerGlbRenderer(renderer);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.AgXToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.18;
     renderer.setPixelRatio(getRecommendedPixelRatio('Auto', isSoftwareGl, dev));
     renderer.shadowMap.enabled = !isSoftwareGl && !dev.isMobilePhone;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -171,8 +171,8 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     renderer.setSize(w, h, false);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xdbe3ea);
-    scene.fog = new THREE.Fog(0xdbe3ea, 14, 34);
+    scene.background = new THREE.Color(0xe7eef4);
+    scene.fog = new THREE.Fog(0xe7eef4, 22, 52);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
@@ -181,16 +181,16 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     roomEnv.dispose();
     pmrem.dispose();
 
-    const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 80);
-    camera.position.set(3.9, 1.85, 4.1);
+    const camera = new THREE.PerspectiveCamera(30, w / h, 0.08, 40);
+    camera.position.set(2.05, 0.88, 2.25);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.075;
-    controls.target.set(0, 0.45, 0);
-    controls.minDistance = 2.0;
-    controls.maxDistance = 8.6;
+    controls.target.set(0, 0.48, 0);
+    controls.minDistance = 1.25;
+    controls.maxDistance = 5.4;
     controls.maxPolarAngle = Math.PI * 0.48;
     controls.minPolarAngle = 0.15;
     controls.enablePan = false;
@@ -370,7 +370,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
       .subVectors(camera.position, worldTarget)
       .normalize();
     if (dir.lengthSq() < 0.01) dir.set(0.6, 0.35, 0.7).normalize();
-    camera.position.copy(worldTarget).addScaledVector(dir, 3.1);
+    camera.position.copy(worldTarget).addScaledVector(dir, 2.15);
     controls.update();
   };
 
@@ -378,8 +378,8 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     const camera = cameraRef.current;
     const controls = controlsRef.current;
     if (!camera || !controls) return;
-    controls.target.set(0, 0.45, 0);
-    camera.position.set(3.9, 1.85, 4.1);
+    controls.target.set(0, 0.48, 0);
+    camera.position.set(2.05, 0.88, 2.25);
     controls.update();
   };
 
@@ -415,7 +415,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full min-h-[460px] rounded-[22px] overflow-hidden bg-[#dbe3ea] border border-black/10 shadow-sm select-none"
+      className="relative w-full h-full min-h-0 rounded-[22px] overflow-hidden bg-[#e7eef4] border border-black/10 shadow-sm select-none"
     >
       <canvas ref={canvasRef} className="w-full h-full block touch-none" />
 
@@ -518,9 +518,9 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
       )}
 
       {/* Bottom Interactive 3D Repair & Inspection Dock */}
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col gap-2">
+      <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex flex-col gap-1">
         {/* Selected Component Repair Card + Car Summary */}
-        <div className="pointer-events-auto gorace-glass rounded-[18px] p-3 sm:p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="pointer-events-auto gorace-glass rounded-[14px] px-2.5 py-1.5 flex flex-row items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#555b62]">
@@ -546,8 +546,8 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
               </span>
             </div>
 
-            <p className="mt-0.5 text-[11.5px] text-[#4c5258] line-clamp-2">
-              {selectedPartMeta.description} Click any component directly on the 3D car or below to inspect and service.
+            <p className="mt-0.5 text-[11px] text-[#4c5258] truncate">
+              {selectedPartMeta.description}
             </p>
           </div>
 
@@ -556,7 +556,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
               type="button"
               disabled={selectedPct >= 100}
               onClick={() => handleFixPart(selectedPartMeta.id)}
-              className="min-h-[40px] px-4 py-2 rounded-full text-[12.5px] font-semibold bg-[#1a1d20] text-white hover:bg-[#2c3137] disabled:opacity-45 disabled:cursor-default inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[32px] px-3 py-1 rounded-full text-[12px] font-semibold bg-[#1a1d20] text-white hover:bg-[#2c3137] disabled:opacity-45 disabled:cursor-default inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Wrench className="w-3.5 h-3.5" />
               <span>
@@ -568,7 +568,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
               type="button"
               disabled={needsRepairCount === 0}
               onClick={handleFixAll}
-              className="min-h-[40px] px-4 py-2 rounded-full text-[12.5px] font-semibold bg-[#dc2626] text-white hover:bg-[#b91c1c] disabled:bg-emerald-600 disabled:opacity-85 disabled:cursor-default inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[32px] px-3 py-1 rounded-full text-[12px] font-semibold bg-[#dc2626] text-white hover:bg-[#b91c1c] disabled:bg-emerald-600 disabled:opacity-85 disabled:cursor-default inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>
@@ -581,7 +581,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
         </div>
 
         {/* 7-Part Quick Inspection Strip */}
-        <div className="pointer-events-auto grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5">
+        <div className="pointer-events-auto grid grid-cols-7 gap-1">
           {GARAGE_PARTS.map((part) => {
             const pct = condition[part.id];
             const active = selectedPartMeta.id === part.id;
@@ -595,7 +595,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
                   setSelectedPart(part.id);
                   focusCameraOnPart(part.id);
                 }}
-                className={`rounded-[13px] px-2.5 py-2 text-left transition-all cursor-pointer border ${
+                className={`rounded-[10px] px-1.5 py-1 text-left transition-all cursor-pointer border ${
                   active
                     ? 'bg-white text-[#14171a] border-[#0891b2] ring-1 ring-[#0891b2] shadow-sm'
                     : 'gorace-glass-lite text-[#22262a] border-black/10 hover:bg-white/90'

@@ -2,27 +2,29 @@ import * as THREE from 'three';
 import { getDeviceProfile, getRecommendedAnisotropy } from './deviceProfile';
 
 export interface ProceduralTexturePack {
-  asphaltMap: THREE.CanvasTexture;
-  asphaltNormalMap: THREE.CanvasTexture;
-  asphaltRoughnessMap: THREE.CanvasTexture;
+  asphaltMap: THREE.Texture;
+  asphaltNormalMap: THREE.Texture;
+  asphaltRoughnessMap: THREE.Texture;
   curbMap: THREE.CanvasTexture;
   curbNormalMap: THREE.CanvasTexture;
   curbRoughnessMap: THREE.CanvasTexture;
-  concreteMap: THREE.CanvasTexture;
-  concreteNormalMap: THREE.CanvasTexture;
-  concreteRoughnessMap: THREE.CanvasTexture;
+  concreteMap: THREE.Texture;
+  concreteNormalMap: THREE.Texture;
+  concreteRoughnessMap: THREE.Texture;
   barrierMap: THREE.CanvasTexture;
   barrierNormalMap: THREE.CanvasTexture;
   tecproMap: THREE.CanvasTexture;
   catchFenceMap: THREE.CanvasTexture;
   chevronMap: THREE.CanvasTexture;
   paintedRunoffMap: THREE.CanvasTexture;
-  grassMap: THREE.CanvasTexture;
+  grassMap: THREE.Texture;
+  grassNormalMap: THREE.Texture;
+  grassRoughnessMap: THREE.Texture;
   sandMap: THREE.CanvasTexture;
   sandNormalMap: THREE.CanvasTexture;
-  gravelMap: THREE.CanvasTexture;
-  gravelNormalMap: THREE.CanvasTexture;
-  gravelRoughnessMap: THREE.CanvasTexture;
+  gravelMap: THREE.Texture;
+  gravelNormalMap: THREE.Texture;
+  gravelRoughnessMap: THREE.Texture;
   vergeMap: THREE.CanvasTexture;
   rockCliffMap: THREE.CanvasTexture;
   dirtWearMap: THREE.CanvasTexture;
@@ -56,6 +58,8 @@ export interface ProceduralTexturePack {
   marshalSignMap: THREE.CanvasTexture;
   contactShadowMap: THREE.CanvasTexture;
   particleMap: THREE.CanvasTexture;
+  /** Starts downloading the local PBR scans when a race scene is requested. */
+  loadTrackSurfaceMaps: () => void;
   dispose: () => void;
 }
 
@@ -225,6 +229,51 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     tex.repeat.set(repeatX, repeatY);
     tex.anisotropy = aniso;
     tex.needsUpdate = true;
+    textures.push(tex);
+    return tex;
+  };
+
+  // Photo-scanned CC0 PBR surfaces from Poly Haven / ambientCG. Keep the procedural
+  // bake in place until a circuit is actually requested so the home/garage experience
+  // does not pay the download cost. The scan replaces the fallback asynchronously.
+  const surfaceTextureStarters: Array<() => void> = [];
+  let texturePackDisposed = false;
+  const loadSurfaceTexture = (
+    url: string,
+    fallback: THREE.Texture,
+    isColor: boolean,
+    loadOnPhone = true
+  ): THREE.Texture => {
+    const tex = new THREE.Texture(fallback.image);
+    tex.name = `track-pbr:${url.split('/').pop() ?? 'surface'}`;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.copy(fallback.repeat);
+    tex.anisotropy = aniso;
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+
+    if (loadOnPhone || !profile.isMobilePhone) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.onload = () => {
+        if (texturePackDisposed) return;
+        tex.image = image;
+        tex.needsUpdate = true;
+      };
+      image.onerror = () => {
+        // Keep the deterministic procedural canvas fallback as a first-class offline fallback.
+      };
+      let started = false;
+      surfaceTextureStarters.push(() => {
+        if (started || texturePackDisposed) return;
+        started = true;
+        image.src = url;
+      });
+    }
     textures.push(tex);
     return tex;
   };
@@ -1439,28 +1488,45 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const contactShadowMap = makeRadialSprite(128, 62, SHADOW_RADIAL_LUT, 0);
   const particleMap = makeRadialSprite(64, 30, PARTICLE_RADIAL_LUT, 255);
 
+  // Real-world surface scans replace the synthetic albedo/normal/roughness sets,
+  // while those generated maps remain available as a resilient offline fallback.
+  const scannedAsphaltMap = loadSurfaceTexture('/textures/track-pbr/asphalt_diff.jpg', asphaltMap, true);
+  const scannedAsphaltNormalMap = loadSurfaceTexture('/textures/track-pbr/asphalt_nor.jpg', asphaltNormalMap, false, !profile.isMobilePhone);
+  const scannedAsphaltRoughnessMap = loadSurfaceTexture('/textures/track-pbr/asphalt_rough.jpg', asphaltRoughnessMap, false, !profile.isMobilePhone);
+  const scannedGrassMap = loadSurfaceTexture('/textures/track-pbr/grass_diff.jpg', grassMap, true);
+  const scannedGrassNormalMap = loadSurfaceTexture('/textures/track-pbr/grass_nor.jpg', terrainNormalMap, false, !profile.isMobilePhone);
+  const scannedGrassRoughnessMap = loadSurfaceTexture('/textures/track-pbr/grass_rough.jpg', gravelRoughnessMap, false, !profile.isMobilePhone);
+  const scannedGravelMap = loadSurfaceTexture('/textures/track-pbr/gravel_diff.jpg', gravelMap, true);
+  const scannedGravelNormalMap = loadSurfaceTexture('/textures/track-pbr/gravel_nor.jpg', gravelNormalMap, false, !profile.isMobilePhone);
+  const scannedGravelRoughnessMap = loadSurfaceTexture('/textures/track-pbr/gravel_rough.jpg', gravelRoughnessMap, false, !profile.isMobilePhone);
+  const scannedConcreteMap = loadSurfaceTexture('/textures/track-pbr/concrete_diff.jpg', concreteMap, true);
+  const scannedConcreteNormalMap = loadSurfaceTexture('/textures/track-pbr/concrete_nor.jpg', concreteNormalMap, false, !profile.isMobilePhone);
+  const scannedConcreteRoughnessMap = loadSurfaceTexture('/textures/track-pbr/concrete_rough.jpg', concreteRoughnessMap, false, !profile.isMobilePhone);
+
   return {
-    asphaltMap,
-    asphaltNormalMap,
-    asphaltRoughnessMap,
+    asphaltMap: scannedAsphaltMap,
+    asphaltNormalMap: scannedAsphaltNormalMap,
+    asphaltRoughnessMap: scannedAsphaltRoughnessMap,
     curbMap,
     curbNormalMap,
     curbRoughnessMap,
-    concreteMap,
-    concreteNormalMap,
-    concreteRoughnessMap,
+    concreteMap: scannedConcreteMap,
+    concreteNormalMap: scannedConcreteNormalMap,
+    concreteRoughnessMap: scannedConcreteRoughnessMap,
     barrierMap,
     barrierNormalMap,
     tecproMap,
     catchFenceMap,
     chevronMap,
     paintedRunoffMap,
-    grassMap,
+    grassMap: scannedGrassMap,
+    grassNormalMap: scannedGrassNormalMap,
+    grassRoughnessMap: scannedGrassRoughnessMap,
     sandMap,
     sandNormalMap,
-    gravelMap,
-    gravelNormalMap,
-    gravelRoughnessMap,
+    gravelMap: scannedGravelMap,
+    gravelNormalMap: scannedGravelNormalMap,
+    gravelRoughnessMap: scannedGravelRoughnessMap,
     vergeMap,
     rockCliffMap,
     dirtWearMap,
@@ -1494,7 +1560,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     marshalSignMap,
     contactShadowMap,
     particleMap,
+    loadTrackSurfaceMaps: () => {
+      if (texturePackDisposed) return;
+      surfaceTextureStarters.forEach((start) => start());
+    },
     dispose: () => {
+      texturePackDisposed = true;
       textures.forEach((t) => t.dispose());
     },
   };

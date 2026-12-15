@@ -31,6 +31,11 @@ interface CarLodManifest {
 
 const CAR_GLB_URLS: Partial<Record<CarEraId, string>> = {
   '2026': '/models/car_model.glb',
+  ferrari: '/models/ferrari_f40.glb',
+  porsche: '/models/porsche_911.glb',
+  mclaren: '/models/lamborghini_countach.glb',
+  fiat: '/models/fiat_punto.glb',
+  bmw: '/models/bmw_m3_e30.glb',
 };
 
 export function hasGlbAssetForEra(eraId: CarEraId): boolean {
@@ -113,39 +118,40 @@ async function fetchLodManifest(): Promise<CarLodManifest | null> {
   return cachedManifestPromise;
 }
 
-async function resolveGlbCandidateUrls(eraId: CarEraId, lodLevel: CarGlbLodLevel): Promise<string[]> {
-  const fallbackUrl = CAR_GLB_URLS[eraId];
-  if (!fallbackUrl) return [];
-  if (eraId !== '2026') return [fallbackUrl];
-
-  const ownIpUrl = `/models/car_own_ip_${lodLevel}.glb`;
-  const forceOwnCar =
+function wantsOwnIpCar(): boolean {
+  return (
     typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('ownCar') === '1';
-
-  const manifest = await fetchLodManifest();
-  const candidates: string[] = [];
-  if (forceOwnCar) {
-    candidates.push(ownIpUrl);
-  }
-  const requested = manifest?.[lodLevel];
-  if (typeof requested === 'string' && requested.length > 0) {
-    candidates.push(requested);
-  }
-  const manifestFallback = manifest?.fallback;
-  if (typeof manifestFallback === 'string' && manifestFallback.length > 0 && !candidates.includes(manifestFallback)) {
-    candidates.push(manifestFallback);
-  }
-  if (!candidates.includes(fallbackUrl)) {
-    candidates.push(fallbackUrl);
-  }
-  if (!candidates.includes(ownIpUrl)) {
-    candidates.push(ownIpUrl);
-  }
-  return candidates;
+    new URLSearchParams(window.location.search).get('ownCar') === '1'
+  );
 }
 
+async function resolveGlbCandidateUrls(eraId: CarEraId, lodLevel: CarGlbLodLevel): Promise<string[]> {
+  const shippedUrl = CAR_GLB_URLS[eraId];
+  if (!shippedUrl) return [];
+  // The player chassis is the shipped mesh. The generated own-IP shells are a
+  // debug override only (`?ownCar=1`) and are never a silent fallback.
+  if (eraId === '2026' && wantsOwnIpCar()) {
+    return [`/models/car_own_ip_${lodLevel}.glb`];
+  }
+  return [shippedUrl];
+}
+
+const cachedGlbByUrl = new Map<string, Promise<GLTF>>();
+
 async function loadGlbFromUrl(url: string): Promise<GLTF> {
+  const cached = cachedGlbByUrl.get(url);
+  if (cached) return cached;
+  const pending = loadGlbFromUrlUncached(url);
+  cachedGlbByUrl.set(url, pending);
+  try {
+    return await pending;
+  } catch (err) {
+    cachedGlbByUrl.delete(url);
+    throw err;
+  }
+}
+
+async function loadGlbFromUrlUncached(url: string): Promise<GLTF> {
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} loading GLB "${url}"`);
@@ -587,9 +593,11 @@ const HIDDEN_MARKING_MATERIAL_NAMES = new Set(
 function isPaintMaterialName(eraId: CarEraId, matName: string): boolean {
   const n = matName.toLowerCase();
   if (eraId === '2026') return matName === DEFAULT_F1_RIG.materials.paint;
-  if (eraId === 'ferrari') return matName === 'Body_Color';
+  if (eraId === 'ferrari') return matName === 'F40_Skin' || matName === 'material' || matName === 'Body_Color';
   if (eraId === 'porsche') return n === 'paint' || n === 'coat' || n === 'paint-0';
-  if (eraId === 'mclaren') return matName === 'Vehicle_Exterior_mm_ext';
+  if (eraId === 'mclaren') return matName === 'Material.002' || matName === 'Vehicle_Exterior_mm_ext';
+  if (eraId === 'fiat') return matName === 'gt_body';
+  if (eraId === 'bmw') return false;
   if (eraId === 'valkyrie') return matName === 'EXT_CARPAINT';
   return n.includes('paint') || n === 'body_color';
 }
@@ -602,7 +610,7 @@ function isGlassMaterialName(matName: string): boolean {
 function isBrakeLightMaterialName(eraId: CarEraId, matName: string): boolean {
   const n = matName.toLowerCase();
   if (eraId === '2026') return matName === DEFAULT_F1_RIG.materials.rearLight;
-  if (eraId === 'ferrari') return matName === 'Taillight_Glass' || matName === 'Turn_Signal_LED';
+  if (eraId === 'ferrari') return matName === 'super_brakelight' || matName === 'Taillight_Glass' || matName === 'Turn_Signal_LED';
   if (eraId === 'porsche') return n === 'lights';
   if (eraId === 'mclaren') return matName === 'Vehicle_Exterior_mm_lights';
   if (eraId === 'valkyrie') return matName === 'EXT_GLASS_LIGHTS_RED' || matName === 'EXT_PANEL_LED';
@@ -824,10 +832,27 @@ const _size = new THREE.Vector3();
 const _tmpVec = new THREE.Vector3();
 
 const SUPERCAR_LENGTH_BY_ERA: Partial<Record<CarEraId, number>> = {
-  ferrari: 4.53,
-  porsche: 4.52,
-  mclaren: 4.60,
+  ferrari: 4.36,
+  porsche: 4.29,
+  mclaren: 4.87,
+  fiat: 3.76,
+  bmw: 4.36,
   valkyrie: 4.50,
+};
+
+/**
+ * Front axis measured from the shipped GLB (headlight centroid vs tail-light centroid).
+ * The race chassis faces +Z. A value of Math.PI yaws a model whose nose points -Z.
+ * porsche_911: 930_lights at z=+2.4 (nose) and z=-2.1 (tail) → already +Z.
+ * ferrari_f40: super_headlight at z=+2.14, super_brakelight at z=-2.11 → already +Z.
+ * lamborghini_countach (era id mclaren): white emissive Material.005 at z=-3.95,
+ * red emissive Material.009 at z=+4.5 → nose is -Z.
+ * fiat_punto: world length is along Z (4.58 m). Cabin glass centroid sits toward -Z
+ * and the body centroid sits near 0, so the nose is treated as +Z. No named lamp pair.
+ * bmw_m3_e30: interior centroid z≈0.77, bumper cluster z≈4.7, rear cluster z≈-1.65 → nose +Z.
+ */
+const ROAD_CAR_YAW: Partial<Record<CarEraId, number>> = {
+  mclaren: Math.PI,
 };
 
 export async function createGlbF1CarRig(
@@ -874,9 +899,10 @@ export async function createGlbF1CarRig(
   materialClones.forEach((m) => clonedMaterials.push(m));
 
   // Hide markings / floor planes / blur discs before measuring model bounds
-  const f1Rig = modelRoot.getObjectByName('CAR_ROOT')
-    ? getCarRigConfig('own_ip')
-    : getCarRigConfig(getCarSpec(eraId).rigConfigId);
+  const f1Rig =
+    eraId === '2026' && wantsOwnIpCar()
+      ? getCarRigConfig('own_ip')
+      : getCarRigConfig(getCarSpec(eraId).rigConfigId);
   const deviceProfile = getDeviceProfile();
   const bodyShadowKeywords = isF1
     ? (f1Rig.shadowNodeKeywords ?? ['APXGP_paint', 'APXGP_carbon', 'FWING_paint', 'RWING_paint', 'TYRE_'])
@@ -892,8 +918,31 @@ export async function createGlbF1CarRig(
       return;
     }
 
-    // Hide embedded static floor shadow card on porsche.glb (Plane / Plane_0)
-    if (eraId === 'porsche' && /^Plane(_\d+)?$/i.test(mesh.name) && !Array.isArray(mesh.material) && mesh.material?.name === 'Material') {
+    // Hide embedded static floor shadow cards and collision shells so a second
+    // chassis cannot show through the 2026 body.
+    const meshName = mesh.name.toLowerCase();
+    if (mesh.geometry) mesh.geometry.computeBoundingBox();
+    const localBox = mesh.geometry?.boundingBox;
+    const isFlatGroundCard = Boolean(
+      localBox &&
+        /^plane([._]|\d)/i.test(mesh.name) &&
+        (() => {
+          const sx = localBox.max.x - localBox.min.x;
+          const sy = localBox.max.y - localBox.min.y;
+          const sz = localBox.max.z - localBox.min.z;
+          const longest = Math.max(sx, sy, sz);
+          const thinnest = Math.min(sx, sy, sz);
+          return longest > 4 && thinnest < longest * 0.08;
+        })()
+    );
+    const matList = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const materialIsShadow = matList.some((m) => /shadow|floorcard|groundplane/i.test(m?.name ?? ''));
+    const isShadowCard =
+      isFlatGroundCard ||
+      materialIsShadow ||
+      /shadow|collision|ucx|floorcard|groundplane/.test(meshName) ||
+      (isF1 && /^plane(_\d+)?$/i.test(mesh.name));
+    if (isShadowCard) {
       mesh.visible = false;
       mesh.castShadow = false;
       return;
@@ -918,10 +967,7 @@ export async function createGlbF1CarRig(
 
   // Align forward orientation to +Z and normalize physical vehicle dimensions
   const orientWrap = new THREE.Group();
-  if (eraId === 'ferrari') {
-    // ferrari.glb front axle is at -Z -> rotate 180 deg so front faces +Z
-    orientWrap.rotation.y = Math.PI;
-  }
+  orientWrap.rotation.y = ROAD_CAR_YAW[eraId] ?? 0;
   orientWrap.add(modelRoot);
   bodyTiltGroup.add(orientWrap);
 
@@ -937,7 +983,7 @@ export async function createGlbF1CarRig(
   } else {
     const targetLen = SUPERCAR_LENGTH_BY_ERA[eraId] ?? 4.52;
     const rawLen = Math.max(0.5, _size.z);
-    carScale = THREE.MathUtils.clamp(targetLen / rawLen, 0.2, 4.0);
+    carScale = THREE.MathUtils.clamp(targetLen / rawLen, 0.05, 6);
   }
 
   orientWrap.scale.setScalar(carScale);
@@ -949,7 +995,20 @@ export async function createGlbF1CarRig(
     orientWrap.position.x -= _center.x;
     orientWrap.position.z -= _center.z;
   }
-  orientWrap.position.y -= _box.min.y;
+  let contactY = _box.min.y;
+  if (isF1) {
+    const wheelNames = [f1Rig.nodes.wheelFL, f1Rig.nodes.wheelFR, f1Rig.nodes.wheelRL, f1Rig.nodes.wheelRR];
+    let lowest = Infinity;
+    for (const name of wheelNames) {
+      if (!name) continue;
+      const node = findNode(modelRoot, name);
+      if (!node) continue;
+      _box.setFromObject(node);
+      if (Number.isFinite(_box.min.y)) lowest = Math.min(lowest, _box.min.y);
+    }
+    if (lowest < Infinity) contactY = lowest;
+  }
+  orientWrap.position.y -= contactY;
   group.updateMatrixWorld(true);
 
   // Grounding soft contact shadow underneath chassis
@@ -1305,6 +1364,58 @@ export async function createGlbF1CarRig(
     }
   }
 
+  if (!isF1 && wheelSpinGroups.length === 0) {
+    const tireMeshes: THREE.Mesh[] = [];
+    modelRoot.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.visible) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const wheelMat = eraId === 'bmw' ? /tire|tyre|rim|rubber|brake_disc/i : /tire|tyre|rim/i;
+      if (!mats.some((m) => m && wheelMat.test(m.name))) return;
+      _box.setFromObject(mesh);
+      _box.getSize(_size);
+      if (_size.x > 1.6 || _size.z > 1.6) return;
+      tireMeshes.push(mesh);
+    });
+    if (tireMeshes.length >= 2) {
+      const placed = tireMeshes.map((mesh) => {
+        _box.setFromObject(mesh);
+        _box.getCenter(_center);
+        return { mesh, x: _center.x, z: _center.z };
+      });
+      const zMid = placed.reduce((sum, item) => sum + item.z, 0) / placed.length;
+      const buckets = new Map<string, THREE.Mesh[]>();
+      for (const item of placed) {
+        const key = `${item.z >= zMid ? 'F' : 'R'}${item.x >= 0 ? 'L' : 'R'}`;
+        const list = buckets.get(key) ?? [];
+        list.push(item.mesh);
+        buckets.set(key, list);
+      }
+      buckets.forEach((meshes, key) => {
+        const holder = new THREE.Group();
+        holder.name = `WHEEL_CLUSTER_${key}`;
+        modelRoot.add(holder);
+        for (const mesh of meshes) holder.attach(mesh);
+        const isFront = key.startsWith('F');
+        const isLeft = key.endsWith('L');
+        const contract = isFront
+          ? isLeft
+            ? CAR_ASSET_CONTRACT.wheels.FL
+            : CAR_ASSET_CONTRACT.wheels.FR
+          : isLeft
+            ? CAR_ASSET_CONTRACT.wheels.RL
+            : CAR_ASSET_CONTRACT.wheels.RR;
+        attachWheelObject(
+          holder,
+          null,
+          isFront ? (isLeft ? frontLeftSteer : frontRightSteer) : null,
+          contract,
+          isFront
+        );
+      });
+    }
+  }
+
   if (axleDiscMats.length === 2) {
     brakeDiscMats.length = 0;
     brakeDiscMats.push(axleDiscMats[0], axleDiscMats[1]);
@@ -1618,7 +1729,8 @@ export async function createGlbF1CarRig(
   setLivery(initialLivery);
   setTireCompound('Soft');
 
-  // Mid (~40-95m) & Far (>95m) LOD levels: rivals use dedicated car_f1_lod2.glb when present
+  // Mid (~40-95m) & Far (>95m) LOD levels. The player camera stays inside the
+  // near band; a second low-poly shell here reads as an older car underneath.
   const proxyPaintMat =
     paintMats[0] ??
     new THREE.MeshStandardMaterial({
@@ -1630,7 +1742,7 @@ export async function createGlbF1CarRig(
   const proxyDarkMat = new THREE.MeshStandardMaterial({ color: 0x181b22, roughness: 0.8 });
   localMaterials.push(proxyDarkMat);
 
-  if (lod2Gltf) {
+  if (isRival && lod2Gltf) {
     const lod2Mats = new Map<THREE.Material, THREE.Material>();
     const lod2Root = cloneGlbSceneGraph(lod2Gltf.scene, eraId, lod2Mats, maxAnisotropy);
     lod2Mats.forEach((m) => {
@@ -1658,7 +1770,7 @@ export async function createGlbF1CarRig(
     lod2Root.scale.setScalar(carScale);
     lod2Root.position.y = orientWrap.position.y;
     midRoot.add(lod2Root);
-  } else {
+  } else if (isRival) {
     // Sculpted low-poly aero LOD1/LOD2 fallback so distant cars retain open-wheel/supercar profile
     const midMonocoqueGeo = new THREE.CylinderGeometry(
       isF1 ? 0.14 : 0.56,
@@ -1712,6 +1824,7 @@ export async function createGlbF1CarRig(
     }
   }
 
+  if (isRival) {
   const farHullGeo = new THREE.CylinderGeometry(
     isF1 ? 0.34 : 0.68,
     isF1 ? 0.68 : 0.86,
@@ -1727,6 +1840,7 @@ export async function createGlbF1CarRig(
   const farWing = new THREE.Mesh(farWingGeo, proxyDarkMat);
   farWing.position.set(0, isF1 ? 0.82 : 0.86, -spec.wheelbase * 0.52);
   farRoot.add(farBody, farWing);
+  }
 
   const nightBeamGroup = new THREE.Group();
   const glbBeamGeo = new THREE.PlaneGeometry(5.6, 17);

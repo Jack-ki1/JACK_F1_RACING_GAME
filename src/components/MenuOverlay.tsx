@@ -144,7 +144,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
           {!isStackedCompact && effectiveDesktopTab === 'setup' && (
             <div className="w-full h-full flex flex-row gap-4 min-h-0">
-              <aside className="gorace-glass rounded-[22px] p-5 md:p-6 w-[390px] xl:w-[416px] shrink-0 flex flex-col justify-between overflow-y-auto gorace-scroll">
+              <aside className="gorace-glass rounded-[22px] p-3 md:p-3.5 w-[min(58vw,760px)] min-w-[520px] shrink-0 flex flex-col min-h-0 overflow-hidden">
                 <RaceBriefPanel
                   selectedCircuit={selectedCircuit}
                   loadedTrack={loadedTrack}
@@ -192,7 +192,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           )}
 
           {isStackedCompact && effectiveDesktopTab === 'setup' && (
-            <div className="gorace-glass rounded-[20px] p-4 sm:p-5 w-full h-full overflow-y-auto gorace-scroll">
+            <div className="gorace-glass rounded-[20px] p-3 sm:p-3.5 w-full h-full overflow-hidden">
               <RaceBriefPanel
                 selectedCircuit={selectedCircuit}
                 loadedTrack={loadedTrack}
@@ -217,7 +217,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           )}
 
           {effectiveDesktopTab === 'garage' && (
-            <div className="w-full h-full flex min-h-0 overflow-y-auto gorace-scroll">
+            <div className="w-full h-full flex min-h-0 overflow-hidden">
               <Suspense
                 fallback={
                   <div className="gorace-glass rounded-[22px] p-8 w-full flex items-center justify-center text-sm text-[#4c5258]">

@@ -4,6 +4,7 @@ import { interpolateTraceElapsedMs, resampleLapTrace } from '../domain/lapTeleme
 import { advanceLapTiming, createInitialTimingState, LapTimingState } from '../domain/timing';
 import { getEraRuleset } from '../domain/rulesets';
 import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehicleState';
+import { loadGarageCondition } from '../persistence/garageStore';
 import { loadLapRecord, saveLapRecord } from '../persistence/lapStore';
 import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { FIXED_DT } from '../simulation/SimulationClock';
@@ -39,6 +40,7 @@ export interface CarInputState {
   ersBoost: boolean;
   drsToggle: boolean;
   pitRequest?: boolean;
+  boost?: boolean;
 }
 
 export interface PhysicsTuning {
@@ -397,7 +399,13 @@ export class F1PhysicsController {
         steerInput = Math.sign(rawS) * Math.min(1, Math.pow(norm, tuning.linearity) * sensMul);
       }
 
-      if (tuning.brakingAssist && this.vehicle.forwardSpeedMs > 28) {
+      if (input.boost) {
+        throttle = 1;
+        brake = 0;
+        wantErs = true;
+      }
+
+      if (!input.boost && tuning.brakingAssist && this.vehicle.forwardSpeedMs > 28) {
         const assistBrake = computeLookaheadCornerBrake(
           this.vehicle.forwardSpeedMs,
           samples[idx35].curvature,
@@ -427,12 +435,19 @@ export class F1PhysicsController {
     this.cmdScratch.ersDeploy = wantErs;
     this.cmdScratch.drsRequest = drsRequest;
     this.cmdScratch.pitRequest = Boolean(input.pitRequest);
+    this.cmdScratch.boost = !this.menuCruise && Boolean(input.boost);
 
     this.throttleAmount = throttle;
     this.brakeAmount = brake;
     this.brakingVisual = brake > 0.1 || this.cmdScratch.handbrake;
 
     const variantSpec = getCarVariantSpec(this.carEra, this.carVariantId);
+    const garage = loadGarageCondition(this.carEra);
+    const aeroHealth =
+      (0.76 + 0.24 * (garage.frontAero / 100)) *
+      (0.82 + 0.18 * (garage.rearWing / 100)) *
+      (0.88 + 0.12 * (garage.chassis / 100));
+    const powerHealth = 0.88 + 0.12 * (garage.powertrain / 100);
     const prevT = this.vehicle.progressT;
     const collision = stepVehicleDynamics(
       this.vehicle,
@@ -453,8 +468,10 @@ export class F1PhysicsController {
         inDrsZone,
         drsEligible,
         pitSpeedLimitMs: (raceControl?.state.pitSpeedLimitKmh ?? 80) / 3.6,
-        downforceBias: variantSpec?.downforceBias ?? 1.0,
-        speedBonusKmh: variantSpec?.speedBonusKmh ?? 0,
+        downforceBias: (variantSpec?.downforceBias ?? 1.0) * aeroHealth,
+        speedBonusKmh: (variantSpec?.speedBonusKmh ?? 0) - (1 - powerHealth) * 28,
+        mechanicalGripScale: 0.84 + 0.16 * (garage.tires / 100) * (0.92 + 0.08 * (garage.suspension / 100)),
+        brakeForceScale: 0.78 + 0.22 * (garage.brakes / 100),
         handlingTuning: this.handlingTuning,
         biome: getCircuitVenueProfile(this.track.circuit).biome,
       },

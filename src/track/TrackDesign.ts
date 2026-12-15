@@ -208,44 +208,38 @@ export function createDerivedSampleDefaults(
   const isLeftTurn = sample.curvature < -0.0022;
   const inCorner = isRightTurn || isLeftTurn;
 
-  const curbLeftType: CurbType = isLeftTurn
-    ? 'positive_apex'
-    : isRightTurn
-      ? isStreet
-        ? 'painted'
-        : 'negative_exit'
-      : 'none';
-  const curbRightType: CurbType = isRightTurn
-    ? 'positive_apex'
-    : isLeftTurn
-      ? isStreet
-        ? 'painted'
-        : 'negative_exit'
-      : 'none';
+  const cornerSalt = Math.abs(Math.sin(sample.s * 0.015 + curvAbs * 48));
+  const insideCurb: CurbType =
+    curvAbs > 0.011 && cornerSalt > 0.55
+      ? 'sausage'
+      : curvAbs > 0.008 && cornerSalt > 0.78
+        ? 'bevelled'
+        : 'positive_apex';
+  const outsideCurb: CurbType = isStreet ? 'painted' : cornerSalt > 0.7 ? 'painted' : 'negative_exit';
+  const curbLeftType: CurbType = isLeftTurn ? insideCurb : isRightTurn ? outsideCurb : 'none';
+  const curbRightType: CurbType = isRightTurn ? insideCurb : isLeftTurn ? outsideCurb : 'none';
 
   const leftCurbDim = curbDefaultDimensions(curbLeftType);
   const rightCurbDim = curbDefaultDimensions(curbRightType);
 
-  const highSpeedCorner = inCorner && curvAbs < 0.0065;
   const heavyCorner = curvAbs >= 0.0065;
 
+  // Corners are a flat paved surface. Slow corners keep a gravel trap on the
+  // inside only. Grass is never the racing surface.
   const runoffLeftType: RunoffType = isStreet
-    ? 'street_apron'
-    : heavyCorner && isRightTurn
-      ? 'gravel'
-      : highSpeedCorner
-        ? 'asphalt'
-        : 'grass';
-  const runoffRightType: RunoffType = isStreet
     ? 'street_apron'
     : heavyCorner && isLeftTurn
       ? 'gravel'
-      : highSpeedCorner
-        ? 'asphalt'
-        : 'grass';
+      : 'asphalt';
+  const runoffRightType: RunoffType = isStreet
+    ? 'street_apron'
+    : heavyCorner && isRightTurn
+      ? 'gravel'
+      : 'asphalt';
 
-  const runoffLeftWidthM = isStreet ? 1.8 : heavyCorner ? 6.2 : 4.8;
-  const runoffRightWidthM = isStreet ? 1.8 : heavyCorner ? 6.2 : 4.8;
+  const runoffSpan = isStreet ? 2.4 : heavyCorner ? 7.2 : inCorner ? 6.4 : 3.2;
+  const runoffLeftWidthM = isLeftTurn ? runoffSpan : runoffSpan * 0.82;
+  const runoffRightWidthM = isRightTurn ? runoffSpan : runoffSpan * 0.82;
 
   const barrierLeftType: BarrierType = isStreet
     ? heavyCorner && isRightTurn
@@ -265,8 +259,8 @@ export function createDerivedSampleDefaults(
   const barrierLeftOffsetM = Math.max(halfWidthLeftM + 1.1, Math.min(18, halfWidthLeftM + runoffLeftWidthM));
   const barrierRightOffsetM = Math.max(halfWidthRightM + 1.1, Math.min(18, halfWidthRightM + runoffRightWidthM));
 
-  // Derive realistic banking from curvature + drainage crown
-  const camberRad = -signCurv * Math.min(isStreet ? 0.045 : 0.085, curvAbs * (isStreet ? 4.2 : 8.2));
+  // Drainage crown only. A larger bank lifts the outside of the corner into a grass hill.
+  const camberRad = -signCurv * Math.min(0.012, curvAbs * 0.85);
   const racingLineLatM = inCorner
     ? Math.max(
         -halfWidthLeftM + 1.1,

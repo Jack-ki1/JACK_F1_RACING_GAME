@@ -95,6 +95,7 @@ self.addEventListener('fetch', (event) => {
   if (
     url.pathname.startsWith('/tracks/') ||
     url.pathname.startsWith('/models/') ||
+    url.pathname.startsWith('/textures/') ||
     url.pathname.startsWith('/basis/') ||
     url.pathname.startsWith('/draco/') ||
     url.pathname.startsWith('/audio/')
