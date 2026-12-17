@@ -14,7 +14,7 @@ export const PerfOverlay: React.FC<PerfOverlayProps> = ({ stats: propStats }) =>
   return (
     <aside
       aria-label="Performance Telemetry Overlay"
-      className="pointer-events-none fixed left-2 top-2 sm:left-3 sm:top-3 z-50 rounded-lg bg-black/80 text-white/95 border border-white/15 px-2.5 py-1.5 font-mono text-[10px] sm:text-[11px] leading-tight tabular-nums shadow-lg backdrop-blur-xs max-w-[calc(100vw-16px)]"
+      className="pointer-events-none fixed left-2 top-2 sm:left-3 sm:top-3 z-50 rounded-lg bg-[#090d16]/92 text-white/95 border border-white/15 px-2.5 py-1.5 font-mono text-[10px] sm:text-[11px] leading-tight tabular-nums shadow-lg max-w-[calc(100vw-16px)]"
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
         <span className="font-semibold text-emerald-300">{stats.fps} fps</span>

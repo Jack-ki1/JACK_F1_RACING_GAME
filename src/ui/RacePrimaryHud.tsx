@@ -79,7 +79,7 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
             </div>
             <div className="flex flex-col items-center">
               <span className="text-[12px] font-bold text-sky-400 leading-none">
-                G{telemetry.gear === 0 ? 'N' : telemetry.gear}
+                {telemetry.gear < 0 ? 'R' : telemetry.gear === 0 ? 'N' : `G${telemetry.gear}`}
               </span>
               <div className="w-[34px] h-[3px] rounded-full bg-white/15 overflow-hidden mt-0.5">
                 <div
@@ -103,6 +103,11 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
               />
               <span>{Math.round(telemetry.tireWear)}%</span>
             </span>
+            {telemetry.pitLimiterActive && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#111827] text-[9.5px] font-bold">
+                LIM {telemetry.pitSpeedKmh}
+              </span>
+            )}
             {telemetry.flagState !== 'GREEN' && (
               <span className="px-1.5 py-0.5 rounded bg-amber-400 text-[#111827] text-[9.5px] font-bold">
                 {telemetry.flagState}
@@ -166,7 +171,7 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
           </div>
           <div className="flex flex-col items-center">
             <span className="text-[14px] font-bold font-mono-tabular text-sky-400 leading-none">
-              G{telemetry.gear === 0 ? 'N' : telemetry.gear}
+              {telemetry.gear < 0 ? 'R' : telemetry.gear === 0 ? 'N' : `G${telemetry.gear}`}
             </span>
             <div className="w-[52px] h-[4px] rounded-full bg-white/15 overflow-hidden mt-1">
               <div
@@ -222,6 +227,34 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
             </span>
           )}
 
+          {telemetry.activeAeroMode && (
+            <span
+              title="2026 Active Z/X Aerodynamics"
+              className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold font-mono-tabular border ${
+                telemetry.activeAeroMode === 'X'
+                  ? 'bg-sky-500/85 text-white border-sky-300'
+                  : 'bg-white/10 text-white/85 border-white/20'
+              }`}
+            >
+              {telemetry.activeAeroMode}-AERO
+            </span>
+          )}
+
+          {telemetry.mouseSteerActive && (
+            <span
+              title="Mouse steering armed (press V to toggle)"
+              className="px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 border border-cyan-400/55 text-[10px] font-semibold font-mono-tabular"
+            >
+              MOUSE (V)
+            </span>
+          )}
+
+          {telemetry.pitLimiterActive && (
+            <span className="px-2 py-0.5 rounded-md bg-amber-400 text-[#111827] text-[10.5px] font-bold font-mono-tabular">
+              PIT LIMITER · {telemetry.pitSpeedKmh} km/h
+            </span>
+          )}
+
           {telemetry.flagState !== 'GREEN' && (
             <span className="px-2 py-0.5 rounded-md bg-amber-400 text-[#111827] text-[10.5px] font-bold inline-flex items-center gap-1">
               <Flag className="w-3 h-3" />
@@ -236,6 +269,47 @@ export const RacePrimaryHud: React.FC<RacePrimaryHudProps> = ({
             >
               Perf Mode
             </span>
+          )}
+
+          {telemetry.pedals && (
+            <div
+              aria-label="Live pedal and steering trace"
+              className="hidden sm:flex items-center gap-2 pl-2 border-l border-white/15 text-[9.5px] font-mono-tabular text-white/80"
+            >
+              <div className="flex items-center gap-1" title="Throttle">
+                <span className="text-white/55">THR</span>
+                <div className="w-8 h-1.5 rounded-xs bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-400"
+                    style={{ width: `${Math.round(Math.max(0, Math.min(1, telemetry.pedals.throttle)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-1" title="Brake">
+                <span className="text-white/55">BRK</span>
+                <div className="w-8 h-1.5 rounded-xs bg-white/15 overflow-hidden">
+                  <div
+                    className="h-full bg-rose-500"
+                    style={{ width: `${Math.round(Math.max(0, Math.min(1, telemetry.pedals.brake)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-1" title="Steering input">
+                <span className="text-white/55">STR</span>
+                <div className="w-10 h-1.5 rounded-xs bg-white/15 relative overflow-hidden">
+                  <span className="absolute left-1/2 top-0 bottom-0 w-px bg-white/35" />
+                  <div
+                    className="absolute top-0 bottom-0 w-1.5 rounded-xs bg-sky-400"
+                    style={{
+                      left: `calc(${Math.round(50 - Math.max(-1, Math.min(1, telemetry.pedals.steer)) * 44)}% - 3px)`,
+                    }}
+                  />
+                </div>
+              </div>
+              <span className="text-white/65">
+                {Math.abs(telemetry.pedals.latG).toFixed(1)}G
+              </span>
+            </div>
           )}
         </div>
       )}

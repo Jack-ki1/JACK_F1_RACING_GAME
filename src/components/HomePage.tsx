@@ -1,11 +1,10 @@
 import React, { useRef } from 'react';
-import { ChevronRight, Play, Sliders } from 'lucide-react';
+import { ChevronRight, Play } from 'lucide-react';
 import { useDeviceProfile } from '../ui/useDeviceProfile';
 
 interface HomePageProps {
   onQuickRace: () => void;
   onEnterPaddock: () => void;
-  onOpenControls: () => void;
   onOrbitDrag?: (deltaX: number) => void;
   quickRaceBusy?: boolean;
 }
@@ -13,7 +12,6 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({
   onQuickRace,
   onEnterPaddock,
-  onOpenControls,
   onOrbitDrag,
   quickRaceBusy = false,
 }) => {
@@ -61,145 +59,90 @@ export const HomePage: React.FC<HomePageProps> = ({
       }}
       className={`fixed inset-0 z-20 select-none touch-pan-y cursor-grab active:cursor-grabbing ${
         isDesktopHero || isCompactHeight
-          ? 'bg-gradient-to-r from-[#d9e2ea]/90 via-[#d9e2ea]/30 via-45% to-transparent'
-          : 'bg-gradient-to-b from-[#d8e1e8]/80 via-transparent via-45% to-[#cfd8e0]/84'
+          ? 'bg-gradient-to-r from-[#090d14]/92 via-[#090d14]/45 via-45% to-transparent'
+          : 'bg-gradient-to-b from-[#090d14]/88 via-transparent via-45% to-[#090d14]/90'
       }`}
     >
-      <div
-        className={`h-full max-w-[1380px] mx-auto px-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] sm:px-10 md:px-14 pt-[max(16px,env(safe-area-inset-top))] pb-[max(16px,env(safe-area-inset-bottom))] flex flex-col ${
-          isDesktopHero || isCompactHeight ? 'justify-center' : 'justify-between'
-        }`}
-      >
-        {/* Top / Left Minimal Editorial Showcase */}
+      <div className="h-full max-w-[1440px] mx-auto px-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] sm:px-10 md:px-14 pt-[max(20px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))] flex flex-col justify-between">
         <div
           className={`${
-            isCompactHeight ? 'max-w-[330px]' : 'max-w-[400px] md:max-w-[430px]'
-          } text-[#14171a]`}
+            isCompactHeight
+              ? 'max-w-[380px] my-auto'
+              : isDesktopHero
+                ? 'max-w-[440px] my-auto'
+                : 'max-w-[420px]'
+          } text-white`}
         >
-          <div className="text-[10.5px] sm:text-[11px] font-semibold tracking-[0.16em] uppercase text-[#4b5259]">
-            Deterministic Circuit &amp; Supercar Motorsport
-          </div>
-
           <h1
-            className={`mt-1.5 font-light tracking-[-0.035em] leading-[0.95] text-[#121518] ${
-              isCompactHeight
-                ? 'text-[36px]'
-                : 'text-[44px] sm:text-[62px]'
+            className={`font-display font-semibold tracking-[-0.035em] leading-[0.95] text-white ${
+              isCompactHeight ? 'text-[40px]' : 'text-[48px] sm:text-[66px]'
             }`}
           >
             jack race
           </h1>
 
           <p
-            className={`text-[#2f353b] ${
+            className={`text-[#cbd5e1] ${
               isCompactHeight
-                ? 'mt-2 text-[12.5px] leading-[1.35]'
-                : 'mt-3 md:mt-4 text-[14.5px] sm:text-[16px] leading-[1.5]'
+                ? 'mt-3 text-[13px] leading-[1.45]'
+                : 'mt-4 text-[14.5px] sm:text-[16px] leading-[1.6]'
             }`}
           >
-            Jump straight into a 3-lap Monza sprint in under 30 seconds, or customize 25
-            2025–26 Grand Prix circuits and setups for the JR-26 open-wheel car in the paddock.
+            25 Grand Prix circuits across dry, wet, and night sessions. Authentic 120 Hz physics
+            across open-wheel and supercar chassis. Instant trackside racing from any screen.
           </p>
 
           {(isDesktopHero || isCompactHeight) && (
-            <>
-              {isDesktopHero && (
-                <div className="mt-4 text-[12px] font-medium text-[#4b5259] tracking-[0.02em]">
-                  25 Grand Prix Circuits (2025–26) · Open-Wheel 2026 (JR-26) · 120 Hz Shared Dynamics
-                </div>
-              )}
-
-              <div
+            <div className={`${isCompactHeight ? 'mt-5' : 'mt-7'} flex flex-wrap items-center gap-3`}>
+              <button
+                type="button"
+                onClick={onEnterPaddock}
                 className={`${
-                  isCompactHeight ? 'mt-3.5' : 'mt-7'
-                } flex flex-col items-start gap-2`}
+                  isCompactHeight
+                    ? 'min-h-[44px] px-5 py-2 text-[13.5px]'
+                    : 'min-h-[48px] px-6 py-3.5 text-[15px]'
+                } bg-white text-[#0b0e14] hover:bg-[#e2e8f0] active:scale-[0.98] rounded-xl font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-lg`}
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={quickRaceBusy}
-                    onClick={onQuickRace}
-                    className={`${
-                      isCompactHeight
-                        ? 'min-h-[44px] px-5 py-2 text-[13.5px]'
-                        : 'min-h-[48px] px-7 py-3.5 text-[15px]'
-                    } bg-[#dc2626] hover:bg-[#b91c1c] active:scale-[0.98] disabled:bg-slate-400 text-white rounded-full font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl`}
-                  >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>{quickRaceBusy ? 'Preparing Grid…' : 'Quick Race'}</span>
-                  </button>
+                <span>Paddock</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
 
-                  <button
-                    type="button"
-                    onClick={onEnterPaddock}
-                    className={`${
-                      isCompactHeight
-                        ? 'min-h-[44px] px-4 py-2 text-[13px]'
-                        : 'min-h-[48px] px-6 py-3.5 text-[15px]'
-                    } bg-[#16191d] hover:bg-[#2a2f36] active:scale-[0.98] text-white rounded-full font-medium inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-lg`}
-                  >
-                    <span>{isCompactHeight ? 'Paddock' : 'Enter Paddock'}</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={onOpenControls}
-                    className={`${
-                      isCompactHeight
-                        ? 'min-h-[44px] px-3.5 py-2 text-[13px]'
-                        : 'min-h-[48px] px-5 py-3.5 text-[14px]'
-                    } bg-white/88 hover:bg-white text-[#16191d] border border-black/15 rounded-full font-medium inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-sm`}
-                  >
-                    <Sliders className="w-4 h-4" />
-                    <span>Controls</span>
-                  </button>
-                </div>
-                {!isCompactHeight && (
-                  <span className="text-[11.5px] text-[#4b5259]">
-                    Quick Race: Monza · 3 Laps · JR-26 · Gentle Assists · Drag anywhere to inspect car
-                  </span>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Portrait Mobile Bottom CTAs — Keeps center 55%+ clear for the live 3D car */}
-        {!isDesktopHero && !isCompactHeight && (
-          <div className="flex flex-col items-center gap-2">
-            <div className="text-[11.5px] font-medium text-[#3b4248] text-center">
-              25 Grand Prix Circuits (2025–26) · JR-26 · Drag to inspect car
-            </div>
-            <div className="w-full max-w-[340px] flex flex-col gap-2">
               <button
                 type="button"
                 disabled={quickRaceBusy}
                 onClick={onQuickRace}
-                className="w-full min-h-[48px] bg-[#dc2626] active:scale-[0.98] text-white rounded-full px-6 py-3 text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl"
+                className={`${
+                  isCompactHeight
+                    ? 'min-h-[44px] px-5 py-2 text-[13.5px]'
+                    : 'min-h-[48px] px-7 py-3.5 text-[15px]'
+                } bg-[#e11d48] hover:bg-[#be123c] active:scale-[0.98] disabled:bg-slate-600 text-white rounded-xl font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xl`}
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>{quickRaceBusy ? 'Preparing Grid…' : 'Quick Race (Monza 3L)'}</span>
+                <span>{quickRaceBusy ? 'Preparing Grid…' : 'Quick Race'}</span>
               </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={onEnterPaddock}
-                  className="min-h-[46px] bg-[#16191d] active:scale-[0.98] text-white rounded-full px-4 py-2.5 text-[14px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
-                >
-                  <span>Paddock</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenControls}
-                  className="min-h-[46px] bg-white/90 text-[#16191d] border border-black/15 rounded-full px-4 py-2.5 text-[14px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-                >
-                  <Sliders className="w-4 h-4" />
-                  <span>Controls</span>
-                </button>
-              </div>
             </div>
+          )}
+        </div>
+
+        {!isDesktopHero && !isCompactHeight && (
+          <div className="w-full max-w-[360px] mx-auto grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onEnterPaddock}
+              className="min-h-[48px] bg-white active:scale-[0.98] text-[#0b0e14] rounded-xl px-4 py-3 text-[14.5px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
+            >
+              <span>Paddock</span>
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              disabled={quickRaceBusy}
+              onClick={onQuickRace}
+              className="min-h-[48px] bg-[#e11d48] active:scale-[0.98] disabled:bg-slate-600 text-white rounded-xl px-4 py-3 text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 cursor-pointer shadow-xl"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              <span>{quickRaceBusy ? 'Preparing…' : 'Quick Race'}</span>
+            </button>
           </div>
         )}
       </div>

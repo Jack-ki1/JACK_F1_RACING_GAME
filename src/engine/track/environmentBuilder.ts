@@ -46,6 +46,7 @@ function commitInstancedScratch(
   const scratch = pool.getMatrixScratch(scratchKey);
   if (scratch.count === 0) return null;
   const im = pool.acquireInstancedMesh(imKey, geo, mat, scratch.count);
+  im.name = imKey;
   im.castShadow = castShadow;
   im.receiveShadow = receiveShadow;
   for (let idx = 0; idx < scratch.count; idx++) im.setMatrixAt(idx, scratch.list[idx]);
@@ -550,6 +551,167 @@ export function addStreetSkylineAndYachts(params: {
       cityBeaconMat.emissive.setHex(beaconHex);
       cityBeaconMat.emissiveIntensity = 0.45;
       commitInstancedScratch(pool, group, 'im:cityBeacons', bGeo, cityBeaconMat, 'cityBeacons');
+    }
+
+    if (!isHistoricStreet) {
+      for (let sl = 0; sl < 8; sl++) pool.resetMatrixScratch(`neonBlade:${sl}`);
+      pool.resetMatrixScratch('streetLampPosts');
+      pool.resetMatrixScratch('streetLampGlows');
+      pool.resetMatrixScratch('streetSignalGantries');
+      pool.resetMatrixScratch('streetSignalLights');
+
+      const makeNeonSliceGeo = (slot: number, vert: boolean) =>
+        pool.getGeometry(`prop:neonSlice:${slot}:${vert ? 'v' : 'h'}`, () => {
+          const g = new THREE.BoxGeometry(vert ? 1.85 : 5.4, vert ? 7.6 : 1.55, 0.24);
+          const colIdx = slot & 1;
+          const rowIdx = slot >> 1;
+          const u0 = colIdx * 0.5 + 0.015;
+          const u1 = (colIdx + 1) * 0.5 - 0.015;
+          const v1 = 1 - rowIdx * 0.25 - 0.015;
+          const v0 = 1 - (rowIdx + 1) * 0.25 + 0.015;
+          const uv = g.attributes.uv as THREE.BufferAttribute;
+          for (let k = 0; k < uv.count; k++) {
+            uv.setXY(k, u0 + uv.getX(k) * (u1 - u0), v0 + uv.getY(k) * (v1 - v0));
+          }
+          uv.needsUpdate = true;
+          return g;
+        });
+
+      const signStep = Math.max(2, Math.floor(n / (deviceIsMobile ? 28 : 48)));
+      for (let i = 0; i < n; i += signStep) {
+        if (bridgeMask[i]) continue;
+        const s = samples[i];
+        const baseYaw = Math.atan2(s.tangent.x, s.tangent.z);
+        for (const side of [-1, 1] as const) {
+          const slot = (Math.floor(i / signStep) * 3 + (side > 0 ? 1 : 4)) % 8;
+          const signDist = 17.8 + bRng(i * 5 + side) * 6.5;
+          const sx = s.position.x + s.right.x * side * signDist;
+          const sz = s.position.z + s.right.z * side * signDist;
+          if (terrain.sampleTrackDistance(sx, sz) < 15.0) continue;
+          const sy = terrain.sampleHeight(sx, sz);
+          if (profile.hasWater && sy < track.minElevationM - 0.8) continue;
+
+          const isVert = slot < 4;
+          bDummy.position.set(sx, s.position.y + (isVert ? 9.5 + bRng(i + side * 3) * 8.0 : 4.8), sz);
+          bDummy.rotation.set(0, baseYaw + (isVert ? 0 : Math.PI * 0.5), 0);
+          bDummy.scale.set(1, 1, 1);
+          bDummy.updateMatrix();
+          pool.pushMatrixScratch(`neonBlade:${slot}`, bDummy.matrix);
+        }
+      }
+
+      const neonMat = pool.getMaterial(
+        'prop:streetNeonSignMat',
+        () =>
+          new THREE.MeshStandardMaterial({
+            map: textures.neonSignAtlasMap,
+            emissiveMap: textures.neonSignAtlasMap,
+            emissive: 0xffffff,
+            emissiveIntensity: 1.45,
+            roughness: 0.25,
+          })
+      );
+      for (let sl = 0; sl < 8; sl++) {
+        commitInstancedScratch(pool, group, `im:neonBlade:${sl}`, makeNeonSliceGeo(sl, sl < 4), neonMat, `neonBlade:${sl}`);
+      }
+
+      const lampStep = Math.max(4, Math.floor(n / (deviceIsMobile ? 36 : 64)));
+      for (let i = 0; i < n; i += lampStep) {
+        if (bridgeMask[i]) continue;
+        const s = samples[i];
+        const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+        for (const side of [-1, 1] as const) {
+          const lat = side * (RUNOFF_HALF_WIDTH + 0.55);
+          const lx = s.position.x + s.right.x * lat;
+          const lz = s.position.z + s.right.z * lat;
+          if (terrain.sampleTrackDistance(lx, lz) < 9.5) continue;
+          const lampYaw = yaw + (side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+          bDummy.position.set(lx, s.position.y, lz);
+          bDummy.rotation.set(0, lampYaw, 0);
+          bDummy.scale.set(1, 1, 1);
+          bDummy.updateMatrix();
+          pool.pushMatrixScratch('streetLampPosts', bDummy.matrix);
+
+          bDummy.position.set(lx - s.right.x * side * 2.15, s.position.y + 7.25, lz - s.right.z * side * 2.15);
+          bDummy.updateMatrix();
+          pool.pushMatrixScratch('streetLampGlows', bDummy.matrix);
+        }
+      }
+      const lampPostGeo = pool.getGeometry('prop:urbanStreetLampPost', () => {
+        const pole = new THREE.CylinderGeometry(0.08, 0.12, 7.2, 6);
+        pole.translate(0, 3.6, 0);
+        const arm = new THREE.BoxGeometry(0.1, 0.12, 2.35);
+        arm.rotateX(-0.18);
+        arm.translate(0, 7.15, 1.12);
+        return mergeNonIndexed([pole, arm]);
+      });
+      const lampGlowGeo = pool.getGeometry('prop:urbanStreetLampHead', () => new THREE.BoxGeometry(0.32, 0.12, 0.72));
+      const lampPostMat = pool.getMaterial(
+        'prop:urbanStreetLampPostMat',
+        () => new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.3 })
+      );
+      const lampGlowMat = pool.getMaterial(
+        'prop:urbanStreetLampGlowMat',
+        () =>
+          new THREE.MeshStandardMaterial({
+            color: 0xfff3d6,
+            emissive: 0xffd599,
+            emissiveIntensity: 2.2,
+            roughness: 0.2,
+          })
+      );
+      commitInstancedScratch(pool, group, 'im:streetLampPosts', lampPostGeo, lampPostMat, 'streetLampPosts');
+      commitInstancedScratch(pool, group, 'im:streetLampGlows', lampGlowGeo, lampGlowMat, 'streetLampGlows');
+
+      for (const frac of [0.18, 0.52, 0.82]) {
+        const idx = Math.floor(n * frac);
+        if (bridgeMask[idx]) continue;
+        const gs = samples[idx];
+        if (Math.abs(gs.curvature) > 0.0045) continue;
+        const gYaw = Math.atan2(gs.tangent.x, gs.tangent.z);
+        bDummy.position.set(gs.position.x, gs.position.y, gs.position.z);
+        bDummy.rotation.set(0, gYaw, 0);
+        bDummy.scale.set(1, 1, 1);
+        bDummy.updateMatrix();
+        pool.pushMatrixScratch('streetSignalGantries', bDummy.matrix);
+        pool.pushMatrixScratch('streetSignalLights', bDummy.matrix);
+      }
+      if (pool.getMatrixScratch('streetSignalGantries').count > 0) {
+        const gArchGeo = pool.getGeometry('prop:urbanSignalGantry', () => {
+          const legL = new THREE.CylinderGeometry(0.14, 0.18, 6.2, 6);
+          legL.translate(-RUNOFF_HALF_WIDTH + 0.5, 3.1, 0);
+          const legR = new THREE.CylinderGeometry(0.14, 0.18, 6.2, 6);
+          legR.translate(RUNOFF_HALF_WIDTH - 0.5, 3.1, 0);
+          const beam = new THREE.BoxGeometry(RUNOFF_HALF_WIDTH * 2 - 0.6, 0.28, 0.28);
+          beam.translate(0, 6.1, 0);
+          const blueSign = new THREE.BoxGeometry(4.2, 0.95, 0.16);
+          blueSign.translate(-2.4, 5.95, 0.22);
+          return mergeNonIndexed([legL, legR, beam, blueSign]);
+        });
+        const gLightGeo = pool.getGeometry('prop:urbanSignalBulbs', () => {
+          const a = new THREE.BoxGeometry(0.32, 0.32, 0.28);
+          a.translate(1.8, 5.65, 0.22);
+          const b = new THREE.BoxGeometry(0.32, 0.32, 0.28);
+          b.translate(2.4, 5.65, 0.22);
+          return mergeNonIndexed([a, b]);
+        });
+        const gArchMat = pool.getMaterial(
+          'prop:urbanSignalGantryMat',
+          () => new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.42, metalness: 0.52 })
+        );
+        const gLightMat = pool.getMaterial(
+          'prop:urbanSignalLightMat',
+          () =>
+            new THREE.MeshStandardMaterial({
+              color: 0x34d399,
+              emissive: 0x10b981,
+              emissiveIntensity: 2.6,
+              roughness: 0.2,
+            })
+        );
+        commitInstancedScratch(pool, group, 'im:streetSignalGantries', gArchGeo, gArchMat, 'streetSignalGantries');
+        commitInstancedScratch(pool, group, 'im:streetSignalLights', gLightGeo, gLightMat, 'streetSignalLights');
+      }
     }
   }
 

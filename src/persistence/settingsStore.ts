@@ -15,60 +15,6 @@ const LEGACY_SETTINGS_KEY = 'jackrace_settings_v1';
 const RACE_CFG_KEY = 'jackrace_racecfg_v2';
 const LEGACY_RACE_CFG_KEY = 'jackrace_racecfg_v1';
 
-export const CAR_SETUP_PRESETS: { id: string; label: string; desc: string; setup: GameSettings['carSetup'] }[] = [
-  {
-    id: 'low-drag',
-    label: 'Monza Low Drag',
-    desc: 'Minimal wing drag, tall top gear & forward brake stability for 340+ km/h straights',
-    setup: {
-      frontWing: 12,
-      rearWing: 10,
-      rideHeightMm: 21,
-      brakeBiasPct: 58,
-      antiRollStiffness: 7,
-      diffLockPct: 74,
-      gearRatio: 'Tall',
-      ersMode: 'Attack',
-    },
-  },
-  {
-    id: 'balanced',
-    label: 'Balanced GP',
-    desc: 'All-round cornering load, neutral diff & steady tire preservation over full stints',
-    setup: { ...DEFAULT_CAR_SETUP },
-  },
-  {
-    id: 'high-df',
-    label: 'High Downforce',
-    desc: 'Max front/rear aero & short acceleration gears for tight hairpins or wet asphalt',
-    setup: {
-      frontWing: 44,
-      rearWing: 46,
-      rideHeightMm: 27,
-      brakeBiasPct: 54,
-      antiRollStiffness: 4,
-      diffLockPct: 58,
-      gearRatio: 'Short',
-      ersMode: 'Balanced',
-    },
-  },
-  {
-    id: 'quali',
-    label: 'Quali Hotlap',
-    desc: 'Low Venturi floor height, aggressive rear diff lock & maximum electric deployment',
-    setup: {
-      frontWing: 31,
-      rearWing: 27,
-      rideHeightMm: 19,
-      brakeBiasPct: 55,
-      antiRollStiffness: 9,
-      diffLockPct: 82,
-      gearRatio: 'Balanced',
-      ersMode: 'Quali',
-    },
-  },
-];
-
 export function loadSettings(): GameSettings {
   try {
     if (typeof localStorage === 'undefined') return structuredClone(DEFAULT_SETTINGS);

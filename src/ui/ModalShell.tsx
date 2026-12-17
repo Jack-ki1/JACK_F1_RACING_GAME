@@ -17,7 +17,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   onClose,
   closeDisabled = false,
   maxWidthClass = 'max-w-[900px]',
-  backdropClass = 'bg-black/62',
+  backdropClass = 'bg-slate-900/35 backdrop-blur-[3px]',
   children,
 }) => {
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -87,7 +87,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`gorace-glass rounded-[20px] sm:rounded-[24px] w-full ${maxWidthClass} max-h-[94dvh] flex flex-col overflow-hidden text-[#1a1d20] shadow-2xl focus:outline-none`}
+        className={`gorace-glass rounded-2xl w-full ${maxWidthClass} max-h-[94dvh] flex flex-col overflow-hidden text-[#0f172a] shadow-2xl focus:outline-none`}
       >
         {children}
       </div>

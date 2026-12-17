@@ -9,7 +9,7 @@ import {
   chooseSeededStartCompound,
   RivalDriverTraits,
 } from '../rivals/PitStrategyPlanner';
-import { VehicleAuthoritativeState } from '../domain/vehicleState';
+import { cloneVehicleState, VehicleAuthoritativeState } from '../domain/vehicleState';
 import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { RaceControl } from '../simulation/RaceControl';
 import { TrackEvolutionField } from '../simulation/TrackEvolution';
@@ -19,6 +19,8 @@ import {
   stepVehicleDynamics,
 } from '../simulation/VehicleModel';
 import { getCarEraSpec } from '../data/cars';
+import { resolvePitCorridorEnvelope } from '../simulation/WheelContact';
+import { interpolateTrackSample } from '../track/TrackAssetSchema';
 import { getCircuitVenueProfile } from './terrainBuilder';
 import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
@@ -33,7 +35,7 @@ import {
 } from '../types/racing';
 import { TrafficWakeContext } from './carPhysics';
 import { F1CarRig } from './f1CarBuilder';
-import { createGlbF1CarRig, hasGlbAssetForEra } from './glbCarRig';
+import { createGlbF1CarRig, hasGlbAssetForEra, preloadCarGlb } from './glbCarRig';
 import { ProceduralTexturePack } from './proceduralTextures';
 import { createVehicleRig } from './supercarBuilder';
 
@@ -95,11 +97,51 @@ export class RivalFieldManager {
   private totalLaps = 5;
   private sessionSeed = 2026;
   private eraLoadSeq = 0;
+  private glbUpgradedEra: CarEraId | null = null;
+  private glbUpgradePendingEra: CarEraId | null = null;
+  private readonly deferGlbUpgrade: boolean;
   private disposed = false;
   private readonly allCarsScratch: VehicleAuthoritativeState[] = [];
+  private safetyCarRig: F1CarRig;
+  private safetyCarLightGeo: THREE.BoxGeometry;
+  private safetyCarAmberMat: THREE.MeshBasicMaterial;
+  private safetyCarGreenMat: THREE.MeshBasicMaterial;
+  private safetyCarLightLeft: THREE.Mesh;
+  private safetyCarLightRight: THREE.Mesh;
+  private safetyCarActive = false;
+  private safetyCarS = 0;
+  private safetyCarSpeedMs = 40;
+  private safetyCarWheelSpin = 0;
+  private safetyCarStrobeSec = 0;
 
-  constructor(textures: ProceduralTexturePack, initialEra: CarEraId = '2026', maxAnisotropy = 8) {
+  constructor(
+    textures: ProceduralTexturePack,
+    initialEra: CarEraId = '2026',
+    maxAnisotropy = 8,
+    deferGlbUpgrade = false
+  ) {
     this.currentEra = initialEra;
+    this.deferGlbUpgrade = deferGlbUpgrade;
+    this.safetyCarRig = createVehicleRig(
+      'valkyrie',
+      { id: 'official-sc', name: 'Safety Car', primary: '#cbd5e1', secondary: '#0f172a', accent: '#a3e635' },
+      textures,
+      false,
+      'SC',
+      true,
+      99
+    );
+    this.safetyCarLightGeo = new THREE.BoxGeometry(0.32, 0.09, 0.22);
+    this.safetyCarAmberMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+    this.safetyCarGreenMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    this.safetyCarLightLeft = new THREE.Mesh(this.safetyCarLightGeo, this.safetyCarAmberMat);
+    this.safetyCarLightLeft.position.set(-0.18, 1.12, -0.05);
+    this.safetyCarLightRight = new THREE.Mesh(this.safetyCarLightGeo, this.safetyCarGreenMat);
+    this.safetyCarLightRight.position.set(0.18, 1.12, -0.05);
+    this.safetyCarRig.group.add(this.safetyCarLightLeft, this.safetyCarLightRight);
+    this.safetyCarRig.group.visible = false;
+    this.group.add(this.safetyCarRig.group);
+
     RIVAL_ROSTER.forEach((spec, idx) => {
       const rig = createVehicleRig(
         initialEra,
@@ -124,7 +166,15 @@ export class RivalFieldManager {
         forward: new THREE.Vector3(0, 0, 1),
       });
     });
-    void this.upgradeRivalsToGlb(initialEra, textures, maxAnisotropy);
+    if (!deferGlbUpgrade) {
+      void this.upgradeRivalsToGlb(initialEra, textures, maxAnisotropy);
+    }
+  }
+
+  public ensureGlbRivalsLoaded(textures: ProceduralTexturePack, maxAnisotropy = 8): void {
+    if (this.disposed) return;
+    if (this.glbUpgradedEra === this.currentEra || this.glbUpgradePendingEra === this.currentEra) return;
+    void this.upgradeRivalsToGlb(this.currentEra, textures, maxAnisotropy);
   }
 
   private async upgradeRivalsToGlb(
@@ -134,37 +184,60 @@ export class RivalFieldManager {
   ): Promise<void> {
     if (!hasGlbAssetForEra(eraId)) return;
     const seq = ++this.eraLoadSeq;
+    this.glbUpgradePendingEra = eraId;
     try {
-      const glbRigs = await Promise.all(
-        this.rivals.map((r, idx) =>
-          createGlbF1CarRig(
-            r.spec.livery,
-            textures,
-            eraId,
-            maxAnisotropy,
-            true,
-            String((idx + 2) * 3)
+      await preloadCarGlb(eraId, eraId === '2026' ? 'lod1' : 'lod0');
+      if (this.disposed || seq !== this.eraLoadSeq || this.currentEra !== eraId) return;
+
+      const BATCH_SIZE = 2;
+      for (let start = 0; start < this.rivals.length; start += BATCH_SIZE) {
+        const end = Math.min(this.rivals.length, start + BATCH_SIZE);
+        const batchIndices: number[] = [];
+        for (let i = start; i < end; i++) batchIndices.push(i);
+
+        const batchRigs = await Promise.all(
+          batchIndices.map((idx) =>
+            createGlbF1CarRig(
+              this.rivals[idx].spec.livery,
+              textures,
+              eraId,
+              maxAnisotropy,
+              true,
+              String((idx + 2) * 3)
+            )
           )
-        )
-      );
-      if (this.disposed || seq !== this.eraLoadSeq || this.currentEra !== eraId) {
-        glbRigs.forEach((rig) => rig.dispose());
-        return;
-      }
-      this.rivals.forEach((r, idx) => {
-        const nextRig = glbRigs[idx];
-        nextRig.group.position.copy(r.rig.group.position);
-        nextRig.group.quaternion.copy(r.rig.group.quaternion);
-        this.group.remove(r.rig.group);
-        r.rig.dispose();
-        r.rig = nextRig;
-        this.group.add(nextRig.group);
-        if (this.track && r.vehicle) {
-          this.syncRivalVisual(r, this.track, 1, 0, false);
+        );
+        if (this.disposed || seq !== this.eraLoadSeq || this.currentEra !== eraId) {
+          batchRigs.forEach((rig) => rig.dispose());
+          return;
         }
-      });
+        batchIndices.forEach((idx, bi) => {
+          const r = this.rivals[idx];
+          const nextRig = batchRigs[bi];
+          nextRig.group.position.copy(r.rig.group.position);
+          nextRig.group.quaternion.copy(r.rig.group.quaternion);
+          this.group.remove(r.rig.group);
+          r.rig.dispose();
+          r.rig = nextRig;
+          this.group.add(nextRig.group);
+          if (this.track && r.vehicle) {
+            this.syncRivalVisual(r, this.track, 1, 0, false);
+          }
+        });
+
+        if (end < this.rivals.length) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+      }
+      if (!this.disposed && seq === this.eraLoadSeq && this.currentEra === eraId) {
+        this.glbUpgradedEra = eraId;
+      }
     } catch {
       // Keep procedural rig if GLB fails
+    } finally {
+      if (this.glbUpgradePendingEra === eraId) {
+        this.glbUpgradePendingEra = null;
+      }
     }
   }
 
@@ -175,6 +248,8 @@ export class RivalFieldManager {
   public setEra(eraId: CarEraId, textures: ProceduralTexturePack, maxAnisotropy = 8): void {
     if (eraId === this.currentEra) return;
     this.currentEra = eraId;
+    this.glbUpgradedEra = null;
+    this.glbUpgradePendingEra = null;
     this.rivals.forEach((r, idx) => {
       this.group.remove(r.rig.group);
       r.rig.dispose();
@@ -196,7 +271,9 @@ export class RivalFieldManager {
         this.syncRivalVisual(r, this.track, 1, 0, false);
       }
     });
-    void this.upgradeRivalsToGlb(eraId, textures, maxAnisotropy);
+    if (!this.deferGlbUpgrade || this.group.visible) {
+      void this.upgradeRivalsToGlb(eraId, textures, maxAnisotropy);
+    }
   }
 
   public setVisible(visible: boolean): void {
@@ -262,6 +339,58 @@ export class RivalFieldManager {
       this.syncRivalVisual(r, track, 1, 0, false);
       slot++;
     }
+    this.safetyCarActive = false;
+    this.safetyCarRig.group.visible = false;
+    this.safetyCarS = 28 % track.totalLength;
+  }
+
+  public getFlashbackSnapshot() {
+    return {
+      rivals: this.rivals.map((r) => ({
+        vehicle: r.vehicle ? cloneVehicleState(r.vehicle) : null,
+        memory: r.memory
+          ? {
+              mistakeTimerSec: r.memory.mistakeTimerSec,
+              mistakeCooldownSec: r.memory.mistakeCooldownSec,
+              lastDecisionStep: r.memory.lastDecisionStep,
+              cachedCmd: { ...r.memory.cachedCmd },
+            }
+          : null,
+        wheelSpin: r.wheelSpin,
+        steerVisual: r.steerVisual,
+      })),
+      safetyCarActive: this.safetyCarActive,
+      safetyCarS: this.safetyCarS,
+      safetyCarSpeedMs: this.safetyCarSpeedMs,
+      safetyCarWheelSpin: this.safetyCarWheelSpin,
+      safetyCarStrobeSec: this.safetyCarStrobeSec,
+    };
+  }
+
+  public restoreFlashbackSnapshot(
+    snap: ReturnType<RivalFieldManager['getFlashbackSnapshot']>
+  ): void {
+    for (let i = 0; i < this.rivals.length; i++) {
+      const src = snap.rivals[i];
+      if (!src) continue;
+      if (src.vehicle) this.rivals[i].vehicle = cloneVehicleState(src.vehicle);
+      if (src.memory) {
+        this.rivals[i].memory = {
+          mistakeTimerSec: src.memory.mistakeTimerSec,
+          mistakeCooldownSec: src.memory.mistakeCooldownSec,
+          lastDecisionStep: src.memory.lastDecisionStep,
+          cachedCmd: { ...src.memory.cachedCmd },
+        };
+      }
+      this.rivals[i].wheelSpin = src.wheelSpin;
+      this.rivals[i].steerVisual = src.steerVisual;
+    }
+    this.safetyCarActive = snap.safetyCarActive;
+    this.safetyCarS = snap.safetyCarS;
+    this.safetyCarSpeedMs = snap.safetyCarSpeedMs;
+    this.safetyCarWheelSpin = snap.safetyCarWheelSpin;
+    this.safetyCarStrobeSec = snap.safetyCarStrobeSec;
+    this.safetyCarRig.group.visible = snap.safetyCarActive;
   }
 
   public computePlayerTrafficWake(
@@ -370,11 +499,25 @@ export class RivalFieldManager {
         seed: this.sessionSeed,
       });
 
-      if (cmd.pitRequest && !v.pitting && v.s > track.totalLength * 0.94) {
-        v.inPitLane = true;
-        if (v.s > track.totalLength * 0.975) {
-          v.pitting = true;
-          v.pitTimerSec = 2.4;
+      if (cmd.pitRequest && !v.pitting) {
+        const pitEnv = track.design
+          ? resolvePitCorridorEnvelope(track.design, v.s, track.totalLength, v.lateralOffsetM)
+          : null;
+        if (pitEnv) {
+          if (pitEnv.isInsidePitCorridor) {
+            v.inPitLane = true;
+          }
+          if (pitEnv.isAtPitBox) {
+            v.inPitLane = true;
+            v.pitting = true;
+            v.pitTimerSec = 2.4;
+          }
+        } else if (v.s > track.totalLength * 0.94) {
+          v.inPitLane = true;
+          if (v.s > track.totalLength * 0.975) {
+            v.pitting = true;
+            v.pitTimerSec = 2.4;
+          }
         }
       }
 
@@ -435,6 +578,32 @@ export class RivalFieldManager {
       r.wheelSpin += (v.forwardSpeedMs / wheelRad) * dt;
       r.steerVisual = THREE.MathUtils.clamp(cmd.steer * 0.3, -0.32, 0.32);
     }
+
+    // Physical Safety Car pacing ahead of race leader under SC neutralization
+    if (flagState === 'SC' && canMove) {
+      let leader = playerVehicle;
+      for (let i = 0; i < allCars.length; i++) {
+        if (!allCars[i].pitting && allCars[i].totalDistance > leader.totalDistance) {
+          leader = allCars[i];
+        }
+      }
+      if (!this.safetyCarActive) {
+        this.safetyCarActive = true;
+        this.safetyCarS = (leader.s + 26) % track.totalLength;
+        this.safetyCarSpeedMs = 40;
+      }
+      let leadGap = this.safetyCarS - leader.s;
+      if (leadGap < -track.totalLength * 0.5) leadGap += track.totalLength;
+      if (leadGap > track.totalLength * 0.5) leadGap -= track.totalLength;
+      const desiredLead = 26;
+      const targetScSpeed = THREE.MathUtils.clamp(40 + (desiredLead - leadGap) * 0.45, 34, 46);
+      this.safetyCarSpeedMs += (targetScSpeed - this.safetyCarSpeedMs) * Math.min(1, dt * 3);
+      this.safetyCarS = (this.safetyCarS + this.safetyCarSpeedMs * dt) % track.totalLength;
+      this.safetyCarWheelSpin += (this.safetyCarSpeedMs / 0.34) * dt;
+      this.safetyCarStrobeSec += dt;
+    } else {
+      this.safetyCarActive = false;
+    }
   }
 
   public syncVisuals(alpha: number, nightFactor: number, rainBlink: boolean): void {
@@ -442,6 +611,42 @@ export class RivalFieldManager {
     for (let i = 0; i < this.rivals.length; i++) {
       this.syncRivalVisual(this.rivals[i], this.track, alpha, nightFactor, rainBlink);
     }
+    this.syncSafetyCarVisual(this.track, nightFactor, rainBlink);
+  }
+
+  private syncSafetyCarVisual(track: TrackData, nightFactor: number, rainBlink: boolean): void {
+    this.safetyCarRig.group.visible = this.safetyCarActive;
+    if (!this.safetyCarActive) return;
+
+    const scPos = { x: 0, y: 0, z: 0 };
+    const scTan = { x: 0, y: 0, z: 1 };
+    const scRight = { x: 1, y: 0, z: 0 };
+    interpolateTrackSample(track, this.safetyCarS, scPos, scTan, scRight);
+    const up = _vNormal.crossVectors(
+      _vFwd.set(scTan.x, scTan.y, scTan.z),
+      _alignedFwd.set(scRight.x, scRight.y, scRight.z)
+    ).normalize();
+    _vFwd.set(scTan.x, scTan.y, scTan.z).normalize();
+    _alignedFwd.crossVectors(up, _vFwd).normalize();
+    _lookMat.makeBasis(_alignedFwd, up, _vFwd);
+
+    this.safetyCarRig.group.position.set(scPos.x, scPos.y + 0.03, scPos.z);
+    this.safetyCarRig.group.quaternion.setFromRotationMatrix(_lookMat);
+
+    const flashLeft = Math.floor(this.safetyCarStrobeSec * 6.5) % 2 === 0;
+    this.safetyCarAmberMat.color.setHex(flashLeft ? 0xf59e0b : 0x451a03);
+    this.safetyCarGreenMat.color.setHex(flashLeft ? 0x052e16 : 0x22c55e);
+
+    this.safetyCarRig.updateVisuals(
+      this.safetyCarWheelSpin,
+      0,
+      false,
+      nightFactor,
+      0,
+      0,
+      false,
+      rainBlink
+    );
   }
 
   private syncRivalVisual(
@@ -585,6 +790,10 @@ export class RivalFieldManager {
   public dispose(): void {
     this.disposed = true;
     ++this.eraLoadSeq;
+    this.safetyCarRig.dispose();
+    this.safetyCarLightGeo.dispose();
+    this.safetyCarAmberMat.dispose();
+    this.safetyCarGreenMat.dispose();
     for (const r of this.rivals) {
       r.rig.dispose();
     }

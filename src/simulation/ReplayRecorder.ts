@@ -95,6 +95,14 @@ export class ReplayRecorder {
     this.bookmarks.push({ simTimeMs, label, cameraMode });
   }
 
+  public truncateAfter(simTimeMs: number): void {
+    this.frames = this.frames.filter((f) => f.simTimeMs <= simTimeMs);
+    this.incidents = this.incidents.filter((inc) => inc.simTimeMs <= simTimeMs);
+    this.bookmarks = this.bookmarks.filter((bm) => bm.simTimeMs <= simTimeMs);
+    this.lastSampleSimMs =
+      this.frames.length > 0 ? this.frames[this.frames.length - 1].simTimeMs : -1000;
+  }
+
   public getFrameAtTime(simTimeMs: number): ReplayFrame | null {
     if (this.frames.length === 0) return null;
     if (simTimeMs <= this.frames[0].simTimeMs) return this.frames[0];

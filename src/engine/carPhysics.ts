@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { getCarEraSpec, getCarVariantSpec } from '../data/cars';
 import { interpolateTraceElapsedMs, resampleLapTrace } from '../domain/lapTelemetryTrace';
-import { advanceLapTiming, createInitialTimingState, LapTimingState } from '../domain/timing';
+import { advanceLapTiming, cloneTimingState, createInitialTimingState, LapTimingState } from '../domain/timing';
 import { getEraRuleset } from '../domain/rulesets';
-import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehicleState';
-import { loadGarageCondition } from '../persistence/garageStore';
+import { cloneVehicleState, DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehicleState';
+import { getCarUpgradeModifiers, loadGarageCondition } from '../persistence/garageStore';
 import { loadLapRecord, saveLapRecord } from '../persistence/lapStore';
 import { DEFAULT_CAR_SETUP } from '../persistence/settingsStore';
 import { FIXED_DT } from '../simulation/SimulationClock';
@@ -12,6 +12,7 @@ import { DEFAULT_HANDLING_TUNING, HandlingTuning } from '../simulation/HandlingT
 import { RaceControl } from '../simulation/RaceControl';
 import { TrackEvolutionField } from '../simulation/TrackEvolution';
 import { createVehicleState, getInterpolatedPose, stepVehicleDynamics } from '../simulation/VehicleModel';
+import { resolvePitCorridorEnvelope } from '../simulation/WheelContact';
 import { TrackSpatialIndex } from '../track/TrackSpatialIndex';
 import {
   AssistLevel,
@@ -119,6 +120,15 @@ export class F1PhysicsController {
   public tirePeakWindowPct = 92;
   public dirtyAirLossPct = 0;
   public slipstreamGainKmh = 0;
+  public activeAeroMode: 'Z' | 'X' = 'Z';
+  public aquaplaningNorm = 0;
+  public tireBands: {
+    frontAvg: [number, number, number];
+    rearAvg: [number, number, number];
+  } = {
+    frontAvg: [72, 72, 72],
+    rearAvg: [74, 74, 74],
+  };
   public aeroBalancePct = 41.5;
   public floorStallActive = false;
   public peakBrakeTempC = 260;
@@ -307,6 +317,67 @@ export class F1PhysicsController {
     this.vehicle.z += dz;
   }
 
+  public getFlashbackSnapshot() {
+    return {
+      vehicle: cloneVehicleState(this.vehicle),
+      timing: cloneTimingState(this.timing),
+      wheelSpinAngle: this.wheelSpinAngle,
+      steerAngle: this.steerAngle,
+      smoothedSteerInput: this.smoothedSteerInput,
+      drsManualOpen: this.drsManualOpen,
+      lastDrsToggle: this.lastDrsToggle,
+      offTrackTimer: this.offTrackTimer,
+      topSpeedKmh: this.topSpeedKmh,
+      completedLapTrigger: this.completedLapTrigger,
+      totalRaceMs: this.totalRaceMs,
+      raceFinished: this.raceFinished,
+      raceFinishTimeMs: this.raceFinishTimeMs,
+      lastLapTraceCount: this.currentLapTrace.length,
+      ghostFrameCount: this.currentGhostRecording.length,
+      lastTraceSampleT: this.lastTraceSampleT,
+      ghostRecordTimer: this.ghostRecordTimer,
+    };
+  }
+
+  public restoreFlashbackSnapshot(
+    snap: ReturnType<F1PhysicsController['getFlashbackSnapshot']>,
+    invalidateLap = false
+  ): void {
+    this.vehicle = cloneVehicleState(snap.vehicle);
+    this.timing = cloneTimingState(snap.timing);
+    if (invalidateLap) {
+      this.timing.lapInvalid = true;
+    }
+    this.isOutLap = this.timing.isOutLap;
+    this.lapNumber = this.timing.lapNumber;
+    this.currentLapMs = this.timing.currentLapMs;
+    this.lastLapMs = this.timing.lastLapMs;
+    this.lapInvalid = this.timing.lapInvalid;
+    for (let i = 0; i < 3; i++) {
+      this.sectors[i] = { ...this.timing.sectors[i] };
+    }
+    this.wheelSpinAngle = snap.wheelSpinAngle;
+    this.steerAngle = snap.steerAngle;
+    this.smoothedSteerInput = snap.smoothedSteerInput;
+    this.drsManualOpen = snap.drsManualOpen;
+    this.lastDrsToggle = snap.lastDrsToggle;
+    this.offTrackTimer = snap.offTrackTimer;
+    this.topSpeedKmh = snap.topSpeedKmh;
+    this.completedLapTrigger = snap.completedLapTrigger;
+    this.totalRaceMs = snap.totalRaceMs;
+    this.raceFinished = snap.raceFinished;
+    this.raceFinishTimeMs = snap.raceFinishTimeMs;
+    if (this.currentLapTrace.length > snap.lastLapTraceCount) {
+      this.currentLapTrace.length = snap.lastLapTraceCount;
+    }
+    if (this.currentGhostRecording.length > snap.ghostFrameCount) {
+      this.currentGhostRecording.length = snap.ghostFrameCount;
+    }
+    this.lastTraceSampleT = snap.lastTraceSampleT;
+    this.ghostRecordTimer = snap.ghostRecordTimer;
+    this.syncVisualPose(1);
+  }
+
   /**
    * Advances one fixed deterministic simulation step (1/120s).
    */
@@ -341,8 +412,14 @@ export class F1PhysicsController {
     this.currentGradePct = sample.grade * 100;
 
     const distFromSf = Math.min(this.vehicle.progressT, 1 - this.vehicle.progressT) * this.track.totalLength;
+    const pitEnv = this.track.design
+      ? resolvePitCorridorEnvelope(this.track.design, this.vehicle.s, this.track.totalLength, this.vehicle.lateralOffsetM)
+      : null;
+    const inOrNearPitZone = pitEnv
+      ? pitEnv.isInsidePitCorridor || (pitEnv.inPitWindow && Math.abs(this.vehicle.lateralOffsetM) > 3.2) || distFromSf < 55
+      : distFromSf < 95;
     this.canPitHere =
-      (distFromSf < 95 || this.vehicle.inPitLane) && Math.abs(this.vehicle.forwardSpeedMs) * 3.6 < 145;
+      (inOrNearPitZone || this.vehicle.inPitLane) && Math.abs(this.vehicle.forwardSpeedMs) * 3.6 < 145;
 
     if (!canMove) {
       // Allow clutch/engine revving before lights out, only launching if jump-start threshold tripped
@@ -443,6 +520,7 @@ export class F1PhysicsController {
 
     const variantSpec = getCarVariantSpec(this.carEra, this.carVariantId);
     const garage = loadGarageCondition(this.carEra);
+    const upgrades = getCarUpgradeModifiers(this.carEra);
     const aeroHealth =
       (0.76 + 0.24 * (garage.frontAero / 100)) *
       (0.82 + 0.18 * (garage.rearWing / 100)) *
@@ -468,10 +546,13 @@ export class F1PhysicsController {
         inDrsZone,
         drsEligible,
         pitSpeedLimitMs: (raceControl?.state.pitSpeedLimitKmh ?? 80) / 3.6,
-        downforceBias: (variantSpec?.downforceBias ?? 1.0) * aeroHealth,
+        downforceBias: (variantSpec?.downforceBias ?? 1.0) * aeroHealth * upgrades.aeroDownforceMul,
+        aeroDragScale: upgrades.aeroDragMul,
+        powertrainScale: upgrades.powertrainMul,
+        tireWearScale: upgrades.tireWearMul,
         speedBonusKmh: (variantSpec?.speedBonusKmh ?? 0) - (1 - powerHealth) * 28,
         mechanicalGripScale: 0.84 + 0.16 * (garage.tires / 100) * (0.92 + 0.08 * (garage.suspension / 100)),
-        brakeForceScale: 0.78 + 0.22 * (garage.brakes / 100),
+        brakeForceScale: (0.78 + 0.22 * (garage.brakes / 100)) * upgrades.brakeTorqueMul,
         handlingTuning: this.handlingTuning,
         biome: getCircuitVenueProfile(this.track.circuit).biome,
       },
@@ -719,6 +800,18 @@ export class F1PhysicsController {
     this.tireTempC = Math.round(this.vehicle.tireTempC);
     this.dirtyAirLossPct = this.vehicle.dirtyAirLossPct;
     this.slipstreamGainKmh = this.vehicle.slipstreamGainKmh;
+    this.activeAeroMode = this.vehicle.activeAeroMode ?? 'Z';
+    this.aquaplaningNorm = this.vehicle.aquaplaningNorm ?? 0;
+    const fl = this.vehicle.wheels[0];
+    const fr = this.vehicle.wheels[1];
+    const rl = this.vehicle.wheels[2];
+    const rr = this.vehicle.wheels[3];
+    this.tireBands.frontAvg[0] = Math.round(((fl.innerTempC ?? fl.tempC) + (fr.innerTempC ?? fr.tempC)) * 0.5);
+    this.tireBands.frontAvg[1] = Math.round(((fl.midTempC ?? fl.tempC) + (fr.midTempC ?? fr.tempC)) * 0.5);
+    this.tireBands.frontAvg[2] = Math.round(((fl.outerTempC ?? fl.tempC) + (fr.outerTempC ?? fr.tempC)) * 0.5);
+    this.tireBands.rearAvg[0] = Math.round(((rl.innerTempC ?? rl.tempC) + (rr.innerTempC ?? rr.tempC)) * 0.5);
+    this.tireBands.rearAvg[1] = Math.round(((rl.midTempC ?? rl.tempC) + (rr.midTempC ?? rr.tempC)) * 0.5);
+    this.tireBands.rearAvg[2] = Math.round(((rl.outerTempC ?? rl.tempC) + (rr.outerTempC ?? rr.tempC)) * 0.5);
     this.aeroBalancePct = this.vehicle.aeroBalancePct;
     this.floorStallActive = this.vehicle.floorStallFactor > 0.25;
     this.peakBrakeTempC = this.vehicle.peakBrakeTempC;
@@ -726,7 +819,7 @@ export class F1PhysicsController {
     this.pitting = this.vehicle.pitting;
     this.pitTimerSec = this.vehicle.pitTimerSec;
     this.pitStopCount = this.vehicle.pitStopCount;
-    this.pitLimiterActive = false;
+    this.pitLimiterActive = this.vehicle.pitLimiterActive;
     this.progressT = this.vehicle.progressT;
     this.lastLatOffsetM = this.vehicle.lateralOffsetM;
     this.totalDistanceMeters = this.vehicle.totalDistance;

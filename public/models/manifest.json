@@ -1,6 +1,6 @@
 {
-  "lod0": null,
-  "lod1": null,
-  "lod2": null,
-  "fallback": "/models/car_model.glb"
+  "lod0": "/models/car_own_ip_lod0.glb",
+  "lod1": "/models/car_own_ip_lod1.glb",
+  "lod2": "/models/car_own_ip_lod2.glb",
+  "fallback": "/models/car_own_ip_lod0.glb"
 }

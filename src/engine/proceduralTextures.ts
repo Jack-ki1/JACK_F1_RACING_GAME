@@ -48,6 +48,7 @@ export interface ProceduralTexturePack {
   pitBuildingMap: THREE.CanvasTexture;
   cityFacadeMap: THREE.CanvasTexture;
   historicFacadeMap: THREE.CanvasTexture;
+  neonSignAtlasMap: THREE.CanvasTexture;
   tireSidewallMap: THREE.CanvasTexture;
   tireGroovedMap: THREE.CanvasTexture;
   board200Map: THREE.CanvasTexture;
@@ -724,39 +725,21 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const chevronMap = register(new THREE.CanvasTexture(chevCanvas), true, 1, 1);
 
-  // 3e. Dark Anti-Skid Charcoal Asphalt Runoff Apron with Restrained FIA Friction Chevrons & Rubber Skid Marks
+  // 3e. Neutral High-Grip FIA Asphalt Aggregate Base for Multi-Band Painted Runoff Shader
   const roSize = compact ? 128 : 256;
   const roScale = roSize / 256;
   const [runoffCanvas, roctx] = makeCanvas(roSize, roSize);
-  roctx.fillStyle = '#1e222a';
+  roctx.fillStyle = '#d6dae0';
   roctx.fillRect(0, 0, roSize, roSize);
   const roGrad = roctx.createLinearGradient(0, 0, roSize, 0);
-  roGrad.addColorStop(0, 'rgba(10, 12, 16, 0.42)');
-  roGrad.addColorStop(0.5, 'rgba(30, 34, 42, 0.12)');
-  roGrad.addColorStop(1, 'rgba(12, 14, 18, 0.36)');
+  roGrad.addColorStop(0, 'rgba(18, 22, 28, 0.16)');
+  roGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.04)');
+  roGrad.addColorStop(1, 'rgba(18, 22, 28, 0.18)');
   roctx.fillStyle = roGrad;
   roctx.fillRect(0, 0, roSize, roSize);
 
-  // Restrained FIA slate-blue & motorsport crimson outer deceleration chevrons (not rainbow stripes!)
-  const roStep = Math.round(52 * roScale);
-  for (let i = -roSize; i < roSize * 2; i += roStep) {
-    const bandIdx = Math.floor(i / roStep);
-    roctx.fillStyle =
-      (bandIdx & 1) === 0
-        ? 'rgba(37, 99, 235, 0.44)'
-        : 'rgba(185, 28, 28, 0.44)';
-    roctx.beginPath();
-    roctx.moveTo(roSize * 0.28, i);
-    roctx.lineTo(roSize * 0.94, i + 96 * roScale);
-    roctx.lineTo(roSize * 0.94, i + 114 * roScale);
-    roctx.lineTo(roSize * 0.28, i + 18 * roScale);
-    roctx.closePath();
-    roctx.fill();
-  }
-  // Inner drainage channel slot + curved rubber recovery skid marks
-  roctx.fillStyle = 'rgba(10, 12, 16, 0.62)';
-  roctx.fillRect(Math.round(8 * roScale), 0, Math.max(2, Math.round(5 * roScale)), roSize);
-  roctx.strokeStyle = 'rgba(9, 10, 14, 0.42)';
+  // Subtle curved rubber recovery skid marks + surface aggregate speckle
+  roctx.strokeStyle = 'rgba(28, 32, 38, 0.22)';
   roctx.lineWidth = Math.max(2, Math.round(4 * roScale));
   for (let rIdx = 0; rIdx < 3; rIdx++) {
     roctx.beginPath();
@@ -766,9 +749,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const roImg = roctx.getImageData(0, 0, roSize, roSize);
   const roData = roImg.data;
-  const roCount = compact ? 1800 : 6200;
+  const roCount = compact ? 2400 : 7800;
   for (let i = 0; i < roCount; i++) {
-    const shade = (i & 1) === 0 ? 16 : 210;
+    const shade = (i & 1) === 0 ? 155 : 244;
     splatPixelLut(
       roData,
       roSize,
@@ -778,7 +761,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       shade,
       shade,
       shade,
-      24
+      36
     );
   }
   roctx.putImageData(roImg, 0, 0);
@@ -1306,29 +1289,91 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
   const pitBuildingMap = register(new THREE.CanvasTexture(pitCanvas), true, 3, 1);
 
-  // 7b. Modern GTA-Style Glass Curtain-Wall High-Rise Skyscraper Facade
-  const [cityCanvas, cictx] = makeCanvas(256, 512);
-  fillGrad(cictx, 0, 0, 0, 512, 0, 0, 256, 512, [[0, '#0f172a'], [0.5, '#172336'], [1, '#1e293b']]);
+  // 7b. Modern Metropolitan Curtain-Wall High-Rise Facade with Illuminated Storefront Arcades
+  const cfW = compact ? 256 : 512;
+  const cfH = compact ? 512 : 1024;
+  const cs = cfW / 256;
+  const [cityCanvas, cictx] = makeCanvas(cfW, cfH);
+  fillGrad(cictx, 0, 0, 0, cfH, 0, 0, cfW, cfH, [[0, '#0b1220'], [0.55, '#131d2f'], [0.84, '#1b2638'], [1, '#0f172a']]);
   cictx.fillStyle = '#38bdf8';
-  cictx.fillRect(0, 0, 256, 4);
+  cictx.fillRect(0, 0, cfW, Math.round(5 * cs));
 
-  for (let y = 10; y < 502; y += 18) {
-    cictx.fillStyle = '#090e1a';
-    cictx.fillRect(0, y + 13, 256, 5);
-    const floorLitBias = lutNext() * 0.25;
-    for (let x = 8; x < 248; x += 22) {
-      const lit = lutNext() + floorLitBias > 0.44;
-      cictx.fillStyle = lit
-        ? lutNext() > 0.52
-          ? 'rgba(254, 215, 140, 0.72)'
-          : 'rgba(147, 213, 250, 0.74)'
-        : 'rgba(30, 48, 72, 0.65)';
-      cictx.fillRect(x, y, 16, 12);
-      cictx.fillStyle = 'rgba(255,255,255,0.14)';
-      cictx.fillRect(x, y, 16, 2);
+  // Upper residential/office curtain wall grid with architectural concrete mullions & interior light glow
+  for (let y = 12 * cs; y < 414 * cs; y += 18 * cs) {
+    cictx.fillStyle = '#090e18';
+    cictx.fillRect(0, y + 13 * cs, cfW, 5 * cs);
+    const floorLitBias = lutNext() * 0.28;
+    for (let x = 8 * cs; x < 248 * cs; x += 22 * cs) {
+      const rWin = lutNext() + floorLitBias;
+      cictx.fillStyle =
+        rWin > 0.62
+          ? 'rgba(254, 224, 152, 0.84)'
+          : rWin > 0.44
+            ? 'rgba(125, 211, 252, 0.78)'
+            : rWin > 0.34
+              ? 'rgba(244, 114, 182, 0.42)'
+              : 'rgba(22, 36, 56, 0.82)';
+      cictx.fillRect(x, y, 16 * cs, 12 * cs);
+      cictx.fillStyle = 'rgba(255,255,255,0.16)';
+      cictx.fillRect(x, y, 16 * cs, 2 * cs);
+    }
+  }
+  // Illuminated Ground-Floor Storefronts & Shop Awning Signs (Bottom 18%)
+  const storeY = Math.round(420 * cs);
+  cictx.fillStyle = '#0b101b';
+  cictx.fillRect(0, storeY, cfW, cfH - storeY);
+  const storeBands = [
+    { x: 6, w: 76, bg: '#dc2626', fg: '#ffffff', label: '北斗工業' },
+    { x: 88, w: 78, bg: '#0284c7', fg: '#e0f2fe', label: 'VAULT 24H' },
+    { x: 172, w: 78, bg: '#0f766e', fg: '#ffffff', label: '港カフェ' },
+  ];
+  for (const st of storeBands) {
+    cictx.fillStyle = st.bg;
+    cictx.fillRect(st.x * cs, storeY + 4 * cs, st.w * cs, 20 * cs);
+    drawText(cictx, st.label, (st.x + st.w * 0.5) * cs, storeY + 14 * cs, st.fg, `900 ${Math.round(10 * cs)}px "Inter", sans-serif`);
+    cictx.fillStyle = 'rgba(254, 243, 199, 0.86)';
+    cictx.fillRect((st.x + 4) * cs, storeY + 28 * cs, (st.w - 8) * cs, 54 * cs);
+    cictx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+    for (let sx = st.x + 18; sx < st.x + st.w - 10; sx += 18) {
+      cictx.fillRect(sx * cs, storeY + 28 * cs, 2 * cs, 54 * cs);
     }
   }
   const cityFacadeMap = register(new THREE.CanvasTexture(cityCanvas), true, 1, 1);
+
+  // 7b-neon. 2x4 Vertical & Horizontal Urban Neon Signage Atlas for Street Circuits
+  const nW = compact ? 256 : 512;
+  const nH = compact ? 512 : 1024;
+  const ns = nW / 512;
+  const [neonCanvas, nctx] = makeCanvas(nW, nH);
+  nctx.fillStyle = '#070b14';
+  nctx.fillRect(0, 0, nW, nH);
+  const neonEntries = [
+    { bg: '#0e7490', border: '#22d3ee', fg: '#ecfeff', title: '東京湾岸', sub: 'MINATO BAY' },
+    { bg: '#991b1b', border: '#fb7185', fg: '#fff1f2', title: '夜間高速', sub: 'NEON SPRINT' },
+    { bg: '#b45309', border: '#facc15', fg: '#fefce8', title: '居酒屋 24H', sub: 'OPEN LATE' },
+    { bg: '#831843', border: '#f472b6', fg: '#fdf2f8', title: 'さくら屋', sub: 'SAKURA CLUB' },
+    { bg: '#1e3a8a', border: '#60a5fa', fg: '#eff6ff', title: 'APEX', sub: 'MOTOR WORKS' },
+    { bg: '#065f46', border: '#34d399', fg: '#ecfdf5', title: 'GT LAB', sub: 'TUNING 24H' },
+    { bg: '#581c87', border: '#c084fc', fg: '#faf5ff', title: '接続', sub: 'CYBER ARCADE' },
+    { bg: '#7c2d12', border: '#fb923c', fg: '#fff7ed', title: 'PIT STOP', sub: 'ESPRESSO BAR' },
+  ];
+  const nCellW = nW / 2;
+  const nCellH = nH / 4;
+  neonEntries.forEach((ne, idx) => {
+    const col = idx & 1;
+    const row = idx >> 1;
+    const x0 = col * nCellW;
+    const y0 = row * nCellH;
+    const pad = Math.round(10 * ns);
+    nctx.fillStyle = ne.bg;
+    nctx.fillRect(x0 + pad, y0 + pad, nCellW - pad * 2, nCellH - pad * 2);
+    nctx.strokeStyle = ne.border;
+    nctx.lineWidth = Math.max(2, Math.round(6 * ns));
+    nctx.strokeRect(x0 + pad, y0 + pad, nCellW - pad * 2, nCellH - pad * 2);
+    drawText(nctx, ne.title, x0 + nCellW * 0.5, y0 + nCellH * 0.40, ne.fg, `900 ${Math.round(36 * ns)}px "Inter", sans-serif`);
+    drawText(nctx, ne.sub, x0 + nCellW * 0.5, y0 + nCellH * 0.68, ne.border, `800 ${Math.round(20 * ns)}px "JetBrains Mono", monospace`);
+  });
+  const neonSignAtlasMap = register(new THREE.CanvasTexture(neonCanvas), true, 1, 1);
 
   // 7c. Riviera Historic Limestone & Shuttered Apartment Facade (Monaco / Baku)
   const [histCanvas, hctx] = makeCanvas(256, 512);
@@ -1550,6 +1595,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     pitBuildingMap,
     cityFacadeMap,
     historicFacadeMap,
+    neonSignAtlasMap,
     tireSidewallMap,
     tireGroovedMap,
     board200Map,

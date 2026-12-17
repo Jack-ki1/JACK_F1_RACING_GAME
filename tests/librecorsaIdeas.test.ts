@@ -30,10 +30,10 @@ test('computeCockpitGForceOffset produces physical braking lunge, launch pullbac
   assert.ok(braking.buffetY !== 0);
 });
 
-test('CameraRig places Chase, Nose, a 3x Deep chase, and Overhead above a +Z car', () => {
+test('CameraRig places LibreCorsa nearChase (Chase), T-Cam (Nose), farChase (Deep), and Overhead above a +Z car', () => {
   const { track } = buildCircularTrackData(320, 360);
   const rig = new CameraRig();
-  const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 5000);
+  const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.15, 5000);
   const pos = new THREE.Vector3(0, 0.2, 0);
   const forward = new THREE.Vector3(0, 0, 1);
   const quat = new THREE.Quaternion();
@@ -61,6 +61,7 @@ test('CameraRig places Chase, Nose, a 3x Deep chase, and Overhead above a +Z car
       dy: camera.position.y - pos.y,
       dz: camera.position.z - pos.z,
       upZ: camera.up.z,
+      fov: camera.fov,
     };
   };
 
@@ -69,9 +70,10 @@ test('CameraRig places Chase, Nose, a 3x Deep chase, and Overhead above a +Z car
   const deep = place('Deep');
   const overhead = place('Overhead');
 
-  assert.ok(chase.dz < -1.4, `Chase should sit behind the nose, dz=${chase.dz.toFixed(2)}`);
-  assert.ok(nose.dz < -0.2 && nose.dz > chase.dz, 'Nose is closer than Chase');
-  assert.ok(-deep.dz > -chase.dz * 2.6, `Deep should be about 3x Chase, deep=${deep.dz.toFixed(2)} chase=${chase.dz.toFixed(2)}`);
+  assert.ok(chase.dz <= -4.5 && chase.dz >= -6.5, `Chase should match LibreCorsa nearChase behind the car, dz=${chase.dz.toFixed(2)}`);
+  assert.ok(nose.dz < -0.15 && nose.dz > -1.0 && nose.dy > 0.9 && nose.dy < 1.5, `Nose should match LibreCorsa T-Cam, dz=${nose.dz.toFixed(2)}, dy=${nose.dy.toFixed(2)}`);
+  assert.ok(deep.dz < chase.dz - 1.5, `Deep should match LibreCorsa farChase behind nearChase, deep=${deep.dz.toFixed(2)} chase=${chase.dz.toFixed(2)}`);
+  assert.ok(chase.fov <= 65 && nose.fov <= 65, 'LibreCorsa Chase/T-Cam should avoid extreme fisheye FOV');
   assert.ok(overhead.dy > 5, `Overhead should sit above the car, dy=${overhead.dy.toFixed(2)}`);
   assert.ok(Math.hypot(overhead.dx, overhead.dz) < 1.2, 'Overhead stays over the car, not off to the side');
   assert.ok(overhead.upZ > 0.9, 'Overhead uses the car forward as screen-up so the nose points up');

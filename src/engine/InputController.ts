@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GameSettings } from '../types/racing';
+import { GameSettings, TireCompound } from '../types/racing';
 import { CarInputState } from './carPhysics';
 
 export interface AnalogInputState {
@@ -32,6 +32,8 @@ export interface InputActionHandlers {
   onAdjustSteeringSensitivity: (delta: -1 | 1) => void;
   onToggleMute: () => void;
   onToggleHud: () => void;
+  onTriggerFlashback?: () => void;
+  onSelectPitCompound?: (compound: TireCompound) => void;
 }
 
 /**
@@ -66,6 +68,16 @@ export class InputController {
   private isMobileOrTablet: boolean;
   private handlers: InputActionHandlers;
 
+  private mouseSteerActive = false;
+  private mouseSteer = 0;
+  private mouseHeightThrottle = 0;
+  private mouseHeightBrake = 0;
+  private mouseLeftDown = false;
+  private mouseRightDown = false;
+  private smoothedKeyThrottle = 0;
+  private smoothedKeyBrake = 0;
+  private lastSampleMs = performance.now();
+
   private readonly inputScratch: CarInputState = {
     throttle: 0,
     brake: 0,
@@ -83,6 +95,10 @@ export class InputController {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('mousemove', this.handleMouseMove);
+    window.addEventListener('mousedown', this.handleMouseDown);
+    window.addEventListener('mouseup', this.handleMouseUp);
+    window.addEventListener('contextmenu', this.handleContextMenu);
     window.addEventListener('deviceorientation', this.handleDeviceOrientation);
     window.addEventListener('gamepadconnected', this.handleGamepadChange);
     window.addEventListener('gamepaddisconnected', this.handleGamepadChange);
@@ -94,6 +110,25 @@ export class InputController {
 
   public isGamepadConnected(): boolean {
     return this.gamepadConnected;
+  }
+
+  public isMouseSteerActive(): boolean {
+    return this.mouseSteerActive;
+  }
+
+  public setMouseSteerActive(active: boolean): void {
+    this.mouseSteerActive = active;
+    if (!active) {
+      this.mouseSteer = 0;
+      this.mouseHeightThrottle = 0;
+      this.mouseHeightBrake = 0;
+      this.mouseLeftDown = false;
+      this.mouseRightDown = false;
+    }
+  }
+
+  public getLastSampledInput(): CarInputState {
+    return this.inputScratch;
   }
 
   public triggerRumble(strongMagnitude: number, weakMagnitude: number, durationMs = 90): void {
@@ -167,6 +202,14 @@ export class InputController {
 
   public clearInputs(): void {
     this.heldKeys.clear();
+    this.smoothedKeyThrottle = 0;
+    this.smoothedKeyBrake = 0;
+    this.mouseSteer = 0;
+    this.mouseHeightThrottle = 0;
+    this.mouseHeightBrake = 0;
+    this.mouseLeftDown = false;
+    this.mouseRightDown = false;
+    this.mouseSteerActive = false;
     this.analogInput.active = false;
     this.analogInput.steer = 0;
     this.analogInput.throttle = 0;
@@ -185,6 +228,67 @@ export class InputController {
 
   private handleWindowBlur = () => {
     this.clearInputs();
+  };
+
+  private handleMouseMove = (e: MouseEvent) => {
+    const settings = this.handlers.getSettings();
+    const active = this.mouseSteerActive || (settings.controlScheme === 'mouse' && this.handlers.isRacing());
+    if (!active || !this.handlers.isRacing()) return;
+
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    const normX = (e.clientX - w * 0.5) / (w * 0.44);
+    const deadzone = THREE.MathUtils.clamp((settings.mouseCenterDeadzonePct ?? 3) / 100, 0, 0.15);
+    const absX = Math.abs(normX);
+    if (absX <= deadzone) {
+      this.mouseSteer = 0;
+    } else {
+      const shaped = THREE.MathUtils.clamp((absX - deadzone) / Math.max(0.05, 1 - deadzone), 0, 1);
+      const lin = THREE.MathUtils.clamp(settings.steeringLinearity ?? 1, 0.5, 2.0);
+      // Left side of viewport (normX < 0) steers left (+steer)
+      this.mouseSteer = -Math.sign(normX) * Math.pow(shaped, lin);
+    }
+
+    if ((settings.mousePedalMode ?? 'off') === 'height') {
+      const travelScale = THREE.MathUtils.clamp((settings.mousePedalTravelPct ?? 60) / 100, 0.25, 1);
+      const halfTravelPx = h * 0.45 * travelScale;
+      const dy = (h * 0.5 - e.clientY) / Math.max(40, halfTravelPx);
+      if (dy > 0.05) {
+        this.mouseHeightThrottle = THREE.MathUtils.clamp((dy - 0.05) / 0.95, 0, 1);
+        this.mouseHeightBrake = 0;
+      } else if (dy < -0.05) {
+        this.mouseHeightBrake = THREE.MathUtils.clamp((-dy - 0.05) / 0.95, 0, 1);
+        this.mouseHeightThrottle = 0;
+      } else {
+        this.mouseHeightThrottle = 0;
+        this.mouseHeightBrake = 0;
+      }
+    } else {
+      this.mouseHeightThrottle = 0;
+      this.mouseHeightBrake = 0;
+    }
+  };
+
+  private handleMouseDown = (e: MouseEvent) => {
+    const settings = this.handlers.getSettings();
+    const active = this.mouseSteerActive || settings.controlScheme === 'mouse';
+    if (!active || !this.handlers.isRacing() || (settings.mousePedalMode ?? 'off') !== 'buttons') return;
+    this.handlers.onUnlockAudio();
+    if (e.button === 0) this.mouseLeftDown = true;
+    if (e.button === 2) this.mouseRightDown = true;
+  };
+
+  private handleMouseUp = (e: MouseEvent) => {
+    if (e.button === 0) this.mouseLeftDown = false;
+    if (e.button === 2) this.mouseRightDown = false;
+  };
+
+  private handleContextMenu = (e: MouseEvent) => {
+    const settings = this.handlers.getSettings();
+    const active = this.mouseSteerActive || settings.controlScheme === 'mouse';
+    if (active && this.handlers.isRacing() && (settings.mousePedalMode ?? 'off') === 'buttons') {
+      e.preventDefault();
+    }
   };
 
   private handleGamepadChange = () => {
@@ -230,6 +334,11 @@ export class InputController {
       return;
     }
 
+    if (e.code === 'KeyV' && this.handlers.isRacing() && !this.isMobileOrTablet) {
+      this.setMouseSteerActive(!this.mouseSteerActive);
+      return;
+    }
+
     if (e.code === kb.camera || e.code === 'KeyC') {
       this.handlers.onCycleCamera();
     } else if (e.code === kb.pit && this.handlers.isRacing()) {
@@ -242,6 +351,14 @@ export class InputController {
       this.handlers.onToggleMute();
     } else if (e.code === 'KeyH' && this.handlers.isRacing()) {
       this.handlers.onToggleHud();
+    } else if (e.code === 'KeyX' && this.handlers.isRacing()) {
+      this.handlers.onTriggerFlashback?.();
+    } else if (e.code === 'Digit1' && this.handlers.isRacing()) {
+      this.handlers.onSelectPitCompound?.('Soft');
+    } else if (e.code === 'Digit2' && this.handlers.isRacing()) {
+      this.handlers.onSelectPitCompound?.('Medium');
+    } else if (e.code === 'Digit3' && this.handlers.isRacing()) {
+      this.handlers.onSelectPitCompound?.('Hard');
     }
   };
 
@@ -250,23 +367,43 @@ export class InputController {
   };
 
   public sample(): CarInputState {
+    const now = performance.now();
+    const dt = THREE.MathUtils.clamp((now - this.lastSampleMs) / 1000, 0.001, 0.05);
+    this.lastSampleMs = now;
+
     const settings = this.handlers.getSettings();
     const kb = settings.keyBindings;
 
-    let throttle =
+    const rawKeyThrottle =
       this.heldKeys.has(kb.throttle) ||
       this.heldKeys.has('KeyW') ||
       this.heldKeys.has('ArrowUp') ||
       this.touchButtons.throttle
         ? 1
         : 0;
-    let brake =
+    const rawKeyBrake =
       this.heldKeys.has(kb.brake) ||
       this.heldKeys.has('KeyS') ||
       this.heldKeys.has('ArrowDown') ||
       this.touchButtons.brake
         ? 1
         : 0;
+
+    const throttleRise = THREE.MathUtils.clamp(settings.keyboardThrottleRise ?? 8.5, 2, 25);
+    const brakeRise = THREE.MathUtils.clamp(settings.keyboardBrakeRise ?? 11.0, 2, 25);
+    if (rawKeyThrottle > this.smoothedKeyThrottle) {
+      this.smoothedKeyThrottle = Math.min(1, this.smoothedKeyThrottle + throttleRise * dt);
+    } else {
+      this.smoothedKeyThrottle = Math.max(0, this.smoothedKeyThrottle - throttleRise * 1.45 * dt);
+    }
+    if (rawKeyBrake > this.smoothedKeyBrake) {
+      this.smoothedKeyBrake = Math.min(1, this.smoothedKeyBrake + brakeRise * dt);
+    } else {
+      this.smoothedKeyBrake = Math.max(0, this.smoothedKeyBrake - brakeRise * 1.55 * dt);
+    }
+
+    let throttle = this.smoothedKeyThrottle;
+    let brake = this.smoothedKeyBrake;
     let steer = 0;
     if (
       this.heldKeys.has(kb.steerLeft) ||
@@ -283,6 +420,21 @@ export class InputController {
       this.touchButtons.steerRight
     ) {
       steer -= 1;
+    }
+
+    const mouseActive =
+      (this.mouseSteerActive || settings.controlScheme === 'mouse') && this.handlers.isRacing();
+    if (mouseActive) {
+      if (Math.abs(steer) < 0.05) {
+        steer = this.mouseSteer;
+      }
+      if ((settings.mousePedalMode ?? 'off') === 'height') {
+        throttle = Math.max(throttle, this.mouseHeightThrottle);
+        brake = Math.max(brake, this.mouseHeightBrake);
+      } else if ((settings.mousePedalMode ?? 'off') === 'buttons') {
+        if (this.mouseLeftDown) throttle = 1;
+        if (this.mouseRightDown) brake = 1;
+      }
     }
 
     let handbrake = this.heldKeys.has(kb.handbrake) || this.heldKeys.has('Space');
@@ -357,6 +509,10 @@ export class InputController {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('mousemove', this.handleMouseMove);
+    window.removeEventListener('mousedown', this.handleMouseDown);
+    window.removeEventListener('mouseup', this.handleMouseUp);
+    window.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('deviceorientation', this.handleDeviceOrientation);
     window.removeEventListener('gamepadconnected', this.handleGamepadChange);
     window.removeEventListener('gamepaddisconnected', this.handleGamepadChange);

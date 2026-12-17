@@ -51,6 +51,9 @@ export interface VehicleStepContext {
   drsEligible: boolean;
   pitSpeedLimitMs: number;
   downforceBias?: number;
+  aeroDragScale?: number;
+  powertrainScale?: number;
+  tireWearScale?: number;
   speedBonusKmh?: number;
   mechanicalGripScale?: number;
   brakeForceScale?: number;
@@ -147,6 +150,8 @@ export function createVehicleState(params: {
     offTrack: false,
     dirtyAirLossPct: 0,
     slipstreamGainKmh: 0,
+    activeAeroMode: 'Z',
+    aquaplaningNorm: 0,
     rideHeightMm: 28,
     aeroBalancePct: 41.5,
     floorStallFactor: 0,
@@ -225,6 +230,17 @@ export function stepVehicleDynamics(
   }
 
   const hTuning = ctx.handlingTuning ?? DEFAULT_HANDLING_TUNING;
+  const activeAeroMode: 'Z' | 'X' =
+    rules.hasZXActiveAero &&
+    (car.drsOpen ||
+      (vLong > 42 &&
+        Math.abs(steerInput) < 0.16 &&
+        effectiveBrake < 0.08 &&
+        !car.offTrack &&
+        Math.abs(curv) < 0.0022))
+      ? 'X'
+      : 'Z';
+  car.activeAeroMode = activeAeroMode;
 
   // Aerodynamics
   const aero = evaluateAero({
@@ -242,6 +258,8 @@ export function stepVehicleDynamics(
     downforceBias: ctx.downforceBias,
     prevFloorStallFactor: car.floorStallFactor,
     aeroDownforceScale: hTuning.aeroDownforceScale,
+    aeroDragScale: ctx.aeroDragScale,
+    activeAeroMode,
   });
 
   car.dirtyAirLossPct = aero.dirtyAirLossPct;
@@ -250,11 +268,35 @@ export function stepVehicleDynamics(
   car.aeroBalancePct = aero.aeroBalancePct;
   car.floorStallFactor = aero.floorStallFactor;
 
-  // Flag speed limit cap
+  // Flag & pit lane speed limit cap
   let speedCapMs = (rules.maxSpeedKmh + (ctx.speedBonusKmh ?? 0) + (boost ? 160 : 0)) / 3.6;
-  car.pitLimiterActive = false;
+  car.pitLimiterActive = car.inPitLane && !car.pitting;
+  let powertrainCapMs = speedCapMs;
+  if (car.pitLimiterActive) {
+    powertrainCapMs = Math.min(powertrainCapMs, ctx.pitSpeedLimitMs);
+  }
   if (ctx.flagState === 'SC' || ctx.flagState === 'VSC') {
-    speedCapMs = Math.min(speedCapMs, ctx.flagState === 'SC' ? 42 : 52);
+    const flagCap = ctx.flagState === 'SC' ? 42 : 52;
+    speedCapMs = Math.min(speedCapMs, flagCap);
+    powertrainCapMs = Math.min(powertrainCapMs, flagCap);
+  }
+
+  // Brake long-press -> Reverse gear engagement once slowed/stopped
+  const prevHold = car.reverseHoldSec ?? 0;
+  let reverseActive = false;
+  if (effectiveThrottle > 0.1) {
+    car.reverseHoldSec = 0;
+    reverseActive = false;
+  } else if (car.gear === -1 && (vLong < -0.35 || effectiveBrake > 0.15)) {
+    car.reverseHoldSec = Math.max(0.24, prevHold);
+    reverseActive = true;
+  } else if (vLong <= 0.6 && effectiveBrake > 0.25) {
+    const nextHold = prevHold + dt;
+    car.reverseHoldSec = nextHold;
+    reverseActive = nextHold >= 0.22;
+  } else {
+    car.reverseHoldSec = 0;
+    reverseActive = false;
   }
 
   // Powertrain
@@ -269,7 +311,9 @@ export function stepVehicleDynamics(
     gearRatioPreset: setup.gearRatio,
     currentGear: car.gear,
     currentErsEnergy: car.ersEnergy,
-    speedCapMs,
+    speedCapMs: powertrainCapMs,
+    powertrainScale: ctx.powertrainScale,
+    reverseActive,
     dt,
   });
   car.gear = pt.gear;
@@ -330,22 +374,30 @@ export function stepVehicleDynamics(
     steerAngleRad - Math.atan2(vLat + car.yawRateRadS * halfWb, absSpeed);
   const rearSlipAngle = -Math.atan2(vLat - car.yawRateRadS * halfWb, absSpeed);
 
-  // Longitudinal slip ratio derived from powertrain torque vs rear axle normal load
+  // Longitudinal slip ratio derived from powertrain torque vs driven axle normal load (FWD/AWD/RWD)
   const brakeBiasFront = setup.brakeBiasPct / 100;
   const absEnabled = ctx.absEnabled ?? true;
   const lockupPenalty =
     !absEnabled && effectiveBrake > 0.72 && vLong > 14
       ? ((effectiveBrake - 0.72) / 0.28) * 0.28
       : 0;
-  const frontLongCmd = -effectiveBrake * brakeBiasFront * 0.52 - lockupPenalty * brakeBiasFront;
+  const driveFrontSplit = rules.driveLayout === 'FWD' ? 1.0 : rules.driveLayout === 'AWD' ? 0.34 : 0.0;
+  const driveRearSplit = 1.0 - driveFrontSplit;
+  const frontAxleLoad = car.wheels[0].normalLoadN + car.wheels[1].normalLoadN;
   const rearAxleLoad = car.wheels[2].normalLoadN + car.wheels[3].normalLoadN;
   const tcCap = resolveTcCap(hTuning, ctx.tractionControl ?? ctx.stabilityAssist);
-  const driveSlipDemand =
-    pt.driveForceN > 0
-      ? Math.min(tcCap, pt.driveForceN / (Math.max(2500, rearAxleLoad) * 1.38))
+  const frontDriveDemand =
+    pt.driveForceN > 0 && driveFrontSplit > 0
+      ? Math.min(tcCap, (pt.driveForceN * driveFrontSplit) / (Math.max(2200, frontAxleLoad) * 1.32))
       : 0;
+  const rearDriveDemand =
+    pt.driveForceN > 0 && driveRearSplit > 0
+      ? Math.min(tcCap, (pt.driveForceN * driveRearSplit) / (Math.max(2500, rearAxleLoad) * 1.38))
+      : 0;
+  const frontLongCmd =
+    frontDriveDemand - effectiveBrake * brakeBiasFront * 0.52 - lockupPenalty * brakeBiasFront;
   const rearLongCmd =
-    driveSlipDemand -
+    rearDriveDemand -
     effectiveBrake * (1 - brakeBiasFront) * 0.52 -
     lockupPenalty * (1 - brakeBiasFront) -
     (cmd.handbrake ? 0.55 : 0);
@@ -356,6 +408,7 @@ export function stepVehicleDynamics(
   let totalFyRear = 0;
   let avgTemp = 0;
   let wearAccum = 0;
+  let maxAqua = 0;
   let peakBrakeTempC = 0;
   let brakeEffAccum = 0;
   let loadSum = 0;
@@ -405,13 +458,14 @@ export function stepVehicleDynamics(
         ? effectiveBrake * brakeScale * (isFront ? brakeBiasFront * 1.45 : (1 - brakeBiasFront) * 1.45)
         : 0;
 
+    const tireWearScale = ctx.tireWearScale ?? 1.0;
     const tireRes = evaluateTirePatch(
       car.tireCompound,
       car.eraId,
       ctx.weather,
       wp.surface,
-      car.tireTempC,
-      car.tireWear,
+      wp.tempC,
+      wp.wear,
       wp.normalLoadN,
       wp.slipAngleRad,
       wp.slipRatio,
@@ -425,33 +479,53 @@ export function stepVehicleDynamics(
         brakeTempC: wp.brakeTempC,
         brakeCmd: wheelBrakeCmd,
         tirePeakGripScale: hTuning.tirePeakGripScale,
+        innerTempC: wp.innerTempC,
+        midTempC: wp.midTempC,
+        outerTempC: wp.outerTempC,
+        isRightWheel: isRight,
       }
     );
 
     wp.tempC = tireRes.nextTempC;
+    wp.innerTempC = tireRes.nextInnerTempC;
+    wp.midTempC = tireRes.nextMidTempC;
+    wp.outerTempC = tireRes.nextOuterTempC;
+    wp.aquaplaningNorm = tireRes.aquaplaningNorm;
+    if (tireRes.aquaplaningNorm > maxAqua) maxAqua = tireRes.aquaplaningNorm;
+    wp.wear = Math.max(0.05, wp.wear - tireRes.wearDelta * tireWearScale);
     wp.relaxedSlipAngleRad = tireRes.relaxedSlipAngleRad;
     wp.relaxedSlipRatio = tireRes.relaxedSlipRatio;
     wp.brakeTempC = tireRes.nextBrakeTempC;
     const gripScale = ctx.mechanicalGripScale ?? 1;
     wp.lateralForceN = tireRes.combinedFyN * gripScale;
     wp.longitudinalForceN = tireRes.combinedFxN * gripScale;
-    wp.wheelOmega = vLong / Math.max(0.28, isFront ? eraSpec.wheelRadiusFront : eraSpec.wheelRadiusRear);
+
+    const baseOmega = vLong / Math.max(0.28, isFront ? eraSpec.wheelRadiusFront : eraSpec.wheelRadiusRear);
+    if (effectiveBrake > 0.72 && vLong > 14) {
+      wp.wheelOmega = absEnabled
+        ? baseOmega * (0.88 + 0.06 * Math.sin(car.totalDistance * 1.4 + w))
+        : baseOmega * 0.28;
+    } else {
+      wp.wheelOmega = baseOmega;
+    }
 
     if (wp.brakeTempC > peakBrakeTempC) peakBrakeTempC = wp.brakeTempC;
     brakeEffAccum += tireRes.brakeEfficiency * 0.25;
     loadSum += wp.normalLoadN;
-    avgTemp += tireRes.nextTempC * 0.25;
-    wearAccum += tireRes.wearDelta * 0.25;
+    avgTemp += wp.tempC * 0.25;
+    wearAccum += wp.wear * 0.25;
     if (wp.longitudinalForceN < 0) {
       totalBrakeFxN += -wp.longitudinalForceN;
     }
     if (isFront) {
       totalFyFront += wp.lateralForceN;
+      if (driveFrontSplit > 0) totalFx += wp.longitudinalForceN * driveFrontSplit;
     } else {
       totalFyRear += wp.lateralForceN;
-      totalFx += wp.longitudinalForceN;
+      if (driveRearSplit > 0) totalFx += wp.longitudinalForceN * driveRearSplit;
     }
   }
+  car.aquaplaningNorm = maxAqua;
 
   car.surface = pitCorridorWheels >= 2 ? 'asphalt' : centerSurface;
   car.onCurb = anyWheelOnCurb || centerSurface === 'curb';
@@ -472,16 +546,20 @@ export function stepVehicleDynamics(
   car.normLoadVariance = Math.round((Math.sqrt(loadSqDiff * 0.25) / meanLoad) * 1000) / 10;
   car.peakBrakeTempC = Math.round(peakBrakeTempC);
   car.tireTempC = avgTemp;
-  car.tireWear = Math.max(0.05, car.tireWear - wearAccum);
+  car.tireWear = Math.max(0.05, wearAccum);
 
   // Combine drivetrain + wheel-grip-limited carbon braking + aero drag + rolling resistance
   const caliperTorqueCapN = effectiveBrake * 26500 * brakeEffAccum;
   const brakeForceN =
-    vLong > 0.3
-      ? Math.min(caliperTorqueCapN, totalBrakeFxN * brakeEffAccum)
-      : vLong < -0.3
-        ? -effectiveThrottle * 11000
-        : 0;
+    pt.gear === -1
+      ? effectiveThrottle > 0.1 && vLong < -0.25
+        ? -effectiveThrottle * 14500
+        : 0
+      : vLong > 0.3
+        ? Math.min(caliperTorqueCapN, totalBrakeFxN * brakeEffAccum)
+        : vLong < -0.3
+          ? -effectiveThrottle * 14500
+          : 0;
   const s0 = car.wheels[0].surface;
   const s2 = car.wheels[2].surface;
   const worstOffSurface =
@@ -507,14 +585,15 @@ export function stepVehicleDynamics(
   const rollingResistN = vLong * 18 + Math.sign(vLong) * offDragN;
   const gradeGravityN = -rules.massKg * 9.81 * grade * hTuning.gradeGravityFactor;
 
-  // Traction-clamped drive force respects rear tire grip ceiling without bogging out of corners
-  const tractionLimitedDrive = Math.min(
-    pt.driveForceN,
-    Math.max(
-      hTuning.tractionFloorN,
-      Math.abs(totalFx) * hTuning.tractionFxMult + hTuning.tractionHeadroomN
-    )
+  // Traction-clamped drive force respects tire grip ceiling without bogging out of corners or reverse
+  const tractionCeiling = Math.max(
+    hTuning.tractionFloorN,
+    Math.abs(totalFx) * hTuning.tractionFxMult + hTuning.tractionHeadroomN
   );
+  const tractionLimitedDrive =
+    pt.driveForceN < 0
+      ? -Math.min(-pt.driveForceN, tractionCeiling)
+      : Math.min(pt.driveForceN, tractionCeiling);
   const netLongForceN =
     tractionLimitedDrive - pt.engineBrakeForceN - brakeForceN - aero.totalDragForceN - rollingResistN + gradeGravityN;
 
@@ -546,14 +625,17 @@ export function stepVehicleDynamics(
   let nextVLong = vLong + (netLongForceN / rules.massKg) * dt;
   let nextVLat = vLat + (netLatForceN / rules.massKg) * dt;
 
-  // Low-speed numerical stability & stop clamping
-  if (Math.abs(nextVLong) < 0.08 && effectiveThrottle < 0.02 && effectiveBrake > 0.1) {
+  // Low-speed numerical stability & stop clamping (do not clamp when reverse gear is engaged)
+  if (pt.gear !== -1 && Math.abs(nextVLong) < 0.08 && effectiveThrottle < 0.02 && effectiveBrake > 0.1) {
     nextVLong = 0;
   }
   if (Math.abs(nextVLong) < 0.25) {
     nextVLat *= 0.85;
   }
-  nextVLong = Math.max(-18, Math.min(speedCapMs, nextVLong));
+  nextVLong = Math.max(-16, Math.min(speedCapMs, nextVLong));
+  if (car.pitLimiterActive && nextVLong > ctx.pitSpeedLimitMs) {
+    nextVLong = Math.max(ctx.pitSpeedLimitMs, nextVLong - 18 * dt);
+  }
 
   car.heading = normalizeAngle(car.heading + car.yawRateRadS * dt);
   const newFwdX = Math.sin(car.heading);

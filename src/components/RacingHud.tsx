@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  RotateCcw,
   Trophy,
   Volume2,
   VolumeX,
@@ -20,6 +21,7 @@ import {
   GameSettings,
   HudTelemetry,
   LiveryOption,
+  TireCompound,
   TrackData,
   WeatherMode,
 } from '../types/racing';
@@ -52,6 +54,8 @@ interface RacingHudProps {
   onToggleMute: () => void;
   onRestoreHud: () => void;
   onPitStop: () => void;
+  onFlashback?: () => void;
+  onSelectPitCompound?: (compound: TireCompound) => void;
   onTouchInput: (patch: {
     throttle?: boolean;
     brake?: boolean;
@@ -69,6 +73,12 @@ interface RacingHudProps {
     ersBoost?: boolean;
     drsToggle?: boolean;
   }) => void;
+  remotePeer?: {
+    driverTag: string;
+    progressT: number;
+    speedKmh: number;
+    lapNumber: number;
+  } | null;
 }
 
 const StaticMinimapTrack = React.memo<{ mapPath: string; startPt: number[] }>(({ mapPath, startPt }) => (
@@ -141,8 +151,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   onToggleMute,
   onRestoreHud,
   onPitStop,
+  onFlashback,
+  onSelectPitCompound,
   onTouchInput,
   onAnalogInput,
+  remotePeer = null,
 }) => {
   const storeTelemetry = useHudSelector((t) => t);
   const telemetry = storeTelemetry ?? telemetryProp;
@@ -281,7 +294,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       <button
         type="button"
         onClick={onRestoreHud}
-        className="fixed bottom-4 right-4 z-20 min-h-[44px] px-4 rounded-full bg-[#0f172a]/90 hover:bg-[#0f172a] text-white border border-white/25 text-[12px] font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xl"
+        className="fixed bottom-4 right-4 z-20 min-h-[44px] px-4 rounded-xl bg-[#0f172a]/92 hover:bg-[#0f172a] text-white border border-white/25 text-[12px] font-semibold inline-flex items-center gap-2 cursor-pointer shadow-xl"
       >
         <Eye className="w-4 h-4" />
         <span>HUD Hidden — Tap or Press H to Restore</span>
@@ -405,6 +418,22 @@ export const RacingHud: React.FC<RacingHudProps> = ({
               />
             );
           })()}
+          {remotePeer && (() => {
+            const pIdx =
+              Math.floor(remotePeer.progressT * trackDiagrams.mapPts.length) %
+              trackDiagrams.mapPts.length;
+            const pPt = trackDiagrams.mapPts[pIdx];
+            return (
+              <circle
+                cx={pPt[0]}
+                cy={pPt[1]}
+                r="4.6"
+                fill="#22d3ee"
+                stroke="#ffffff"
+                strokeWidth="1.2"
+              />
+            );
+          })()}
           <circle
             cx={carMapPt[0]}
             cy={carMapPt[1]}
@@ -418,7 +447,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
     ) : null;
 
   const isOnboardCam = cameraMode === 'Nose';
-  const wpHud = resolveWeatherProfile(weather);
+  const wpHud = resolveWeatherProfile(telemetry.activeWeather ?? weather);
   const showSpeedVignette = !settings.reducedMotion && !telemetry.paused && telemetry.speedKmh > 265;
   const speedVignetteAlpha = showSpeedVignette
     ? Math.min(0.42, ((telemetry.speedKmh - 265) / 90) * 0.34 * (telemetry.drsOpen || telemetry.ersActive ? 1.18 : 1.0))
@@ -536,6 +565,57 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                 <Wrench className="w-4 h-4" />
               </button>
             );
+            const pitCompoundStrip =
+              onSelectPitCompound &&
+              telemetry.raceStarted &&
+              telemetry.raceMode !== 'timetrial' &&
+              !telemetry.pitting && (
+                <div
+                  role="group"
+                  aria-label="Next pit stop tire compound"
+                  className="flex items-center gap-0.5 rounded-xl bg-[#0f172a]/85 border border-white/18 p-0.5"
+                >
+                  {(['Soft', 'Medium', 'Hard'] as TireCompound[]).map((cmp, idx) => {
+                    const active = (telemetry.nextPitCompound ?? 'Medium') === cmp;
+                    const dotColor =
+                      cmp === 'Soft' ? '#ef4444' : cmp === 'Medium' ? '#eab308' : '#f8fafc';
+                    return (
+                      <button
+                        key={cmp}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onSelectPitCompound(cmp)}
+                        title={`Pit Wall Next Tire: ${cmp} (${idx + 1})`}
+                        className={`min-w-[36px] min-h-[40px] px-2 rounded-lg text-[10.5px] font-mono-tabular font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-white text-[#111827]'
+                            : 'text-white/75 hover:bg-white/12 hover:text-white'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-xs border border-black/30 shrink-0"
+                          style={{ backgroundColor: dotColor }}
+                        />
+                        <span>{cmp[0]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            const flashbackBtn =
+              onFlashback &&
+              telemetry.flashbackAvailable && (
+                <button
+                  type="button"
+                  onClick={onFlashback}
+                  title="Flashback Rewind 4s (X)"
+                  aria-label="Flashback Rewind 4 seconds"
+                  className="min-w-[44px] min-h-[44px] px-2.5 rounded-xl flex items-center justify-center gap-1.5 bg-[#0f172a]/85 hover:bg-[#1e293b] text-sky-300 border border-sky-400/40 text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  {!isCompactHud && <span className="hidden md:inline">Rewind</span>}
+                </button>
+              );
             const muteIcon = telemetry.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />;
             const pauseIcon = telemetry.paused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />;
             return isCompactHud ? (
@@ -555,7 +635,8 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     />
                   </div>
 
-                  <div className="flex items-start shrink-0 pointer-events-auto">
+                  <div className="flex items-start gap-1 shrink-0 pointer-events-auto">
+                    {flashbackBtn}
                     {pitBtn}
                     {iconBtn(onTogglePause, 'Pause Race', undefined, telemetry.paused, pauseIcon, telemetry.paused)}
                   </div>
@@ -581,10 +662,17 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     highContrast={highContrast}
                   />
                   {layout.showTiming && <DeltaBarWidget sectors={telemetry.sectors} />}
+                  {remotePeer && (
+                    <div className="pointer-events-none px-2.5 py-0.5 rounded-md bg-cyan-950/85 border border-cyan-400/50 text-[10.5px] font-mono-tabular text-cyan-100">
+                      P2P {remotePeer.driverTag} · L{Math.max(1, remotePeer.lapNumber)} · {Math.round(remotePeer.speedKmh)} {settings.speedUnit === 'mph' ? 'mph' : 'km/h'}
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-col items-end gap-2 shrink-0 min-w-0">
                   <div className="flex items-center justify-end gap-1.5 pointer-events-auto">
+                    {pitCompoundStrip}
+                    {flashbackBtn}
                     {pitBtn}
                     {iconBtn(
                       onTogglePause,
@@ -709,7 +797,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
             <button
               type="button"
               onClick={() => void requestIosGyroOnTrack()}
-              className="pointer-events-auto bg-black/78 text-white/95 rounded-full px-3.5 py-2 min-h-[44px] inline-flex items-center text-[11px] font-medium border border-white/20 cursor-pointer"
+              className="pointer-events-auto bg-[#0f172a]/88 text-white/95 rounded-xl px-3.5 py-2 min-h-[44px] inline-flex items-center text-[11px] font-medium border border-white/20 cursor-pointer"
             >
               Tilt Steering · {Math.round(telemetry.steerVisualDeg)}° (Tap to calibrate)
             </button>
@@ -790,7 +878,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     : 'bg-[#0f172a]/88 border-white/22 text-white'
                 }`}
               >
-                Brake
+                {telemetry.gear < 0 ? 'Rev (R)' : 'Brake'}
               </TouchHoldButton>
 
               <TouchHoldButton

@@ -114,7 +114,24 @@ export function validateLeaderboardPost(
     typeof obj.dailyKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.dailyKey)
       ? obj.dailyKey
       : undefined;
-  const trace = Array.isArray(obj.trace) ? obj.trace.slice(0, 260) : [];
+  const rawTrace = Array.isArray(obj.trace) ? obj.trace.slice(0, 260) : [];
+  const trace: { t: number; s: number }[] = [];
+  for (let i = 0; i < rawTrace.length; i++) {
+    const pt = rawTrace[i] as Record<string, unknown> | null;
+    if (!pt || typeof pt !== 'object') {
+      return { ok: false, error: 'Invalid telemetry trace sample' };
+    }
+    const t = typeof pt.t === 'number' ? pt.t : NaN;
+    const s = typeof pt.s === 'number' ? pt.s : NaN;
+    if (!Number.isFinite(t) || t < 0 || t > 1 || !Number.isFinite(s) || s < 0 || s > 450) {
+      return { ok: false, error: 'Telemetry trace values out of valid bounds' };
+    }
+    trace.push({ t, s });
+  }
+  const carEraRaw = typeof obj.carEra === 'string' ? obj.carEra.trim() : '2026';
+  const weatherRaw = typeof obj.weather === 'string' ? obj.weather.trim() : 'Dry';
+  const carEra = /^[a-z0-9-]{2,16}$/i.test(carEraRaw) ? carEraRaw : '2026';
+  const weather = /^[a-z0-9-]{2,16}$/i.test(weatherRaw) ? weatherRaw : 'Dry';
   try {
     if (JSON.stringify(obj).length > MAX_LEADERBOARD_BODY_BYTES) {
       return { ok: false, error: 'Leaderboard submission exceeds 8 KB limit' };
@@ -128,8 +145,8 @@ export function validateLeaderboardPost(
       circuitId,
       driverTag: sanitizeDriverTag(obj.driverTag),
       lapTimeMs,
-      carEra: typeof obj.carEra === 'string' ? obj.carEra.slice(0, 16) : '2026',
-      weather: typeof obj.weather === 'string' ? obj.weather.slice(0, 16) : 'Dry',
+      carEra,
+      weather,
       dailyKey,
       trace,
     },

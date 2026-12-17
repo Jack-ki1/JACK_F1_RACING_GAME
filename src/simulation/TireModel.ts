@@ -74,6 +74,10 @@ export interface TireEvalOptions {
   brakeTempC?: number;
   brakeCmd?: number;
   tirePeakGripScale?: number;
+  innerTempC?: number;
+  midTempC?: number;
+  outerTempC?: number;
+  isRightWheel?: boolean;
 }
 
 export interface TireEvalResult {
@@ -81,12 +85,39 @@ export interface TireEvalResult {
   peakWindowPct: number;
   wearDelta: number;
   nextTempC: number;
+  nextInnerTempC: number;
+  nextMidTempC: number;
+  nextOuterTempC: number;
+  aquaplaningNorm: number;
   combinedFxN: number;
   combinedFyN: number;
   relaxedSlipAngleRad: number;
   relaxedSlipRatio: number;
   nextBrakeTempC: number;
   brakeEfficiency: number;
+}
+
+export function computeAquaplaningNorm(
+  weather: WeatherMode,
+  surface: SurfaceMaterial,
+  compound: TireCompound,
+  speedMs: number
+): number {
+  const wp = resolveWeatherProfile(weather);
+  const surfaceDepth =
+    surface === 'puddle' ? 1.45 : surface === 'wet_line' ? 0.55 : wp.isWet ? 0.92 : 0;
+  const waterDepth = wp.wetness * surfaceDepth;
+  if (waterDepth <= 0.08) return 0;
+
+  // Soft evacuates water marginally faster than Hard slicks; standing puddles hydroplane sooner
+  const compoundClearance = compound === 'Soft' ? 68 : compound === 'Medium' ? 63 : 58;
+  const puddleScale = surface === 'puddle' ? 0.66 : 1.0;
+  const thresholdMs = (compoundClearance * puddleScale) / Math.max(0.45, waterDepth);
+  const speedAbs = Math.abs(speedMs);
+  if (speedAbs <= thresholdMs) return 0;
+
+  const excessNorm = (speedAbs - thresholdMs) / Math.max(18, thresholdMs * 0.65);
+  return Math.max(0, Math.min(0.92, excessNorm * Math.min(1.2, waterDepth)));
 }
 
 /**
@@ -180,13 +211,26 @@ export function evaluateTirePatch(
       ? stepRelaxedSlip(options.relaxedSlipRatio, slipRatio, speedMs, dt, 0.16)
       : slipRatio;
 
-  // Slip energy heats tread; airflow and standing moisture cool it
-  const slipWork =
-    (Math.abs(relaxedSlipAngleRad) * 95 + Math.abs(relaxedSlipRatio) * 140) * Math.min(1, speedMs / 25);
+  // 3-band contact patch thermal distribution (Inner / Mid / Outer)
+  const prevIn = options?.innerTempC ?? currentTempC + 1.5;
+  const prevMid = options?.midTempC ?? currentTempC;
+  const prevOut = options?.outerTempC ?? currentTempC - 1.5;
+  const isRight = Boolean(options?.isRightWheel);
+  // Outside loaded wheel in a turn shifts thermal energy to outer shoulder; camber heats inner shoulder
+  const outsideFactor = Math.max(-1, Math.min(1, relaxedSlipAngleRad * (isRight ? -4.5 : 4.5)));
+  const latEnergy = Math.abs(relaxedSlipAngleRad) * 115 * Math.min(1, speedMs / 25);
+  const longEnergy = Math.abs(relaxedSlipRatio) * 145 * Math.min(1, speedMs / 25);
+  const innerHeat = longEnergy * 0.36 + latEnergy * (0.34 - outsideFactor * 0.14) + 3.5 * Math.min(1, speedMs / 40);
+  const midHeat = longEnergy * 0.44 + latEnergy * 0.32;
+  const outerHeat = longEnergy * 0.20 + latEnergy * (0.34 + outsideFactor * 0.22);
+
   const wetCoolMult = surface === 'puddle' ? 1.8 : 1.0 + wp.wetness * 0.8;
   const coolRate = (0.34 + speedMs * 0.014) * wetCoolMult;
-  const dTemp = (slipWork - coolRate * (currentTempC - ambientC) * 0.145) * dt;
-  const nextTempC = Math.max(ambientC, Math.min(134, currentTempC + dTemp));
+  const clampBand = (val: number) => Math.max(ambientC, Math.min(138, val));
+  const nextInnerTempC = clampBand(prevIn + (innerHeat - coolRate * (prevIn - ambientC) * 0.145) * dt);
+  const nextMidTempC = clampBand(prevMid + (midHeat - coolRate * (prevMid - ambientC) * 0.145) * dt);
+  const nextOuterTempC = clampBand(prevOut + (outerHeat - coolRate * (prevOut - ambientC) * 0.145) * dt);
+  const nextTempC = (nextInnerTempC + nextMidTempC + nextOuterTempC) / 3;
 
   // Carbon-carbon brake disc thermal dynamics (350–850°C optimal window, fade > 950°C)
   const brakeTempPrev = options?.brakeTempC ?? 340;
@@ -227,11 +271,13 @@ export function evaluateTirePatch(
       ? 0.94 + ((currentWear - cliff) / (1 - cliff)) * 0.06
       : 0.68 + Math.pow(Math.max(0, currentWear) / cliff, 1.65) * 0.26;
 
-  // Rain/Dry crossover: slicks overheat less in wet but lose hydroplaning stability unless Soft clears cold puddles slightly better
+  // Rain/Dry crossover + high-speed aquaplaning hydroplane wedge
   const compoundWetScale = compound === 'Soft' ? 0.78 : compound === 'Medium' ? 0.7 : 0.62;
   const wetBlend = Math.min(1, wp.wetness * (0.85 + wp.rainIntensity * 0.2));
   const slickInWet = wp.isWet ? 1.0 - (1.0 - compoundWetScale) * wetBlend : 1;
   const weatherMult = wp.gripMultiplier * slickInWet;
+  const aquaplaningNorm = computeAquaplaningNorm(weather, surface, compound, speedMs);
+  const hydroMult = 1 - aquaplaningNorm * 0.62;
 
   const grooveRubberBonus =
     surface === 'groove' || surface === 'rubber' ? trackRubberLevel * 0.045 : 0;
@@ -246,6 +292,7 @@ export function evaluateTirePatch(
     thermalGrip *
     wearGrip *
     weatherMult *
+    hydroMult *
     surfaceMu *
     groovedEraTrim *
     punctureMult *
@@ -300,6 +347,10 @@ export function evaluateTirePatch(
     peakWindowPct,
     wearDelta,
     nextTempC,
+    nextInnerTempC,
+    nextMidTempC,
+    nextOuterTempC,
+    aquaplaningNorm,
     combinedFxN,
     combinedFyN,
     relaxedSlipAngleRad,

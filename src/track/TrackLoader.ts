@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { FALLBACK_CIRCUIT_COORDS } from '../data/fallbackOutlines';
 import { CircuitMeta, TrackData, TrackSample, TrackSourceStatus } from '../types/racing';
 import { derivePitLaneRange, deriveTrackDrsZones } from './TrackAssetSchema';
 import { auditTrackDesign, validateTrackSamples } from './TrackValidator';
@@ -192,6 +191,7 @@ async function fetchCircuitCoords(
   }
 
   // Embedded outline for this EXACT circuit (never substitute a different circuit!)
+  const { FALLBACK_CIRCUIT_COORDS } = await import('../data/fallbackOutlines');
   const embedded = FALLBACK_CIRCUIT_COORDS[circuit.id];
   if (embedded && embedded.length > 10) {
     return {

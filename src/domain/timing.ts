@@ -172,3 +172,12 @@ export function advanceLapTiming(
   state.lastProgressT = currProgressT;
   return result;
 }
+
+export function cloneTimingState(t: LapTimingState): LapTimingState {
+  return {
+    ...t,
+    bestSectorsMs: [...t.bestSectorsMs] as [number | null, number | null, number | null],
+    currentSectorsMs: [...t.currentSectorsMs] as [number | null, number | null, number | null],
+    sectors: [{ ...t.sectors[0] }, { ...t.sectors[1] }, { ...t.sectors[2] }],
+  };
+}

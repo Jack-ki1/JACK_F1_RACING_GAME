@@ -131,6 +131,45 @@ function getBodyStations(eraId: CarEraId, halfSpanZ: number): LoftStation[] {
     ];
   }
 
+  if (eraId === 'lmdh') {
+    // LC-LMDh Endurance Hypercar: flared wheel arches, low Le Mans nose, sculpted sidepod undercut
+    return [
+      { z: zNose + 0.1, halfW: 0.56, yBot: 0.11, yTop: 0.25, exp: 2.6 },
+      { z: zNose - 0.45, halfW: 0.97, yBot: 0.12, yTop: 0.54, exp: 2.5 },
+      { z: halfSpanZ * 0.36, halfW: 0.95, yBot: 0.12, yTop: 0.57, exp: 2.4 },
+      { z: 0.0, halfW: 0.84, yBot: 0.11, yTop: 0.60, exp: 2.3 },
+      { z: -0.78, halfW: 0.96, yBot: 0.13, yTop: 0.63, exp: 2.5 },
+      { z: -halfSpanZ * 0.95, halfW: 0.98, yBot: 0.16, yTop: 0.58, exp: 2.7 },
+      { z: zTail - 0.05, halfW: 0.88, yBot: 0.22, yTop: 0.48, exp: 3.0 },
+    ];
+  }
+
+  if (eraId === 'gt3-evo') {
+    // GT3 Evo Widebody: broad front-mid nose, muscular widebody fenders, tall GT deck
+    return [
+      { z: zNose + 0.04, halfW: 0.52, yBot: 0.11, yTop: 0.26, exp: 3.2 },
+      { z: zNose - 0.38, halfW: 0.94, yBot: 0.12, yTop: 0.50, exp: 3.1 },
+      { z: halfSpanZ * 0.4, halfW: 0.98, yBot: 0.12, yTop: 0.68, exp: 3.0 },
+      { z: 0.12, halfW: 0.97, yBot: 0.12, yTop: 0.74, exp: 3.0 },
+      { z: -0.62, halfW: 0.99, yBot: 0.14, yTop: 0.74, exp: 3.0 },
+      { z: -halfSpanZ * 0.9, halfW: 0.98, yBot: 0.17, yTop: 0.70, exp: 3.1 },
+      { z: zTail, halfW: 0.92, yBot: 0.22, yTop: 0.62, exp: 3.3 },
+    ];
+  }
+
+  if (eraId === 'fwd-touring') {
+    // Corsa 1.6 FWD Touring Hatch: compact club proportions & upright hatchback tail
+    return [
+      { z: zNose - 0.06, halfW: 0.58, yBot: 0.15, yTop: 0.34, exp: 3.4 },
+      { z: zNose - 0.42, halfW: 0.82, yBot: 0.14, yTop: 0.60, exp: 3.3 },
+      { z: halfSpanZ * 0.35, halfW: 0.85, yBot: 0.14, yTop: 0.74, exp: 3.2 },
+      { z: 0.05, halfW: 0.85, yBot: 0.14, yTop: 0.78, exp: 3.2 },
+      { z: -0.65, halfW: 0.85, yBot: 0.15, yTop: 0.78, exp: 3.2 },
+      { z: -halfSpanZ * 0.95, halfW: 0.82, yBot: 0.18, yTop: 0.74, exp: 3.3 },
+      { z: zTail + 0.12, halfW: 0.76, yBot: 0.24, yTop: 0.68, exp: 3.5 },
+    ];
+  }
+
   // Ferrari SF90 XX Stradale: wide aggressive wedge nose & muscular rear deck
   return [
     { z: zNose + 0.05, halfW: 0.44, yBot: 0.12, yTop: 0.24, exp: 3.1 },
@@ -151,6 +190,37 @@ function getCabinStations(eraId: CarEraId): LoftStation[] {
       { z: -0.34, halfW: 0.58, yBot: 0.68, yTop: 1.11, exp: 2.4 },
       { z: -0.96, halfW: 0.52, yBot: 0.64, yTop: 0.89, exp: 2.5 },
       { z: -1.48, halfW: 0.44, yBot: 0.6, yTop: 0.72, exp: 2.6 },
+    ];
+  }
+
+  if (eraId === 'lmdh') {
+    // Low-profile endurance prototype teardrop canopy with tight aero shoulders
+    return [
+      { z: 0.84, halfW: 0.40, yBot: 0.52, yTop: 0.70, exp: 2.2 },
+      { z: 0.34, halfW: 0.47, yBot: 0.54, yTop: 0.97, exp: 2.1 },
+      { z: -0.34, halfW: 0.44, yBot: 0.54, yTop: 0.99, exp: 2.1 },
+      { z: -1.04, halfW: 0.32, yBot: 0.52, yTop: 0.76, exp: 2.2 },
+      { z: -1.62, halfW: 0.18, yBot: 0.48, yTop: 0.58, exp: 2.3 },
+    ];
+  }
+
+  if (eraId === 'gt3-evo') {
+    return [
+      { z: 0.68, halfW: 0.58, yBot: 0.66, yTop: 0.84, exp: 2.6 },
+      { z: 0.22, halfW: 0.63, yBot: 0.68, yTop: 1.16, exp: 2.5 },
+      { z: -0.38, halfW: 0.60, yBot: 0.68, yTop: 1.18, exp: 2.5 },
+      { z: -0.96, halfW: 0.52, yBot: 0.64, yTop: 0.92, exp: 2.6 },
+      { z: -1.42, halfW: 0.40, yBot: 0.60, yTop: 0.74, exp: 2.7 },
+    ];
+  }
+
+  if (eraId === 'fwd-touring') {
+    return [
+      { z: 0.72, halfW: 0.60, yBot: 0.72, yTop: 0.90, exp: 3.0 },
+      { z: 0.28, halfW: 0.65, yBot: 0.74, yTop: 1.28, exp: 2.9 },
+      { z: -0.52, halfW: 0.64, yBot: 0.74, yTop: 1.28, exp: 2.9 },
+      { z: -1.24, halfW: 0.59, yBot: 0.70, yTop: 1.18, exp: 3.0 },
+      { z: -1.56, halfW: 0.54, yBot: 0.66, yTop: 0.90, exp: 3.1 },
     ];
   }
 
@@ -455,15 +525,15 @@ export function createSupercarRig(
       }
     }
 
-    // Rear Taillights (Porsche full-width light bar vs twin aggressive LED blades)
-    if (eraId === 'porsche') {
-      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 0.042, 0.05)), ersLightMat);
-      bar.position.set(0, 0.53, rearAxleZ - 0.61);
+    // Rear Taillights (Porsche/LMDh full-width light bar vs twin aggressive LED blades)
+    if (eraId === 'porsche' || eraId === 'lmdh') {
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.62, 0.042, 0.05)), ersLightMat);
+      bar.position.set(0, eraId === 'lmdh' ? 0.44 : 0.53, rearAxleZ - 0.62);
       chassisGroup.add(bar);
     } else {
       for (const s of [-1, 1]) {
         const tail = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.055, 0.06)), ersLightMat);
-        tail.position.set(s * 0.56, 0.5, rearAxleZ - 0.6);
+        tail.position.set(s * 0.56, eraId === 'fwd-touring' ? 0.62 : 0.5, rearAxleZ - 0.6);
         chassisGroup.add(tail);
       }
     }
@@ -498,8 +568,30 @@ export function createSupercarRig(
 
   // 3. Rear Wing, Swan-Neck Stanchions, Diffuser & Active DRS/Airbrake ('rearWing')
   const rearWingGroup = new THREE.Group();
-  const rwWidth = eraId === 'porsche' ? 1.82 : eraId === 'valkyrie' ? 1.78 : eraId === 'ferrari' ? 1.66 : 1.54;
-  const rwY = eraId === 'porsche' ? 1.08 : eraId === 'valkyrie' ? 0.96 : eraId === 'ferrari' ? 0.88 : 0.72;
+  const rwWidth =
+    eraId === 'lmdh'
+      ? 1.92
+      : eraId === 'porsche' || eraId === 'gt3-evo'
+        ? 1.82
+        : eraId === 'valkyrie'
+          ? 1.78
+          : eraId === 'ferrari'
+            ? 1.66
+            : eraId === 'fwd-touring'
+              ? 1.38
+              : 1.54;
+  const rwY =
+    eraId === 'fwd-touring'
+      ? 1.18
+      : eraId === 'porsche' || eraId === 'gt3-evo'
+        ? 1.09
+        : eraId === 'lmdh'
+          ? 1.02
+          : eraId === 'valkyrie'
+            ? 0.96
+            : eraId === 'ferrari'
+              ? 0.88
+              : 0.72;
   const rwZ = rearAxleZ - 0.54;
 
   // Rear diffuser tunnels
@@ -772,8 +864,9 @@ export function createVehicleRig(
   isLightweightAi = false,
   designVariant = 0
 ): F1CarRig {
-  if (eraId === '2026') {
-    return createF1Car(livery, textures, isGhost, '2026', carNumber, isLightweightAi, designVariant);
+  const spec = getCarEraSpec(eraId);
+  if (spec.bodyStyle === 'f1' || eraId === '2026' || eraId === 'f1-2007') {
+    return createF1Car(livery, textures, isGhost, eraId, carNumber, isLightweightAi, designVariant);
   }
   return createSupercarRig(livery, textures, isGhost, eraId, carNumber, isLightweightAi, designVariant);
 }

@@ -1,3 +1,4 @@
+import { getEraRuleset } from '../domain/rulesets';
 import { VehicleAuthoritativeState } from '../domain/vehicleState';
 import { getSafeBarrierOffset, TRACK_BARRIER_HALF_WIDTH_M } from '../track/TrackAssetSchema';
 import { CarEraId } from '../types/racing';
@@ -42,21 +43,9 @@ const SPORT_ENVELOPE: CollisionEnvelope = {
   wheelRadius: 0.34,
 };
 
-const HATCH_ENVELOPE: CollisionEnvelope = {
-  halfW: 0.84,
-  halfL: 1.92,
-  wheelHalfTrack: 0.72,
-  wheelFrontZ: 1.18,
-  wheelRearZ: -1.22,
-  wheelRadius: 0.3,
-};
-
 function getEnvelopeForEra(eraId: CarEraId): CollisionEnvelope {
   if (eraId === '2026') {
     return F1_ENVELOPE;
-  }
-  if (eraId === 'fiat') {
-    return HATCH_ENVELOPE;
   }
   return SPORT_ENVELOPE;
 }
@@ -370,12 +359,17 @@ export function resolveVehicleCollisions(
         }
       }
 
-      // Separate positions symmetrically without teleporting
-      const sepHalf = overlap * 0.5;
-      a.x -= nx * sepHalf;
-      a.z -= nz * sepHalf;
-      b.x += nx * sepHalf;
-      b.z += nz * sepHalf;
+      // Mass-weighted separation & impulse exchange (lighter car deflects proportionally more)
+      const invMassA = 1 / Math.max(400, getEraRuleset(a.eraId).massKg);
+      const invMassB = 1 / Math.max(400, getEraRuleset(b.eraId).massKg);
+      const invSum = invMassA + invMassB;
+      const ratioA = invMassA / invSum;
+      const ratioB = invMassB / invSum;
+
+      a.x -= nx * (overlap * ratioA);
+      a.z -= nz * (overlap * ratioA);
+      b.x += nx * (overlap * ratioB);
+      b.z += nz * (overlap * ratioB);
 
       const rvx = b.vx - a.vx;
       const rvz = b.vz - a.vz;
@@ -385,11 +379,13 @@ export function resolveVehicleCollisions(
         const impact = -velAlongNormal;
         const restitution = contactKind === 'wheel_top' ? 0.46 : contactKind === 'wheel_side' ? 0.28 : 0.34;
         const jImp = Math.min(26, (1 + restitution) * impact * 0.5);
+        const dvA = jImp * 2 * ratioA;
+        const dvB = jImp * 2 * ratioB;
 
-        a.vx -= jImp * nx;
-        a.vz -= jImp * nz;
-        b.vx += jImp * nx;
-        b.vz += jImp * nz;
+        a.vx -= dvA * nx;
+        a.vz -= dvA * nz;
+        b.vx += dvB * nx;
+        b.vz += dvB * nz;
 
         // Tangential wheel scrub damping on wheel-to-wheel touch
         if (contactKind === 'wheel_side' || contactKind === 'wheel_top') {

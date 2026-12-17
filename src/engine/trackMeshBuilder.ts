@@ -78,13 +78,14 @@ interface AsphaltEvolutionUniforms {
   uHorizonColor: { value: THREE.Color };
   uNightFactor: { value: number };
   uCloudCover: { value: number };
+  uIsStreet: { value: number };
 }
 
 function attachAsphaltEvolutionShader(
   asphaltMat: THREE.MeshStandardMaterial,
   uniforms: AsphaltEvolutionUniforms
 ): void {
-  asphaltMat.customProgramCacheKey = () => 'asphalt-dynamic-evo-v6-sdf';
+  asphaltMat.customProgramCacheKey = () => 'asphalt-dynamic-evo-v7-street-wet';
   asphaltMat.onBeforeCompile = (shader) => {
     shader.uniforms.uWetness = uniforms.uWetness;
     shader.uniforms.uDryness = uniforms.uDryness;
@@ -101,6 +102,7 @@ function attachAsphaltEvolutionShader(
     shader.uniforms.uHorizonColor = uniforms.uHorizonColor;
     shader.uniforms.uNightFactor = uniforms.uNightFactor;
     shader.uniforms.uCloudCover = uniforms.uCloudCover;
+    shader.uniforms.uIsStreet = uniforms.uIsStreet;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -141,6 +143,7 @@ uniform vec3 uSunColor;
 uniform vec3 uHorizonColor;
 uniform float uNightFactor;
 uniform float uCloudCover;
+uniform float uIsStreet;
 varying vec2 vTrackUv;
 varying vec3 vTrackWPos;
 varying vec3 vTrackWNorm;
@@ -258,9 +261,20 @@ diffuseColor.rgb *= clamp(vRoadCrossAO, 0.72, 1.05);
 diffuseColor.rgb *= (1.0 - rubberDarken - brakeStreak - longSeam - crossJoint - tarVein - edgeMarbles + patchShift + grain);
 vec3 fiaPaintCol = vec3(0.97, 0.98, 0.99) * (1.0 - edgeMarbles * 0.22);
 diffuseColor.rgb = mix(diffuseColor.rgb, fiaPaintCol, whiteLineM * 0.97);
+if (uIsStreet > 0.5) {
+  float roadTop = smoothstep(0.79, 0.87, vRoadCrossAO);
+  float c1 = 1.0 - smoothstep(0.004, 0.007, abs(vTrackUv.x - 0.487));
+  float c2 = 1.0 - smoothstep(0.004, 0.007, abs(vTrackUv.x - 0.513));
+  float yellowLine = clamp(c1 + c2, 0.0, 1.0) * roadTop;
+  float cwBand = smoothstep(0.922, 0.928, fract(vTrackUv.y * 0.14)) * (1.0 - smoothstep(0.986, 0.992, fract(vTrackUv.y * 0.14)));
+  float cwStripes = smoothstep(0.32, 0.38, fract(vTrackUv.x * 16.0)) * (1.0 - smoothstep(0.76, 0.82, fract(vTrackUv.x * 16.0)));
+  float crosswalk = cwBand * cwStripes * smoothstep(0.05, 0.08, vTrackUv.x) * (1.0 - smoothstep(0.92, 0.95, vTrackUv.x)) * roadTop;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.72, 0.14), yellowLine * 0.92);
+  diffuseColor.rgb = mix(diffuseColor.rgb, fiaPaintCol, crosswalk * 0.92);
+}
 if (uWetness > 0.01) {
   float dryGroove = asphaltDryGroove(grooveDist, uDryness);
-  float dampDarken = mix(1.0, 0.40, uWetness * (1.0 - dryGroove * 0.68));
+  float dampDarken = mix(1.0, 0.36, uWetness * (1.0 - dryGroove * 0.68));
   diffuseColor.rgb *= dampDarken;
 }
 float aCloud = asphaltCloudShadow(vTrackWPos.xz, uTime, uCloudCover);
@@ -317,29 +331,39 @@ if (uWetness > 0.01) {
   float wDryGroove = asphaltDryGroove(abs(vTrackUv.x - vTrackSurf.z), uDryness);
   float wField = asphaltPuddleField(vTrackWPos.xz);
   float wThresh = mix(0.60, 0.38, clamp(uPuddleCoverage, 0.0, 1.0));
-  float wPuddle = smoothstep(wThresh, wThresh + 0.22, wField) * (1.0 - wDryGroove * 0.88) * uWetness;
+  float wPuddle = smoothstep(wThresh, wThresh + 0.22, wField) * (1.0 - wDryGroove * 0.85) * uWetness;
   float glossWeight = clamp(1.0 - roughnessFactor, 0.0, 1.0);
-  float reflMask = clamp(wPuddle * 0.92 + uWetness * (1.0 - wDryGroove * 0.65) * 0.32, 0.0, 1.0) * glossWeight * glossWeight;
+  float glossBoost = mix(0.26, 1.0, glossWeight * glossWeight);
+  float reflMask = clamp(wPuddle * 0.98 + uWetness * (1.0 - wDryGroove * 0.56) * (0.42 + uIsStreet * 0.20), 0.0, 1.0) * glossBoost;
   if (reflMask > 0.015) {
     vec2 rGradE = worldRippleGrad(vTrackWPos.xz, uTime * max(0.35, uRippleSpeed), uRainIntensity * (0.28 + wPuddle * 0.72));
-    vec3 surfNA = normalize(vTrackWNorm + vec3(-rGradE.x * 0.28, 0.0, -rGradE.y * 0.28));
-    float fresnelA = 0.04 + 0.96 * pow(1.0 - max(dot(viewDirDry, surfNA), 0.0), 3.6);
+    vec3 surfNA = normalize(vTrackWNorm + vec3(-rGradE.x * 0.26, 0.0, -rGradE.y * 0.26));
+    float fresnelA = 0.06 + 0.94 * pow(1.0 - max(dot(viewDirDry, surfNA), 0.0), 3.1);
     vec3 halfA = normalize(sunDirDry + viewDirDry);
     float sunGlint = pow(max(dot(surfNA, halfA), 0.0), 96.0) * (1.0 - uNightFactor * 0.72);
-    vec3 skyRefl = mix(uHorizonColor * 0.42, uHorizonColor * 0.98, fresnelA);
+    vec3 skyRefl = mix(uHorizonColor * 0.42, uHorizonColor * 1.02, fresnelA);
     vec3 envRefl = skyRefl;
     if (uReflStrength > 0.01) {
       vec4 reflClip = uReflVP * vec4(vTrackWPos, 1.0);
       if (reflClip.w > 0.2) {
         vec2 rawUv = (reflClip.xy / reflClip.w) * 0.5 + 0.5;
-        vec2 distUv = rawUv + rGradE * (0.018 + wPuddle * 0.026);
+        vec2 distUv = rawUv + rGradE * (0.016 + wPuddle * 0.022);
         float edgeMask = smoothstep(0.01, 0.08, distUv.x) * smoothstep(0.99, 0.92, distUv.x)
                        * smoothstep(0.01, 0.08, distUv.y) * smoothstep(0.99, 0.92, distUv.y);
-        vec3 planarSample = texture2D(uReflectionMap, clamp(distUv, vec2(0.005), vec2(0.995))).rgb;
+        vec3 p0 = texture2D(uReflectionMap, clamp(distUv, vec2(0.005), vec2(0.995))).rgb;
+        vec3 p1 = texture2D(uReflectionMap, clamp(distUv + vec2(0.0, 0.014), vec2(0.005), vec2(0.995))).rgb;
+        vec3 p2 = texture2D(uReflectionMap, clamp(distUv - vec2(0.0, 0.014), vec2(0.005), vec2(0.995))).rgb;
+        vec3 planarSample = p0 * 0.52 + (p1 + p2) * 0.24;
         envRefl = mix(skyRefl, planarSample, edgeMask * uReflStrength);
       }
     }
-    totalEmissiveRadiance += (envRefl * fresnelA * 0.85 + uSunColor * sunGlint * 1.15) * reflMask;
+    if (uIsStreet > 0.5) {
+      float curbGlow = (1.0 - smoothstep(0.02, 0.16, vTrackUv.x)) + smoothstep(0.84, 0.98, vTrackUv.x);
+      float neonWave = 0.5 + 0.5 * sin(vTrackUv.y * 0.72 + vTrackWPos.x * 0.05);
+      vec3 neonColor = mix(vec3(0.08, 0.76, 0.88), vec3(0.94, 0.26, 0.54), neonWave);
+      totalEmissiveRadiance += neonColor * clamp(curbGlow, 0.0, 1.0) * (0.12 + uNightFactor * 0.28) * uWetness * (0.4 + 0.6 * wPuddle);
+    }
+    totalEmissiveRadiance += (envRefl * fresnelA * 1.06 + uSunColor * sunGlint * 1.15) * reflMask;
   }
 }
 if (uNightFactor > 0.04) {
@@ -349,6 +373,86 @@ if (uNightFactor > 0.04) {
   float floodSpec = pow(max(dot(vTrackWNorm, normalize(viewDirDry + vec3(0.0, 0.85, 0.0))), 0.0), 18.0) * floodPool;
   totalEmissiveRadiance += (diffuseColor.rgb * vec3(1.0, 0.94, 0.84) * 0.52 + vec3(0.96, 0.92, 0.84) * 0.08 * (1.0 - roughnessFactor)) * floodPool;
   totalEmissiveRadiance += vec3(1.0, 0.95, 0.86) * floodSpec * 0.14;
+}`
+      );
+  };
+}
+
+function attachPaintedRunoffShader(
+  mat: THREE.MeshStandardMaterial,
+  uniforms: {
+    uWetness: { value: number };
+    uNightFactor: { value: number };
+    uHorizonColor: { value: THREE.Color };
+    uIsStreet: { value: number };
+    uBiomeMode: { value: number };
+  },
+  innerAtOne: number
+): void {
+  const modeKey = `${Math.round(uniforms.uIsStreet.value)}-${Math.round(uniforms.uBiomeMode.value)}-${innerAtOne}`;
+  mat.customProgramCacheKey = () => `painted-runoff-fia-v1-${modeKey}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWetness = uniforms.uWetness;
+    shader.uniforms.uNightFactor = uniforms.uNightFactor;
+    shader.uniforms.uHorizonColor = uniforms.uHorizonColor;
+    shader.uniforms.uIsStreet = uniforms.uIsStreet;
+    shader.uniforms.uBiomeMode = uniforms.uBiomeMode;
+    shader.uniforms.uInnerAtOne = { value: innerAtOne };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRoUv;\nvarying vec3 vRoWPos;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRoUv = uv;\nvRoWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform float uWetness;
+uniform float uNightFactor;
+uniform vec3 uHorizonColor;
+uniform float uIsStreet;
+uniform float uBiomeMode;
+uniform float uInnerAtOne;
+varying vec2 vRoUv;
+varying vec3 vRoWPos;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+float innerD = mix(vRoUv.x, 1.0 - vRoUv.x, uInnerAtOne);
+float aggGrain = fract(sin(dot(floor(vRoWPos.xz * 7.0), vec2(127.1, 311.7))) * 43758.5453);
+if (uIsStreet > 0.5) {
+  float curbBand = 1.0 - smoothstep(0.08, 0.14, innerD);
+  vec2 tile = fract(vRoWPos.xz * 0.42);
+  float grout = smoothstep(0.04, 0.0, tile.x) + smoothstep(0.96, 1.0, tile.x) + smoothstep(0.04, 0.0, tile.y) + smoothstep(0.96, 1.0, tile.y);
+  vec3 pave = vec3(0.21, 0.24, 0.28) * (0.9 + aggGrain * 0.16) * (1.0 - clamp(grout, 0.0, 1.0) * 0.28);
+  vec3 curbCol = vec3(0.42, 0.46, 0.52);
+  diffuseColor.rgb *= mix(pave, curbCol, curbBand) * 1.15;
+} else {
+  vec3 innerCol = uBiomeMode > 1.5 ? vec3(0.07, 0.44, 0.46) : uBiomeMode > 0.5 ? vec3(0.08, 0.38, 0.52) : vec3(0.07, 0.46, 0.35);
+  vec3 midCol = uBiomeMode > 1.5 ? vec3(0.62, 0.22, 0.18) : vec3(0.58, 0.13, 0.17);
+  vec3 outerCol = uBiomeMode > 1.5 ? vec3(0.82, 0.66, 0.34) : uBiomeMode > 0.5 ? vec3(0.28, 0.34, 0.42) : vec3(0.86, 0.67, 0.26);
+  float fw = 0.008;
+  float sep1 = smoothstep(0.15 - fw, 0.15, innerD) * (1.0 - smoothstep(0.172, 0.172 + fw, innerD));
+  float sep2 = smoothstep(0.51 - fw, 0.51, innerD) * (1.0 - smoothstep(0.532, 0.532 + fw, innerD));
+  float toMid = smoothstep(0.155, 0.17, innerD);
+  float toOut = smoothstep(0.515, 0.53, innerD);
+  float ribGrip = 0.94 + 0.06 * sin(innerD * 86.0);
+  vec3 fiaBand = mix(mix(innerCol, midCol * ribGrip, toMid), outerCol, toOut);
+  fiaBand = mix(fiaBand, vec3(0.95, 0.96, 0.97), clamp(sep1 + sep2, 0.0, 1.0));
+  float edgeAO = mix(0.82, 1.0, smoothstep(0.0, 0.05, innerD) * smoothstep(1.0, 0.88, innerD));
+  diffuseColor.rgb = diffuseColor.rgb * fiaBand * (0.94 + aggGrain * 0.12) * edgeAO;
+}
+if (uWetness > 0.01) {
+  diffuseColor.rgb *= mix(1.0, 0.48, uWetness);
+}`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+if (uWetness > 0.01) {
+  roughnessFactor = mix(roughnessFactor, 0.16, uWetness * 0.85);
 }`
       );
   };
@@ -753,6 +857,10 @@ export function buildTrackScene(
     textures.asphaltRoughnessMap,
     -1
   );
+  const isDesert = profile.biome === 'desert';
+  const isStreet = profile.biome === 'street' || design.venueType === 'street_circuit';
+  const isStreetUniform = { value: isStreet ? 1.0 : 0.0 };
+  const biomeModeUniform = { value: isDesert ? 2.0 : profile.biome === 'alpine' ? 1.0 : 0.0 };
   attachAsphaltEvolutionShader(asphaltMat, {
     uWetness: wetUniform,
     uDryness: drynessUniform,
@@ -769,6 +877,7 @@ export function buildTrackScene(
     uHorizonColor: waterHorizonUniform,
     uNightFactor: waterNightUniform,
     uCloudCover: cloudCoverUniform,
+    uIsStreet: isStreetUniform,
   });
   const asphaltMesh = addMesh(
     buildSweptAsphaltGeometry(samples, design, vRepeatAsphalt, 0.02),
@@ -869,29 +978,42 @@ export function buildTrackScene(
     addInstanced('im:sausageKerbs', sausageGeo, sausageMat, 'sausageKerbs');
   }
 
-  const isDesert = profile.biome === 'desert';
-  const isStreet = profile.biome === 'street' || design.venueType === 'street_circuit';
   const usePaintedOnly = isStreet;
-  const paintedRunoffMat = makeStdMat(
-    { map: textures.paintedRunoffMap, color: profile.runoffTint, roughness: 0.72, metalness: 0.04 },
-    textures.asphaltNormalMap,
-    0.45,
-    textures.asphaltRoughnessMap,
-    -1
-  );
+  const paintedRunoffUniforms = {
+    uWetness: wetUniform,
+    uNightFactor: waterNightUniform,
+    uHorizonColor: waterHorizonUniform,
+    uIsStreet: isStreetUniform,
+    uBiomeMode: biomeModeUniform,
+  };
+  const makePaintedRunoffMat = (innerAtOne: number) => {
+    const m = makeStdMat(
+      { map: textures.paintedRunoffMap, color: isStreet ? 0xdbe2ec : 0xffffff, roughness: 0.70, metalness: 0.04 },
+      textures.asphaltNormalMap,
+      0.45,
+      textures.asphaltRoughnessMap,
+      -1
+    );
+    attachPaintedRunoffShader(m, paintedRunoffUniforms, innerAtOne);
+    return m;
+  };
+  const paintedRunoffMatL = makePaintedRunoffMat(1.0);
+  const paintedRunoffMatR = makePaintedRunoffMat(0.0);
 
-  const gravelTrapMat = makeStdMat(
-    {
-      map: usePaintedOnly ? textures.paintedRunoffMap : isDesert ? textures.sandMap : textures.gravelMap,
-      color: usePaintedOnly ? profile.runoffTint : isDesert ? 0xe8cfa4 : 0xc4a574,
-      roughness: usePaintedOnly ? 0.72 : isDesert ? 0.93 : 0.94,
-      metalness: 0.02,
-    },
-    usePaintedOnly ? textures.asphaltNormalMap : isDesert ? textures.sandNormalMap : textures.gravelNormalMap,
-    usePaintedOnly ? 0.45 : isDesert ? 0.72 : 0.85,
-    usePaintedOnly ? textures.asphaltRoughnessMap : isDesert ? undefined : textures.gravelRoughnessMap,
-    -1
-  );
+  const gravelTrapMat = usePaintedOnly
+    ? paintedRunoffMatL
+    : makeStdMat(
+        {
+          map: isDesert ? textures.sandMap : textures.gravelMap,
+          color: isDesert ? 0xe8cfa4 : 0xc4a574,
+          roughness: isDesert ? 0.93 : 0.94,
+          metalness: 0.02,
+        },
+        isDesert ? textures.sandNormalMap : textures.gravelNormalMap,
+        isDesert ? 0.72 : 0.85,
+        isDesert ? undefined : textures.gravelRoughnessMap,
+        -1
+      );
   if (!usePaintedOnly) {
     gravelTrapMat.customProgramCacheKey = () => (isDesert ? 'desert-sand-trap-v1' : 'gravel-world-blend-v1');
     gravelTrapMat.onBeforeCompile = (shader) => {
@@ -930,17 +1052,29 @@ export function buildTrackScene(
 
   const gravelRepeat = track.totalLength / 6;
   const gravelY = usePaintedOnly ? 0.0 : -0.045;
-  const [leftGravelMesh, rightGravelMesh] = addRibbonPair(
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM),
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM),
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM,
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM,
-    gravelY,
-    gravelRepeat,
-    gravelTrapMat,
-    'runoff_gravel',
-    leftGravelFinal,
-    rightGravelFinal
+  const leftGravelMesh = addMesh(
+    buildRibbonGeometry(
+      samples,
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM),
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM),
+      gravelY,
+      gravelRepeat,
+      leftGravelFinal
+    ),
+    usePaintedOnly ? paintedRunoffMatL : gravelTrapMat,
+    'runoff_gravel_left'
+  );
+  const rightGravelMesh = addMesh(
+    buildRibbonGeometry(
+      samples,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM,
+      gravelY,
+      gravelRepeat,
+      rightGravelFinal
+    ),
+    usePaintedOnly ? paintedRunoffMatR : gravelTrapMat,
+    'runoff_gravel_right'
   );
 
   if (!usePaintedOnly) {
@@ -958,17 +1092,29 @@ export function buildTrackScene(
     );
   }
 
-  const [leftAsphaltRunoff, rightAsphaltRunoff] = addRibbonPair(
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM),
-    (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM),
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM,
-    (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM,
-    0.0,
-    gravelRepeat,
-    paintedRunoffMat,
-    'runoff_asphalt',
-    leftAsphaltRunoffFinal,
-    rightAsphaltRunoffFinal
+  const leftAsphaltRunoff = addMesh(
+    buildRibbonGeometry(
+      samples,
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM + designSamples[i].runoffLeftWidthM),
+      (i) => -(designSamples[i].halfWidthLeftM + designSamples[i].curbLeftWidthM),
+      0.0,
+      gravelRepeat,
+      leftAsphaltRunoffFinal
+    ),
+    paintedRunoffMatL,
+    'runoff_asphalt_left'
+  );
+  const rightAsphaltRunoff = addMesh(
+    buildRibbonGeometry(
+      samples,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM,
+      (i) => designSamples[i].halfWidthRightM + designSamples[i].curbRightWidthM + designSamples[i].runoffRightWidthM,
+      0.0,
+      gravelRepeat,
+      rightAsphaltRunoffFinal
+    ),
+    paintedRunoffMatR,
+    'runoff_asphalt_right'
   );
 
   // 4. Armco Barriers + Concrete/SAFER Walls + Sculpted TecPro + Catch Fencing

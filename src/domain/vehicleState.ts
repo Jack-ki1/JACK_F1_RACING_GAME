@@ -25,6 +25,10 @@ export interface WheelPatchState {
   brakeTempC: number;
   surface: SurfaceMaterial;
   tempC: number;
+  innerTempC?: number;
+  midTempC?: number;
+  outerTempC?: number;
+  aquaplaningNorm?: number;
   wear: number; // 0..1 (1 = fresh)
   lateralForceN: number;
   longitudinalForceN: number;
@@ -90,6 +94,7 @@ export interface VehicleAuthoritativeState {
   totalDistance: number;
   // Drivetrain & Systems
   gear: number;
+  reverseHoldSec?: number;
   rpmRatio: number;
   clutchEngagement: number;
   ersEnergy: number; // 0..eraMax
@@ -105,6 +110,8 @@ export interface VehicleAuthoritativeState {
   onCurb: boolean;
   offTrack: boolean;
   // Aero, Brakes & Damage
+  activeAeroMode?: 'Z' | 'X';
+  aquaplaningNorm?: number;
   dirtyAirLossPct: number;
   slipstreamGainKmh: number;
   rideHeightMm: number;
@@ -126,10 +133,10 @@ export interface VehicleAuthoritativeState {
 
 export function createInitialWheels(): [WheelPatchState, WheelPatchState, WheelPatchState, WheelPatchState] {
   return [
-    { id: 'FL', normalLoadN: 1850, suspensionCompressionM: 0.02, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 260, surface: 'asphalt', tempC: 72, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
-    { id: 'FR', normalLoadN: 1850, suspensionCompressionM: 0.02, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 260, surface: 'asphalt', tempC: 72, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
-    { id: 'RL', normalLoadN: 2150, suspensionCompressionM: 0.024, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 250, surface: 'asphalt', tempC: 74, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
-    { id: 'RR', normalLoadN: 2150, suspensionCompressionM: 0.024, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 250, surface: 'asphalt', tempC: 74, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'FL', normalLoadN: 1850, suspensionCompressionM: 0.02, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 260, surface: 'asphalt', tempC: 72, innerTempC: 73, midTempC: 72, outerTempC: 71, aquaplaningNorm: 0, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'FR', normalLoadN: 1850, suspensionCompressionM: 0.02, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 260, surface: 'asphalt', tempC: 72, innerTempC: 73, midTempC: 72, outerTempC: 71, aquaplaningNorm: 0, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'RL', normalLoadN: 2150, suspensionCompressionM: 0.024, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 250, surface: 'asphalt', tempC: 74, innerTempC: 75, midTempC: 74, outerTempC: 73, aquaplaningNorm: 0, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
+    { id: 'RR', normalLoadN: 2150, suspensionCompressionM: 0.024, bumpOffsetM: 0, slipAngleRad: 0, slipRatio: 0, relaxedSlipAngleRad: 0, relaxedSlipRatio: 0, brakeTempC: 250, surface: 'asphalt', tempC: 74, innerTempC: 75, midTempC: 74, outerTempC: 73, aquaplaningNorm: 0, wear: 1, lateralForceN: 0, longitudinalForceN: 0, wheelOmega: 0 },
   ];
 }
 
@@ -140,5 +147,18 @@ export function createInitialDamage(): DamageState {
     suspensionBend: 0,
     punctureActive: false,
     totalDamagePct: 0,
+  };
+}
+
+export function cloneVehicleState(v: VehicleAuthoritativeState): VehicleAuthoritativeState {
+  return {
+    ...v,
+    wheels: [
+      { ...v.wheels[0] },
+      { ...v.wheels[1] },
+      { ...v.wheels[2] },
+      { ...v.wheels[3] },
+    ],
+    damage: { ...v.damage },
   };
 }

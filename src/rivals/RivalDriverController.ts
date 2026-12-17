@@ -2,6 +2,7 @@ import { DriverControlCommand, VehicleAuthoritativeState } from '../domain/vehic
 import { getEraRuleset } from '../domain/rulesets';
 import { resolveWeatherProfile } from '../domain/weather';
 import { hashDeterministicFloat } from '../simulation/Rng';
+import { resolvePitCorridorEnvelope } from '../simulation/WheelContact';
 import { interpolateTrackSample, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
 import {
   RaceFlagState,
@@ -159,6 +160,7 @@ export function computeRivalDriverCommand(params: {
     paceScale,
     brakingSafetyMargin: profile.brakingSafetyMargin,
     apexAdherence: 1.0,
+    eraId: ego.eraId,
   });
 
   const wp = resolveWeatherProfile(weather);
@@ -191,11 +193,21 @@ export function computeRivalDriverCommand(params: {
     strategyShouldPit: pitDecision?.shouldPitNow,
   });
 
-  const legalLimit = TRACK_HALF_WIDTH_M - 0.9;
-  const finalTargetLat = Math.max(
-    -legalLimit,
-    Math.min(legalLimit, line.targetLateralM + racecraft.lateralShiftM)
-  );
+  const pitEnv =
+    racecraft.shouldPit && track.design
+      ? resolvePitCorridorEnvelope(track.design, ego.s, track.totalLength, ego.lateralOffsetM)
+      : null;
+
+  let finalTargetLat: number;
+  if (pitEnv && pitEnv.inPitWindow) {
+    finalTargetLat = pitEnv.pitCenterLatM;
+  } else {
+    const legalLimit = TRACK_HALF_WIDTH_M - 0.9;
+    finalTargetLat = Math.max(
+      -legalLimit,
+      Math.min(legalLimit, line.targetLateralM + racecraft.lateralShiftM)
+    );
+  }
 
   // Lookahead aim point at +16m..+36m ahead scaled by speed
   const lookAheadM = 16 + Math.min(20, Math.abs(ego.forwardSpeedMs) * 0.24);
@@ -205,19 +217,37 @@ export function computeRivalDriverCommand(params: {
 
   const desiredHeading = Math.atan2(aimX - ego.x, aimZ - ego.z);
   const headingErr = normalizeAngle(desiredHeading - ego.heading);
-  const steer = Math.max(-1, Math.min(1, headingErr * 2.55));
+  const targetSteer = Math.max(-1, Math.min(1, headingErr * 2.55));
+  const decisionSpanSec = Math.max(dt, dt * Math.max(1, Math.floor(profile.reactionDelaySteps * 0.5)));
+  const steerBlend = Math.min(1, decisionSpanSec * 14);
+  const steer = memory.cachedCmd.steer + (targetSteer - memory.cachedCmd.steer) * steerBlend;
 
-  const targetSpeedMs =
+  // Under Safety Car, tighten trailing pack gradually while capping front speed to ~40 m/s
+  let flagPaceCapMs = Infinity;
+  if (flagState === 'SC') {
+    let leaderDist = ego.totalDistance;
+    for (let i = 0; i < allCars.length; i++) {
+      if (!allCars[i].pitting && allCars[i].totalDistance > leaderDist) {
+        leaderDist = allCars[i].totalDistance;
+      }
+    }
+    const gapToLeaderM = Math.max(0, leaderDist - ego.totalDistance);
+    flagPaceCapMs = gapToLeaderM > 140 ? 54 : 39.5;
+  }
+
+  const rawTargetSpeedMs =
     line.targetSpeedMs * racecraft.speedCapMult * (memory.mistakeTimerSec > 0 ? 1.09 : 1.0);
+  const targetSpeedMs = Math.min(rawTargetSpeedMs, flagPaceCapMs);
   const speedErr = targetSpeedMs - ego.forwardSpeedMs;
 
-  let throttle = 1.0;
+  const throttleCap = Math.max(0.75, Math.min(1.0, 0.74 + paceScale * 0.255));
+  let throttle = throttleCap;
   let brake = 0.0;
   if (speedErr < -2.4) {
     throttle = 0.0;
     brake = Math.min(1.0, (-speedErr - 2.0) / 14.0);
   } else if (speedErr < 1.8) {
-    throttle = Math.max(0.25, Math.min(0.85, 0.45 + speedErr * 0.14));
+    throttle = Math.max(0.25, Math.min(throttleCap * 0.85, 0.45 + speedErr * 0.14));
   }
 
   const rules = getEraRuleset(ego.eraId);

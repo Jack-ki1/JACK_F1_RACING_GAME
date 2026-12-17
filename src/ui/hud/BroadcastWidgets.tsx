@@ -65,11 +65,11 @@ export const BattleIndicatorWidget: React.FC = () => {
   return (
     <div
       role="status"
-      className="pointer-events-none inline-flex items-center gap-2 rounded-full bg-rose-600/95 border border-rose-300 px-3.5 py-1 text-[11.5px] font-bold text-white shadow-xl"
+      className="pointer-events-none inline-flex items-center gap-2 rounded-lg bg-rose-600/95 border border-rose-300 px-3.5 py-1 text-[11.5px] font-bold text-white shadow-xl"
     >
       <Flame className="w-3.5 h-3.5 text-amber-200 shrink-0" />
       <span className="uppercase tracking-wider">BATTLE FOR POSITION · {battle.name}</span>
-      <span className="font-mono-tabular bg-black/30 px-1.5 py-0.5 rounded-full text-[10.5px]">
+      <span className="font-mono-tabular bg-black/30 px-1.5 py-0.5 rounded-md text-[10.5px]">
         +{battle.gapSeconds.toFixed(2)}s
       </span>
     </div>
@@ -96,14 +96,14 @@ export const FlagBannerWidget: React.FC<{ colorBlind?: boolean }> = ({ colorBlin
   return (
     <div className="pointer-events-none flex flex-wrap items-center justify-center gap-1.5">
       {flagState !== 'GREEN' && (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-[#111827] border border-amber-200 text-[11px] font-bold tracking-wider shadow-lg">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-400 text-[#111827] border border-amber-200 text-[11px] font-bold tracking-wider shadow-lg">
           <Flag className="w-3.5 h-3.5" />
           <span>{badgeText[flagState]}</span>
           {!pitOpen && <span className="ml-1 px-1.5 py-0.2 rounded bg-red-700 text-white text-[9.5px]">PIT CLOSED</span>}
         </span>
       )}
       {dtPending && (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-700 text-white border border-red-300 text-[11px] font-bold tracking-wider shadow-lg">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red-700 text-white border border-red-300 text-[11px] font-bold tracking-wider shadow-lg">
           <ShieldAlert className="w-3.5 h-3.5" />
           <span>DRIVE-THROUGH PENALTY — BOX</span>
         </span>
@@ -165,7 +165,7 @@ export const TimingTowerWidget: React.FC<{
   if (raceMode !== 'grandprix' || !raceStarted || standings.length === 0) return null;
 
   return (
-    <div className="pointer-events-none hidden lg:flex flex-col w-[212px] rounded-2xl bg-[#090d16]/82 border border-white/14 p-2 text-white shadow-xl backdrop-blur-sm">
+    <div className="pointer-events-none hidden lg:flex flex-col w-[212px] rounded-xl bg-[#090d16]/90 border border-white/14 p-2 text-white shadow-xl">
       <div className="flex items-center justify-between px-1.5 pb-1 mb-1 border-b border-white/12 text-[9.5px] font-bold tracking-[0.14em] text-white/65 uppercase">
         <span>TIMING TOWER</span>
         <span>GAP</span>
@@ -180,7 +180,7 @@ export const TimingTowerWidget: React.FC<{
           >
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-4 text-right text-white/60">{row.position}</span>
-              <span className="w-1 h-3 rounded-full shrink-0" style={{ backgroundColor: row.color }} />
+              <span className="w-1 h-3 rounded-xs shrink-0" style={{ backgroundColor: row.color }} />
               <span className="truncate max-w-[78px]">{row.isPlayer ? 'YOU' : row.name.slice(0, 8).toUpperCase()}</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -228,10 +228,10 @@ export const TireErsMiniStrip: React.FC<{ settings: GameSettings; pbOnly?: boole
     <div className="pointer-events-none flex items-center gap-2 text-[10.5px] font-mono-tabular text-white/90">
       {!pbOnly && ersAllowed && (
         <span
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${
             ersActive
               ? 'bg-amber-400 text-[#111827] border-amber-200 font-bold'
-              : 'bg-[#0f172a]/85 text-white border-white/15'
+              : 'bg-[#0f172a]/90 text-white border-white/15'
           }`}
         >
           <Zap className="w-3 h-3" />
@@ -240,26 +240,26 @@ export const TireErsMiniStrip: React.FC<{ settings: GameSettings; pbOnly?: boole
       )}
       {!pbOnly && drsAllowed && (
         <span
-          className={`px-2 py-0.5 rounded-full border font-bold ${
+          className={`px-2 py-0.5 rounded-md border font-bold ${
             drsOpen
               ? 'bg-emerald-500 text-white border-emerald-300'
               : drsAvailable
                 ? 'bg-emerald-500/30 text-emerald-200 border-emerald-400/60'
-                : 'bg-[#0f172a]/85 text-white/55 border-white/15'
+                : 'bg-[#0f172a]/90 text-white/55 border-white/15'
           }`}
         >
           DRS
         </span>
       )}
       {!pbOnly && (
-        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#0f172a]/85 border border-white/15">
+        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0f172a]/90 border border-white/15">
           <CompoundBadge compound={compound} colorBlind={Boolean(settings.colorBlindFlags)} />
           <span>{Math.round(tireWear)}%</span>
           <span className="text-white/55">{tireTempC}°</span>
         </span>
       )}
       {bestLapMs !== null && (
-        <span className="hidden sm:inline px-2 py-0.5 rounded-full bg-[#0f172a]/85 border border-white/15 text-fuchsia-300">
+        <span className="hidden sm:inline px-2 py-0.5 rounded-md bg-[#0f172a]/90 border border-white/15 text-fuchsia-300">
           PB {formatLapTime(bestLapMs)}
         </span>
       )}

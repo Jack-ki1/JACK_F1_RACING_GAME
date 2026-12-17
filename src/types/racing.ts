@@ -24,24 +24,39 @@ export type WeatherMode =
   | 'Wet'
   | 'Rain'
   | 'HeavyRain'
-  | 'PostRain';
+  | 'PostRain'
+  | 'Dynamic';
 export type TireCompound = 'Soft' | 'Medium' | 'Hard';
 export type RivalDifficulty = 'Rookie' | 'Pro' | 'Ace';
 export type SteeringSensitivity = 1 | 2 | 3 | 4 | 5;
-export type ControlScheme = 'auto' | 'keyboard' | 'wheel' | 'buttons' | 'tilt' | 'gamepad';
+export type ControlScheme = 'auto' | 'keyboard' | 'mouse' | 'wheel' | 'buttons' | 'tilt' | 'gamepad';
 export type AssistLevel = 'Off' | 'Low' | 'High';
 export type AssistPresetId = 'Rookie' | 'Club' | 'Pro' | 'Sim';
 export type HudTier = 'Minimal' | 'Standard' | 'Broadcast';
 export type SpeedUnit = 'kmh' | 'mph';
 export type GraphicsQuality = 'Auto' | 'Performance' | 'High';
-export type CarEraId = '2026' | 'ferrari' | 'porsche' | 'mclaren' | 'fiat' | 'bmw' | 'valkyrie';
+export type DriveLayout = 'RWD' | 'AWD' | 'FWD';
+export type CarEraId =
+  | '2026'
+  | 'f1-2007'
+  | 'gt3-evo'
+  | 'lmdh'
+  | 'fwd-touring'
+  | 'ferrari'
+  | 'porsche'
+  | 'mclaren'
+  | 'bmw'
+  | 'valkyrie';
 export type CarId = CarEraId;
 export type RulesetId =
   | 'f1-2026'
+  | 'f1-2007'
+  | 'gt3-evo'
+  | 'lmdh'
+  | 'fwd-touring'
   | 'hypercar-phev'
   | 'gt3-na'
   | 'supercar-v8'
-  | 'hatch-i4t'
   | 'touring-i4'
   | 'hypercar-v12';
 export type TrackSourceStatus = 'ready' | 'baked' | 'procedural' | 'unavailable';
@@ -57,7 +72,16 @@ export type GaragePartId =
 
 export type GarageCarCondition = Record<GaragePartId, number>;
 
-export type EngineAudioVoice = 'v6_hybrid' | 'v8_tt' | 'flat6_na' | 'v12_na' | 'i4_turbo' | 'i4_na';
+export type EngineAudioVoice =
+  | 'v6_hybrid'
+  | 'v8_na_19k'
+  | 'v8_gt3'
+  | 'v8_lmdh'
+  | 'v8_tt'
+  | 'flat6_na'
+  | 'v12_na'
+  | 'i4_na'
+  | 'v10_hybrid';
 
 export interface CarVariantSpec {
   id: string;
@@ -101,6 +125,8 @@ export interface CarEraSpec {
   hasTwoToneCowl: boolean;
   hasGroovedTires: boolean;
   audioVoice: EngineAudioVoice;
+  driveLayout?: DriveLayout;
+  category?: 'Formula' | 'Prototype' | 'GT' | 'Touring' | 'Supercar';
   physics: {
     accelScale: number;
     downforceScale: number;
@@ -337,6 +363,13 @@ export interface RaceResultsSummary {
   championshipRound?: number;
   championshipTotalRounds?: number;
   championshipPointsAwarded?: number;
+  creditsEarned?: number;
+  creditsBreakdown?: {
+    base: number;
+    positionBonus: number;
+    fastestLapBonus: number;
+    cleanRaceBonus: number;
+  };
 }
 
 export interface GameSettings {
@@ -372,6 +405,14 @@ export interface GameSettings {
   hudTier?: HudTier;
   ghostEnabled?: boolean;
   showTrackDebugOverlay?: boolean;
+  mousePedalMode?: 'off' | 'height' | 'buttons';
+  mousePedalTravelPct?: number;
+  mouseCenterDeadzonePct?: number;
+  keyboardThrottleRise?: number;
+  keyboardBrakeRise?: number;
+  ffbGain?: number;
+  ffbDamper?: number;
+  ffbInvert?: boolean;
   carSetup: CarTuningSetup;
 }
 
@@ -491,6 +532,20 @@ export interface HudTelemetry {
     floorStallActive?: boolean;
     peakBrakeTempC?: number;
     normLoadVariance?: number;
+    aquaplaningNorm?: number;
+    tireBands?: {
+      frontAvg: [number, number, number];
+      rearAvg: [number, number, number];
+    };
+  };
+  activeAeroMode?: 'Z' | 'X';
+  mouseSteerActive?: boolean;
+  pedals?: {
+    throttle: number;
+    brake: number;
+    steer: number;
+    latG: number;
+    longG: number;
   };
   perfStats?: PerfOverlayStats;
   radioMessage?: RadioMessage | null;
@@ -498,6 +553,9 @@ export interface HudTelemetry {
   pitLaneOpen?: boolean;
   driveThroughPending?: boolean;
   overallBestSectorsMs?: [number | null, number | null, number | null];
+  nextPitCompound?: TireCompound;
+  flashbackAvailable?: boolean;
+  activeWeather?: WeatherMode;
 }
 
 export interface PerfOverlayStats {

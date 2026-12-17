@@ -49,6 +49,32 @@ export class RaceControl {
     this.pitViolationCooldownSec = 0;
   }
 
+  public getFlashbackSnapshot(): {
+    state: RaceControlState;
+    lightElapsedSec: number;
+    offTrackViolationActive: boolean;
+    pitViolationCooldownSec: number;
+  } {
+    return {
+      state: { ...this.state },
+      lightElapsedSec: this.lightElapsedSec,
+      offTrackViolationActive: this.offTrackViolationActive,
+      pitViolationCooldownSec: this.pitViolationCooldownSec,
+    };
+  }
+
+  public restoreFlashbackSnapshot(snap: {
+    state: RaceControlState;
+    lightElapsedSec: number;
+    offTrackViolationActive: boolean;
+    pitViolationCooldownSec: number;
+  }): void {
+    this.state = { ...snap.state };
+    this.lightElapsedSec = snap.lightElapsedSec;
+    this.offTrackViolationActive = snap.offTrackViolationActive;
+    this.pitViolationCooldownSec = snap.pitViolationCooldownSec;
+  }
+
   public step(params: {
     dt: number;
     simTimeMs: number;
@@ -171,6 +197,10 @@ export class RaceControl {
           car.pitting = false;
           car.tireWear = 1.0;
           car.tireTempC = 76;
+          for (let w = 0; w < 4; w++) {
+            car.wheels[w].wear = 1.0;
+            car.wheels[w].tempC = 76;
+          }
           car.damage.frontWingLoss = 0;
           car.damage.floorLoss = 0;
           car.damage.suspensionBend = 0;
@@ -194,6 +224,18 @@ export class RaceControl {
       }
 
       if (car.inPitLane) {
+        const pitLimitMs = pitRange.speedLimitKmh / 3.6;
+        if (
+          car.isPlayer &&
+          mode === 'grandprix' &&
+          !car.pitting &&
+          Math.abs(car.forwardSpeedMs) > pitLimitMs + 3.5 &&
+          this.pitViolationCooldownSec <= 0
+        ) {
+          this.state.penaltySeconds += 5;
+          out.newPenaltySec = 5;
+          this.pitViolationCooldownSec = 10;
+        }
         // Check pit exit (either crossing pit exit S line or cleanly returning onto main straight after exit)
         const pastExit =
           (car.s > pitRange.exitS && car.s < pitRange.entryS * 0.5) ||

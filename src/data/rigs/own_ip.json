@@ -2,7 +2,7 @@
   "contractVersion": 1,
   "rigConfigId": "own_ip",
   "carId": "2026",
-  "rawWheelbaseM": 3.6,
+  "rawWheelbaseM": 3.4,
   "nodes": {
     "wheelFL": "WHEEL_FL",
     "wheelFR": "WHEEL_FR",

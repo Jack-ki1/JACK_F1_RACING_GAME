@@ -152,10 +152,24 @@ const CIRCUIT_OVERRIDE_TUPLES: Record<string, CircuitTuple> = {
   'nl-1948': ['parkland', 'historic', 9, 0.48, 80, '#d7c07a', '#e4d09a', '#8a9a48', '#e8d7a8', '#c4b48a', 0xd7c07a, 0xe8d7a0, 0x1a5870],
   // Miami: marina, palms, saturated lawn.
   'us-2022': ['street', 'tropical', 11, 0.18, 175, '#3d8a55', '#2f7044', '#1c5830', '#7a8884', '#5a6a66', 0x3d8a55, 0xb7e0ea, 0x0e6e88],
-  // Las Vegas strip: dark desert rock, almost no lawn.
-  'us-2023': ['street', 'neon', 0, 0.4, 90, '#5c5348', '#6a5c4c', '#3a342c', '#8a6c58', '#5a483c', 0x5c5348, 0x6a6468],
+  // Neon street metropolis: rain-slick boulevard framed by dark misty snow-dusted peaks and street trees.
+  'us-2023': ['street', 'neon', 8, 1.05, 110, '#444c54', '#38414a', '#26382b', '#6d7886', '#4a5564', 0x4b5563, 0x6a6468, undefined, 145, 0.75],
   // Madrid IFEMA: urban park edges and dry Castilian grass.
   'es-2026': ['street', 'modern', 8, 0.32, 140, '#7a7348', '#8a8040', '#4a5428', '#8a8070', '#6a6458', 0x7a7348, 0xc8c0b0],
+  // RISE Motordrome (Bugesera, Rwanda): sunlit terraced terracotta savanna and lush emerald hills.
+  'lc-rise': ['parkland', 'modern', 10, 0.96, 155, '#72883e', '#9c844c', '#295d28', '#9e6847', '#6d5646', 0x8a683a, 0xd8a878, 0x165e68],
+  // Watkins Glen: upstate NY finger lakes forest and rolling hills.
+  'us-watkins': ['parkland', 'historic', 12, 0.88, 150, '#3a6e32', '#2e5a28', '#1e461d', '#6e747a', '#4f555c', 0x3a6e32, 0xc4ccd0],
+  // Norisring: Nuremberg street stone, trees, and Dutzendteich lake.
+  'de-norisring': ['street', 'historic', 9, 0.24, 175, '#526840', '#425636', '#2a4224', '#7a766e', '#5c5850', 0x526840, 0xb8bec2, 0x155268],
+  // Road America: Kettle Moraine pine & broadleaf woods with steep valleys.
+  'us-roadamerica': ['alpine', 'historic', 12, 1.12, 140, '#3e7434', '#2e5d28', '#1a421a', '#70746c', '#52564e', 0x3e7434, 0xd0c6b0],
+  // Valencia Ricardo Tormo: dry terracotta stadium bowl and Mediterranean scrub.
+  'es-valencia': ['parkland', 'modern', 8, 0.56, 165, '#967c46', '#c29e68', '#686e34', '#a88664', '#866646', 0x967c46, 0xdec49e],
+  // Circuit de la Sarthe '82: Sarthe pines, chateaux woodland, flat fast verges.
+  'fr-lemans82': ['parkland', 'historic', 12, 0.34, 185, '#3b6a30', '#2b5624', '#1b4018', '#767064', '#58544a', 0x3b6a30, 0xc8c0a8],
+  // Goodwood: Sussex Downs chalk grassland and classic parkland hedgerows.
+  'gb-goodwood': ['parkland', 'historic', 8, 0.28, 210, '#5a7b44', '#6d8d50', '#385828', '#969488', '#727066', 0x5a7b44, 0xd2d6cc],
 };
 
 function unpackCircuitOverride(id: string): CircuitOverride | undefined {
@@ -1416,7 +1430,9 @@ float terrainCloudShadow(vec2 xz, float t, float cover) {
   vec4 rockTri = rockX * triW.x + rockY * triW.y + rockZ * triW.z;
 
   float cliffMask = smoothstep(0.14, 0.36, slope + (vTerrainMeta.z - 0.5) * 0.09);
-  float strataBand = uIsDesert > 0.5 ? (0.86 + 0.22 * sin(vTerrainWPos.y * 0.85 + tNoise(vTerrainWPos.xz * 0.025) * 2.4)) : 1.0;
+  float strataBand = uIsDesert > 0.5
+    ? (0.86 + 0.22 * sin(vTerrainWPos.y * 0.85 + tNoise(vTerrainWPos.xz * 0.025) * 2.4))
+    : (0.94 + 0.06 * sin(vTerrainWPos.y * 0.65 + tNoise(vTerrainWPos.xz * 0.02) * 1.8));
   vec4 cliffCol = vec4(rockTri.rgb * uCliffTint * 1.85 * strataBand, 1.0);
   sampledBase = mix(sampledBase, cliffCol, cliffMask);
 

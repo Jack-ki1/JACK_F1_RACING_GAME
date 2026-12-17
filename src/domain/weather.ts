@@ -25,6 +25,7 @@ export const WEATHER_OPTIONS_ORDERED: { id: WeatherMode; label: string; shortLab
   { id: 'Wet', label: 'Moderate Rain', shortLabel: 'Rain' },
   { id: 'HeavyRain', label: 'Heavy Rain', shortLabel: 'Heavy' },
   { id: 'PostRain', label: 'Post-Rain Drying', shortLabel: 'Post-Rain' },
+  { id: 'Dynamic', label: 'Dynamic Changing', shortLabel: 'Dynamic' },
 ];
 
 export const TIME_PRESETS_ORDERED: TimePreset[] = [
@@ -66,13 +67,41 @@ export function normalizeWeatherMode(weather: WeatherMode | string | undefined):
       return 'HeavyRain';
     case 'PostRain':
       return 'PostRain';
+    case 'Dynamic':
+      return 'Dynamic';
     default:
       return 'Dry';
   }
 }
 
+export function resolveDynamicWeatherAtProgress(seed: number, progress01: number): WeatherMode {
+  const p = Math.max(0, Math.min(1, progress01));
+  const pattern = Math.abs(Math.floor(seed)) % 3;
+  if (pattern === 0) {
+    // Classic silverstone-style changing race: Overcast -> Drizzle -> Wet -> Drying groove
+    if (p < 0.22) return 'Overcast';
+    if (p < 0.44) return 'Drizzle';
+    if (p < 0.72) return 'Wet';
+    return 'PostRain';
+  }
+  if (pattern === 1) {
+    // Dry start interrupted by mid-race storm & drying finish
+    if (p < 0.18) return 'Dry';
+    if (p < 0.36) return 'Overcast';
+    if (p < 0.54) return 'Drizzle';
+    if (p < 0.76) return 'HeavyRain';
+    return 'PostRain';
+  }
+  // Clear start into late cloud & drizzle
+  if (p < 0.42) return 'Dry';
+  if (p < 0.65) return 'Overcast';
+  if (p < 0.85) return 'Drizzle';
+  return 'Wet';
+}
+
 export function resolveWeatherProfile(weather: WeatherMode | string | undefined): ResolvedWeatherProfile {
-  const id = normalizeWeatherMode(weather);
+  const normalized = normalizeWeatherMode(weather);
+  const id = normalized === 'Dynamic' ? 'Overcast' : normalized;
   switch (id) {
     case 'Overcast':
       return {

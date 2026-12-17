@@ -73,7 +73,7 @@ export const RaceSecondaryPanels: React.FC<RaceSecondaryPanelsProps> = ({
                     : `L${telemetry.lapNumber}`}
               </span>
               <span className="text-[22px] font-bold font-mono-tabular text-sky-400">
-                G{telemetry.gear === 0 ? 'N' : telemetry.gear}
+                {telemetry.gear < 0 ? 'R' : telemetry.gear === 0 ? 'N' : `G${telemetry.gear}`}
               </span>
             </div>
           </div>
@@ -164,17 +164,33 @@ export const RaceSecondaryPanels: React.FC<RaceSecondaryPanelsProps> = ({
             </div>
           </div>
 
-          <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[10.5px] font-mono-tabular text-white/75">
-            <span>
-              Tires {telemetry.liveTelemetry.tireTempC}°C · Dmg {Math.round(telemetry.damagePct)}%
-            </span>
-            <span>
-              {telemetry.liveTelemetry.slipstreamGainKmh > 0
-                ? `Tow +${telemetry.liveTelemetry.slipstreamGainKmh} km/h`
-                : telemetry.liveTelemetry.dirtyAirLossPct > 0
-                  ? `Wake -${telemetry.liveTelemetry.dirtyAirLossPct}% DF`
-                  : `Groove +${telemetry.liveTelemetry.grooveGripBonusPct.toFixed(1)}%`}
-            </span>
+          <div className="mt-2 pt-2 border-t border-white/10 space-y-1 text-[10.5px] font-mono-tabular text-white/75">
+            <div className="flex items-center justify-between">
+              <span>
+                Tires {telemetry.liveTelemetry.tireTempC}°C · Dmg {Math.round(telemetry.damagePct)}%
+              </span>
+              <span>
+                {telemetry.liveTelemetry.slipstreamGainKmh > 0
+                  ? `Tow +${telemetry.liveTelemetry.slipstreamGainKmh} km/h`
+                  : telemetry.liveTelemetry.dirtyAirLossPct > 0
+                    ? `Wake -${telemetry.liveTelemetry.dirtyAirLossPct}% DF`
+                    : `Groove +${telemetry.liveTelemetry.grooveGripBonusPct.toFixed(1)}%`}
+              </span>
+            </div>
+            {(telemetry.liveTelemetry.tireBands || (telemetry.liveTelemetry.aquaplaningNorm ?? 0) > 0.05) && (
+              <div className="flex items-center justify-between text-[10px] text-white/65">
+                {telemetry.liveTelemetry.tireBands && (
+                  <span>
+                    I/M/O F:{telemetry.liveTelemetry.tireBands.frontAvg.join('/')}° R:{telemetry.liveTelemetry.tireBands.rearAvg.join('/')}°
+                  </span>
+                )}
+                {(telemetry.liveTelemetry.aquaplaningNorm ?? 0) > 0.05 && (
+                  <span className="text-amber-300 font-semibold">
+                    Aqua {Math.round((telemetry.liveTelemetry.aquaplaningNorm ?? 0) * 100)}%
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -248,15 +248,16 @@ export function createSkyAndLighting(
   const initShadowSize = profile.isMobilePhone ? 512 : profile.isTablet ? 1024 : 2048;
   sunLight.shadow.mapSize.width = initShadowSize;
   sunLight.shadow.mapSize.height = initShadowSize;
-  const d = profile.isMobilePhone ? 12 : profile.isTablet ? 28 : 48;
-  sunLight.shadow.camera.left = -d;
-  sunLight.shadow.camera.right = d;
-  sunLight.shadow.camera.top = d;
-  sunLight.shadow.camera.bottom = -d;
+  let shadowFrustumHalf = profile.isMobilePhone ? 12 : profile.isTablet ? 28 : 44;
+  sunLight.shadow.camera.left = -shadowFrustumHalf;
+  sunLight.shadow.camera.right = shadowFrustumHalf;
+  sunLight.shadow.camera.top = shadowFrustumHalf;
+  sunLight.shadow.camera.bottom = -shadowFrustumHalf;
   sunLight.shadow.camera.near = 5;
   sunLight.shadow.camera.far = 420;
-  sunLight.shadow.bias = -0.00018;
-  sunLight.shadow.normalBias = 0.012;
+  sunLight.shadow.bias = -0.00014;
+  sunLight.shadow.normalBias = 0.01;
+  sunLight.shadow.radius = 1.6;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -273,7 +274,10 @@ export function createSkyAndLighting(
   scene.add(carHeadlight.target);
 
   const sunDirOffset = new THREE.Vector3(60, 110, 60);
-  const lastShadowAnchor = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const _shadowRight = new THREE.Vector3();
+  const _shadowUp = new THREE.Vector3();
+  const _shadowFwd = new THREE.Vector3();
+  const _worldUp = new THREE.Vector3(0, 1, 0);
   let currentNightFactor = 0;
   let currentWeather: WeatherMode = 'Dry';
   let baseSunIntensity = 3.1;
@@ -284,6 +288,7 @@ export function createSkyAndLighting(
   const drizzleTint = new THREE.Color('#6d7d8e');
   const rainTint = new THREE.Color('#3a4858');
   const stormTint = new THREE.Color('#1c2733');
+  const streetRainTint = new THREE.Color('#1d2b3e');
   const clearingTint = new THREE.Color('#b7c6d4');
   const desertHorizonTint = new THREE.Color('#ead2ab');
   const alpineHorizonTint = new THREE.Color('#cde3f7');
@@ -454,6 +459,12 @@ export function createSkyAndLighting(
       sunMul *= 1.06;
     }
 
+    if (biome === 'street' && (wp.id === 'Wet' || wp.id === 'HeavyRain' || wp.id === 'Drizzle')) {
+      zenith.lerp(streetRainTint, wp.id === 'HeavyRain' ? 0.52 : 0.38);
+      horizon.lerp(streetRainTint, wp.id === 'HeavyRain' ? 0.44 : 0.32);
+      fogMul *= 0.84;
+    }
+
     skyUniforms.topColor.value.copy(zenith);
     skyUniforms.bottomColor.value.copy(horizon);
     skyUniforms.cloudColor.value.copy(cloudCol);
@@ -531,6 +542,29 @@ export function createSkyAndLighting(
           ? 512
           : 1024;
 
+    const targetFrustum =
+      quality === 'High'
+        ? profile.isMobilePhone
+          ? 14
+          : profile.isTablet
+            ? 24
+            : 34
+        : profile.isMobilePhone
+          ? 12
+          : profile.isTablet
+            ? 28
+            : 46;
+
+    if (Math.abs(shadowFrustumHalf - targetFrustum) > 0.1) {
+      shadowFrustumHalf = targetFrustum;
+      sunLight.shadow.camera.left = -targetFrustum;
+      sunLight.shadow.camera.right = targetFrustum;
+      sunLight.shadow.camera.top = targetFrustum;
+      sunLight.shadow.camera.bottom = -targetFrustum;
+      sunLight.shadow.camera.updateProjectionMatrix();
+    }
+    sunLight.shadow.radius = quality === 'High' ? 2.1 : 1.35;
+
     if (sunLight.shadow.mapSize.width !== targetSize) {
       sunLight.shadow.mapSize.width = targetSize;
       sunLight.shadow.mapSize.height = targetSize;
@@ -602,6 +636,12 @@ export function createSkyAndLighting(
       _progCloud.lerp(stormCol, wp.id === 'HeavyRain' ? 0.86 : 0.6);
       sunMul *= wp.id === 'HeavyRain' ? 0.12 : 0.3;
       fogMul *= wp.id === 'HeavyRain' ? wp.fogMultiplier * 1.4 : 2.2;
+    }
+
+    if (biome === 'street' && wp.isWet) {
+      _progZenith.lerp(streetRainTint, 0.42);
+      _progHorizon.lerp(streetRainTint, 0.34);
+      fogMul *= 0.84;
     }
 
     skyUniforms.topColor.value.copy(_progZenith);
@@ -692,13 +732,28 @@ export function createSkyAndLighting(
         hemiLight.intensity = baseHemiIntensity;
       }
 
-      if (sunLight.castShadow && carPos.distanceToSquared(lastShadowAnchor) > 0.16) {
-        lastShadowAnchor.copy(carPos);
-        const leadDist = profile.isMobileOrTablet ? 6 : 9;
+      if (sunLight.castShadow) {
+        const leadDist = profile.isMobileOrTablet ? 6 : 11;
+        const tx = carPos.x + carForward.x * leadDist;
+        const ty = carPos.y;
+        const tz = carPos.z + carForward.z * leadDist;
+
+        // Quantize shadow target in light-space to exact shadow texel increments to prevent edge shimmer
+        _shadowFwd.copy(skyUniforms.sunDir.value).normalize();
+        _shadowRight.crossVectors(_worldUp, _shadowFwd);
+        if (_shadowRight.lengthSq() < 1e-4) _shadowRight.set(1, 0, 0);
+        else _shadowRight.normalize();
+        _shadowUp.crossVectors(_shadowFwd, _shadowRight).normalize();
+
+        const texelSize = (shadowFrustumHalf * 2) / Math.max(256, sunLight.shadow.mapSize.width);
+        const rx = Math.round((tx * _shadowRight.x + ty * _shadowRight.y + tz * _shadowRight.z) / texelSize) * texelSize;
+        const ry = Math.round((tx * _shadowUp.x + ty * _shadowUp.y + tz * _shadowUp.z) / texelSize) * texelSize;
+        const rz = tx * _shadowFwd.x + ty * _shadowFwd.y + tz * _shadowFwd.z;
+
         sunLight.target.position.set(
-          carPos.x + carForward.x * leadDist,
-          carPos.y,
-          carPos.z + carForward.z * leadDist
+          _shadowRight.x * rx + _shadowUp.x * ry + _shadowFwd.x * rz,
+          _shadowRight.y * rx + _shadowUp.y * ry + _shadowFwd.y * rz,
+          _shadowRight.z * rx + _shadowUp.z * ry + _shadowFwd.z * rz
         );
         sunLight.position.copy(sunLight.target.position).add(sunDirOffset);
         sunLight.target.updateMatrixWorld();

@@ -4,6 +4,7 @@ import {
   formatTimePresetLabel,
   isWetWeather,
   normalizeWeatherMode,
+  resolveDynamicWeatherAtProgress,
   resolveWeatherProfile,
   TIME_PRESETS_ORDERED,
   WEATHER_OPTIONS_ORDERED,
@@ -37,7 +38,7 @@ test('Weather profile resolver distinguishes Dry, Overcast, Drizzle, Wet, HeavyR
   const heavy = resolveWeatherProfile('HeavyRain');
   const postRain = resolveWeatherProfile('PostRain');
 
-  assert.equal(WEATHER_OPTIONS_ORDERED.length, 6);
+  assert.equal(WEATHER_OPTIONS_ORDERED.length, 7);
   assert.equal(TIME_PRESETS_ORDERED.length, 9);
   assert.equal(formatTimePresetLabel('Day'), 'Midday');
   assert.equal(formatTimePresetLabel('GoldenRain'), 'Golden');
@@ -48,6 +49,10 @@ test('Weather profile resolver distinguishes Dry, Overcast, Drizzle, Wet, HeavyR
   assert.equal(isWetWeather('Wet'), true);
   assert.equal(isWetWeather('HeavyRain'), true);
   assert.equal(isWetWeather('PostRain'), true);
+  assert.equal(normalizeWeatherMode('Dynamic'), 'Dynamic');
+  assert.equal(resolveDynamicWeatherAtProgress(2025, 0.05), 'Overcast');
+  assert.equal(resolveDynamicWeatherAtProgress(2025, 0.55), 'Wet');
+  assert.equal(resolveDynamicWeatherAtProgress(2025, 0.9), 'PostRain');
 
   assert.ok(dry.wetness < overcast.wetness);
   assert.ok(drizzle.wetness < wet.wetness);
@@ -461,4 +466,75 @@ test('Desert sand/dirt surface classification and ABS / Traction Control physics
     'TC Off must permit higher rear drive wheelspin than TC High'
   );
 });
+
+test('GP savanna (lc-rise) and rainy neon street (us-2023) build distinct environment sceneries cleanly', async () => {
+  const THREE = await import('three');
+  const { CIRCUITS } = await import('../src/data/circuits');
+  const { loadValidatedTrack } = await import('../src/track/TrackLoader');
+  const { buildTrackScene } = await import('../src/engine/trackMeshBuilder');
+  const tex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, THREE.RGBAFormat);
+  tex.needsUpdate = true;
+  const ct = tex as unknown as import('three').CanvasTexture;
+  const textures: import('../src/engine/proceduralTextures').ProceduralTexturePack = {
+    asphaltMap: ct, asphaltNormalMap: ct, asphaltRoughnessMap: ct, curbMap: ct, curbNormalMap: ct,
+    curbRoughnessMap: ct, concreteMap: ct, concreteNormalMap: ct, concreteRoughnessMap: ct,
+    barrierMap: ct, barrierNormalMap: ct, tecproMap: ct, catchFenceMap: ct, chevronMap: ct,
+    paintedRunoffMap: ct, grassMap: ct, grassNormalMap: ct, grassRoughnessMap: ct, sandMap: ct,
+    sandNormalMap: ct, gravelMap: ct, gravelNormalMap: ct, gravelRoughnessMap: ct, vergeMap: ct,
+    rockCliffMap: ct, dirtWearMap: ct, soilDirtMap: ct, terrainNormalMap: ct, barkMap: ct,
+    barkNormalMap: ct, leafCardMap: ct, palmFrondMap: ct, carbonMap: ct, wheelSpokeMap: ct,
+    wheelCoverMap: ct, brakeDiscMap: ct, startFinishMap: ct, bannerMap: ct, bannerMapTiled: ct,
+    sponsorAtlasMap: ct, bannerVerticalBlueMap: ct, bannerVerticalOrangeMap: ct, gantrySignMap: ct,
+    pitBuildingMap: ct, cityFacadeMap: ct, historicFacadeMap: ct, neonSignAtlasMap: ct,
+    tireSidewallMap: ct, tireGroovedMap: ct, board200Map: ct, board150Map: ct, board100Map: ct,
+    board50Map: ct, drsBoardMap: ct, marshalSignMap: ct, contactShadowMap: ct, particleMap: ct,
+    loadTrackSurfaceMaps: () => undefined,
+    dispose: () => tex.dispose(),
+  };
+
+  try {
+    const riseMeta = CIRCUITS.find((c) => c.id === 'lc-rise');
+    const neonMeta = CIRCUITS.find((c) => c.id === 'us-2023');
+    assert.ok(riseMeta && neonMeta);
+
+    const [riseTrack, neonTrack] = await Promise.all([
+      loadValidatedTrack(riseMeta),
+      loadValidatedTrack(neonMeta),
+    ]);
+
+    const riseHandle = buildTrackScene(riseTrack, textures);
+    const neonHandle = buildTrackScene(neonTrack, textures);
+
+    const summarizeNames = (root: import('three').Group) => {
+      let meshCount = 0;
+      const names: string[] = [];
+      root.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) meshCount++;
+        if (obj.name) names.push(obj.name);
+      });
+      return { meshCount, names };
+    };
+
+    const riseSummary = summarizeNames(riseHandle.group);
+    const neonSummary = summarizeNames(neonHandle.group);
+
+    assert.ok(riseSummary.meshCount > 100);
+    assert.ok(neonSummary.meshCount > 100);
+    assert.ok(!riseSummary.names.some((n) => n.startsWith('im:neonBlade')));
+    assert.ok(neonSummary.names.some((n) => n.startsWith('im:neonBlade')));
+    assert.ok(neonSummary.names.includes('im:streetLampPosts'));
+
+    const identityVp = new THREE.Matrix4();
+    for (const h of [riseHandle, neonHandle]) {
+      h.setWetMode(true);
+      h.setNightModeFactor(0.85);
+      h.setReflectionTexture?.(tex, identityVp, 0.85);
+      h.setWetMode(false);
+      h.dispose();
+    }
+  } finally {
+    textures.dispose();
+  }
+});
+
 

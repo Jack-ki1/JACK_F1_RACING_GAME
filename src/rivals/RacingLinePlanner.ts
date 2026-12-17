@@ -1,6 +1,7 @@
+import { getEraRuleset } from '../domain/rulesets';
 import { interpolateTrackSample, TRACK_HALF_WIDTH_M } from '../track/TrackAssetSchema';
 import { getDesignSampleAtS } from '../track/TrackDesign';
-import { TrackData } from '../types/racing';
+import { CarEraId, TrackData } from '../types/racing';
 
 export interface RacingLinePlan {
   targetLateralM: number;
@@ -30,6 +31,7 @@ export function planRacingLine(params: {
   paceScale: number;
   brakingSafetyMargin: number;
   apexAdherence?: number;
+  eraId?: CarEraId;
 }): RacingLinePlan {
   const {
     track,
@@ -40,6 +42,7 @@ export function planRacingLine(params: {
     paceScale,
     brakingSafetyMargin,
     apexAdherence = 1.0,
+    eraId = '2026',
   } = params;
 
   const dsgnNow = track.design ? getDesignSampleAtS(track, s) : null;
@@ -105,14 +108,16 @@ export function planRacingLine(params: {
   const rightBound = (dsgnNow ? dsgnNow.halfWidthRightM : TRACK_HALF_WIDTH_M) - 1.15;
   idealLat = Math.max(-leftBound, Math.min(rightBound, idealLat));
 
+  const eraRules = getEraRuleset(eraId);
+  const eraAeroMul = Math.max(0.76, Math.min(1.06, Math.sqrt(eraRules.downforceScale)));
   const gripEnvelope =
-    (27.5 * wetGripFactor * (0.88 + 0.12 * tireWear) * paceScale) /
+    (27.5 * eraAeroMul * wetGripFactor * (0.88 + 0.12 * tireWear) * paceScale) /
     Math.max(0.85, brakingSafetyMargin);
   let targetSpeedMs =
     maxCurv > 0.0022 ? Math.min(96 * paceScale, Math.sqrt(gripEnvelope / maxCurv)) : 98 * paceScale;
 
   if (dsgnNow && dsgnNow.cornerId) {
-    const authoredMs = (dsgnNow.targetApexKmh / 3.6) * wetGripFactor * paceScale;
+    const authoredMs = (dsgnNow.targetApexKmh / 3.6) * eraAeroMul * wetGripFactor * paceScale;
     targetSpeedMs = Math.min(targetSpeedMs, Math.max(authoredMs, 15));
   }
 

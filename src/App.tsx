@@ -17,10 +17,12 @@ import {
   parseDailyQueryParam,
   todayUtcYmd,
 } from './domain/dailyChallenge';
+import type { P2pRaceRoomHandle, P2pRoomStatus, RemotePeerPose } from './input/p2pRaceRoom';
 import type { HostBridgeHandle } from './input/webrtcHostBridge';
 import type { WebGpuSpikeReport } from './rendering/webgpuSpike';
 import { usePWA } from './pwa/usePWA';
 import { hydrateLapStoreFromIndexedDb } from './persistence/lapStore';
+import { awardRaceCredits } from './persistence/garageStore';
 import {
   hydrateSeasonStoreFromIndexedDb,
   loadActiveSeason,
@@ -42,6 +44,7 @@ import {
   RaceConfig,
   RaceResultsSummary,
   SteeringSensitivity,
+  TireCompound,
   TrackData,
 } from './types/racing';
 
@@ -66,6 +69,9 @@ const LazyHandlingLabOverlay = lazy(() =>
 const LazyPhoneControllerView = lazy(() =>
   import('./ui/PhoneControllerView').then((m) => ({ default: m.PhoneControllerView }))
 );
+const LazyMultiplayerRoomModal = lazy(() =>
+  import('./ui/MultiplayerRoomModal').then((m) => ({ default: m.MultiplayerRoomModal }))
+);
 
 const IS_PHONE_PAD =
   typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/pad';
@@ -84,6 +90,11 @@ const GPU_SPIKE_ENABLED =
 
 const INITIAL_DAILY_KEY =
   typeof window !== 'undefined' ? parseDailyQueryParam(window.location.search) : null;
+
+const INITIAL_P2P_CODE =
+  typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('p2p') ?? '').trim().toUpperCase().slice(0, 6)
+    : '';
 
 const INITIAL_MONZA = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
 
@@ -194,10 +205,20 @@ function MainGameApp() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RaceEngine | null>(null);
   const padHostRef = useRef<HostBridgeHandle | null>(null);
+  const p2pRoomRef = useRef<P2pRaceRoomHandle | null>(null);
 
-  const [phase, setPhase] = useState<GamePhase>(initialDaily ? 'menu' : 'home');
+  const [phase, setPhase] = useState<GamePhase>(
+    initialDaily || /^[A-Z0-9]{6}$/.test(INITIAL_P2P_CODE) ? 'menu' : 'home'
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [controlsModalOpen, setControlsModalOpen] = useState(false);
+  const [p2pModalOpen, setP2pModalOpen] = useState(() => /^[A-Z0-9]{6}$/.test(INITIAL_P2P_CODE));
+  const [p2pDriverTag, setP2pDriverTag] = useState('JACK');
+  const [p2pRoomCode, setP2pRoomCode] = useState<string | null>(null);
+  const [p2pRole, setP2pRole] = useState<'host' | 'guest' | null>(null);
+  const [p2pStatus, setP2pStatus] = useState<P2pRoomStatus | null>(null);
+  const [p2pDetail, setP2pDetail] = useState<string | null>(null);
+  const [remotePeer, setRemotePeer] = useState<RemotePeerPose | null>(null);
   const [quickRaceBusy, setQuickRaceBusy] = useState(false);
   const [selectedCircuit, setSelectedCircuit] = useState<CircuitMeta>(
     initialDaily?.circuit ?? INITIAL_MONZA
@@ -262,6 +283,8 @@ function MainGameApp() {
     return () => {
       padHostRef.current?.close();
       padHostRef.current = null;
+      p2pRoomRef.current?.close();
+      p2pRoomRef.current = null;
     };
   }, []);
 
@@ -368,8 +391,29 @@ function MainGameApp() {
           });
         }
 
+        const playerStanding = summary.standings.find((s) => s.isPlayer);
+        const sessionBest = getHudSnapshot().bestLapMs ?? telemetryRef.current.bestLapMs;
+        const creditAward = awardRaceCredits({
+          position: playerStanding?.position ?? 1,
+          totalCars: Math.max(1, summary.standings.length || 1),
+          fastestLap: Boolean(summary.lapTimeMs && sessionBest && summary.lapTimeMs <= sessionBest),
+          overtakes: summary.overtakes ?? 0,
+          cleanRace: (summary.penaltySeconds ?? 0) === 0 && (summary.damagePct ?? 0) < 10,
+          isGrandPrix: cfg.mode === 'grandprix',
+        });
+
         setQualifyingResult(null);
-        setFinishData({ ...summary, qualifyingPosition: qualifyingPosRef.current });
+        setFinishData({
+          ...summary,
+          qualifyingPosition: qualifyingPosRef.current,
+          creditsEarned: creditAward.breakdown.total,
+          creditsBreakdown: {
+            base: creditAward.breakdown.finishBonus,
+            positionBonus: creditAward.breakdown.overtakesBonus,
+            fastestLapBonus: creditAward.breakdown.fastestLapBonus,
+            cleanRaceBonus: creditAward.breakdown.cleanBonus,
+          },
+        });
         saveOnboardingState({ hasCompletedSession: true });
         setPhase('results');
       },
@@ -390,6 +434,7 @@ function MainGameApp() {
       void engine.selectCircuit(initialDaily.circuit);
     }
     if (initialDaily) {
+      engine.setDailyChallengeActive(true);
       engine.openMenu();
     }
     engineRef.current = engine;
@@ -399,6 +444,10 @@ function MainGameApp() {
       engineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    engineRef.current?.setDailyChallengeActive(Boolean(activeDailyKey));
+  }, [activeDailyKey]);
 
   const handleSelectCircuit = useCallback((circuit: CircuitMeta) => {
     setActiveDailyKey(null);
@@ -450,6 +499,65 @@ function MainGameApp() {
     setPadRoomCode(null);
     setPadStatus(null);
   }, []);
+
+  const handleOpenP2pRoom = useCallback(
+    (mode: 'host' | 'join', code?: string) => {
+      p2pRoomRef.current?.close();
+      setP2pStatus('waiting');
+      setP2pDetail(null);
+      setRemotePeer(null);
+      const tag = p2pDriverTag.trim() || 'JACK';
+      void import('./input/p2pRaceRoom').then(({ createP2pRaceRoom }) => {
+        const room = createP2pRaceRoom({
+          mode,
+          roomCode: code,
+          circuitId: selectedCircuitRef.current.id,
+          driverTag: tag,
+          onStatus: (st, detail) => {
+            setP2pStatus(st);
+            setP2pDetail(detail ?? null);
+          },
+          onRemotePose: (pose) => setRemotePeer(pose),
+          onRoomMeta: (meta) => {
+            if (mode === 'join' && meta.circuitId && meta.circuitId !== selectedCircuitRef.current.id) {
+              const target = CIRCUITS.find((c) => c.id === meta.circuitId);
+              if (target) handleSelectCircuit(target);
+            }
+          },
+        });
+        p2pRoomRef.current = room;
+        setP2pRoomCode(room.roomCode);
+        setP2pRole(room.role);
+      });
+    },
+    [handleSelectCircuit, p2pDriverTag]
+  );
+
+  const handleLeaveP2pRoom = useCallback(() => {
+    p2pRoomRef.current?.close();
+    p2pRoomRef.current = null;
+    setP2pRoomCode(null);
+    setP2pRole(null);
+    setP2pStatus(null);
+    setP2pDetail(null);
+    setRemotePeer(null);
+  }, []);
+
+  useEffect(() => {
+    if (p2pStatus !== 'connected' || phase !== 'racing') return;
+    const id = window.setInterval(() => {
+      const t = telemetryRef.current;
+      p2pRoomRef.current?.sendPose({
+        driverTag: p2pDriverTag.trim() || 'JACK',
+        progressT: t.progressT,
+        speedKmh: t.speedKmh,
+        lapNumber: t.lapNumber,
+        carEra: raceConfigRef.current.carEra,
+        circuitId: selectedCircuitRef.current.id,
+      });
+    }, 66);
+    return () => window.clearInterval(id);
+  }, [p2pStatus, phase, p2pDriverTag]);
 
   const handleRetryTrack = useCallback(() => {
     setTrackLoading(true);
@@ -655,6 +763,14 @@ function MainGameApp() {
     engineRef.current?.triggerPitStop();
   }, []);
 
+  const handleFlashback = useCallback(() => {
+    engineRef.current?.triggerFlashback(4);
+  }, []);
+
+  const handleSelectPitCompound = useCallback((compound: TireCompound) => {
+    engineRef.current?.setNextPitCompound(compound);
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     engineRef.current?.toggleMute();
   }, []);
@@ -769,10 +885,10 @@ function MainGameApp() {
         </div>
       )}
 
-      {/* Large-Screen Couch / TV Suggestion Pill */}
-      {showTvSuggest && (phase === 'home' || phase === 'menu') && !settingsOpen && !controlsModalOpen && (
-        <div className="fixed top-3 right-3 z-30 gorace-glass-lite rounded-full px-3.5 py-1.5 flex items-center gap-2 text-[11.5px] text-[#1a1d20] shadow-lg pointer-events-auto">
-          <span className="font-medium">Large screen detected</span>
+      {/* Large-Screen Couch / TV Suggestion Banner (Paddock only) */}
+      {showTvSuggest && phase === 'menu' && !settingsOpen && !controlsModalOpen && (
+        <div className="fixed bottom-4 right-4 z-30 gorace-glass-lite rounded-xl px-3.5 py-2 flex items-center gap-2.5 text-[12px] text-[#0f172a] shadow-xl pointer-events-auto">
+          <span className="font-medium text-[#334155]">Large display</span>
           <button
             type="button"
             onClick={() => {
@@ -788,18 +904,17 @@ function MainGameApp() {
               handleUpdateSettings(next);
               setTvBannerDismissed(true);
             }}
-            className="px-2.5 py-1 rounded-full bg-[#1a1d20] text-white font-semibold text-[11px] cursor-pointer"
+            className="min-h-[34px] px-3 py-1 rounded-lg bg-[#0f172a] text-white font-semibold text-[11.5px] cursor-pointer hover:bg-slate-800"
           >
-            Enable TV Mode
+            TV Mode
           </button>
           <button
             type="button"
             onClick={() => {
               handleStartPadHost();
-              if (phase === 'home') setControlsModalOpen(true);
               setTvBannerDismissed(true);
             }}
-            className="px-2.5 py-1 rounded-full bg-black/[0.08] hover:bg-black/[0.14] font-medium text-[11px] cursor-pointer"
+            className="min-h-[34px] px-3 py-1 rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] font-medium text-[11.5px] cursor-pointer"
           >
             Pair Phone
           </button>
@@ -807,7 +922,7 @@ function MainGameApp() {
             type="button"
             aria-label="Dismiss large screen prompt"
             onClick={() => setTvBannerDismissed(true)}
-            className="px-1.5 py-0.5 rounded-full hover:bg-black/10 font-semibold cursor-pointer"
+            className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-white/70 text-[#475569] hover:text-[#0f172a] font-semibold cursor-pointer"
           >
             ×
           </button>
@@ -819,7 +934,6 @@ function MainGameApp() {
         <HomePage
           onQuickRace={() => void handleQuickRace()}
           onEnterPaddock={handleOpenMenu}
-          onOpenControls={() => setControlsModalOpen(true)}
           onOrbitDrag={(dx) => engineRef.current?.nudgeHomeOrbit(-dx * 0.008)}
           quickRaceBusy={quickRaceBusy}
         />
@@ -837,7 +951,7 @@ function MainGameApp() {
             selectedLivery={selectedLivery}
             raceConfig={raceConfig}
             tvMode={settings.tvMode}
-            spatialNavEnabled={!settingsOpen && !controlsModalOpen}
+            spatialNavEnabled={!settingsOpen && !controlsModalOpen && !p2pModalOpen}
             dailyDateKey={todayDailyKey}
             dailyActive={Boolean(activeDailyKey)}
             onApplyDaily={handleApplyDailyChallenge}
@@ -845,9 +959,13 @@ function MainGameApp() {
             onRetryTrack={handleRetryTrack}
             onStartRace={handleStartRace}
             onOpenHome={handleOpenHome}
+            onOpenControls={() => setControlsModalOpen(true)}
+            onOpenMultiplayer={() => setP2pModalOpen(true)}
+            p2pConnected={p2pStatus === 'connected'}
             onChangeRaceConfig={handleChangeRaceConfig}
             onChangeCamera={handleChangeCamera}
             onChangeLivery={handleChangeLivery}
+            onGarageOpenChange={(open) => engineRef.current?.setExternalPause(open)}
           />
         </Suspense>
       )}
@@ -867,8 +985,11 @@ function MainGameApp() {
             onToggleMute={handleToggleMute}
             onRestoreHud={handleRestoreHud}
             onPitStop={handlePitStop}
+            onFlashback={handleFlashback}
+            onSelectPitCompound={handleSelectPitCompound}
             onTouchInput={handleTouchInput}
             onAnalogInput={handleAnalogInput}
+            remotePeer={p2pStatus === 'connected' ? remotePeer : null}
           />
         </Suspense>
       )}
@@ -930,6 +1051,27 @@ function MainGameApp() {
                 setControlsModalOpen(false);
               }
             }}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy-Loaded 6-Char P2P Multiplayer Room Modal */}
+      {p2pModalOpen && (
+        <Suspense fallback={null}>
+          <LazyMultiplayerRoomModal
+            circuitName={selectedCircuit.name}
+            driverTag={p2pDriverTag}
+            roomCode={p2pRoomCode}
+            role={p2pRole}
+            status={p2pStatus}
+            statusDetail={p2pDetail}
+            remotePeer={remotePeer}
+            initialJoinCode={INITIAL_P2P_CODE}
+            onChangeDriverTag={setP2pDriverTag}
+            onHostRoom={() => handleOpenP2pRoom('host')}
+            onJoinRoom={(code) => handleOpenP2pRoom('join', code)}
+            onLeaveRoom={handleLeaveP2pRoom}
+            onClose={() => setP2pModalOpen(false)}
           />
         </Suspense>
       )}

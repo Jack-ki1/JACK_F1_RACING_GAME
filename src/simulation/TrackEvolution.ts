@@ -42,6 +42,10 @@ export class TrackEvolutionField {
     this.summaryAccum = 0;
   }
 
+  public setWeather(weather: WeatherMode): void {
+    this.weather = weather;
+  }
+
   public recordCarPass(
     progressT: number,
     lateralOffsetM: number,
@@ -61,7 +65,9 @@ export class TrackEvolutionField {
       const rubberGain = (0.004 + slipAmount * 0.01) * dt * rubberScale;
       this.rubber[idx] = Math.min(1.0, this.rubber[idx] + rubberGain);
 
-      if (this.wetness[idx] > 0) {
+      if (wp.isRaining && this.wetness[idx] < wp.wetness * 0.85) {
+        this.wetness[idx] = Math.min(wp.wetness, this.wetness[idx] + wp.rainIntensity * 0.045 * dt);
+      } else if (this.wetness[idx] > 0) {
         const rainReplenish = wp.rainIntensity * 0.009 * dt;
         const dryRate = (0.012 + (speedMs / 90) * 0.018) * dt * (0.2 + wp.dryingLineContrast * 0.9);
         const minWetFloor = wp.isRaining ? 0.14 + wp.rainIntensity * 0.32 : 0.04;

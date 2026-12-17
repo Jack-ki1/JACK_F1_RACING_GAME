@@ -44,6 +44,12 @@ export class SimulationClock {
     return this.performanceMode;
   }
 
+  public rewindTo(stepCount: number, simTimeMs: number): void {
+    this.accumulator = 0;
+    this.stepCount = Math.max(0, Math.round(stepCount));
+    this.simTimeMs = Math.max(0, simTimeMs);
+  }
+
   /**
    * Advances simulation in exact FIXED_DT steps for the given wall-clock delta.
    * Identical input sequences across 30 / 60 / 120 Hz frame rates step through the

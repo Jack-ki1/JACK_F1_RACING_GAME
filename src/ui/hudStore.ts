@@ -84,6 +84,9 @@ export const INITIAL_HUD_TELEMETRY: HudTelemetry = {
   pitLaneOpen: true,
   driveThroughPending: false,
   overallBestSectorsMs: [null, null, null],
+  nextPitCompound: 'Medium',
+  flashbackAvailable: false,
+  activeWeather: 'Dry',
 };
 
 let currentSnapshot: HudTelemetry = INITIAL_HUD_TELEMETRY;

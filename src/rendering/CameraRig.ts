@@ -326,57 +326,70 @@ export class CameraRig {
     const minVfov = 42;
 
     if (cameraMode === 'Chase') {
-      // Close follow. Forward is the car tangent. A negative scale sits behind it.
-      // Check: forward (0,0,1), offset -1.72 → camera z = -1.72, look z = +4.4, car stays large.
-      baseFov = THREE.MathUtils.lerp(76, 86, speedRatio) + tune.fovOffset;
-      const targetLatLag = -steerAngle * 0.28;
+      // LibreCorsa nearChase: pos [0, 1.85..2.08, -5.25], pitch -10 deg, fov 60
+      baseFov = THREE.MathUtils.lerp(60, 64, speedRatio) + tune.fovOffset;
+      const targetLatLag = -steerAngle * 0.34;
       this.smoothLatLag = THREE.MathUtils.damp(this.smoothLatLag, targetLatLag, 14, dt);
-      const baseHeight = isSupercar ? 1.28 : 1.16;
+      const baseHeight = isSupercar ? 1.88 : 2.06;
+      const backDist = (isSupercar ? 5.25 : 5.3) + speedRatio * 0.28;
+      const camH = baseHeight * tune.heightScale + gOffset.buffetY * 0.35 + this.smoothHeaveY;
+      // -10 deg downward pitch from camera at -backDist: look point sits along tan(10 deg) ray
+      const lookFwd = 6.2 * tune.lookAheadScale;
+      const lookY = Math.max(0.35, camH - (backDist + lookFwd) * Math.tan(THREE.MathUtils.degToRad(10)));
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, (-1.72 - speedRatio * 0.12) * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, baseHeight * tune.heightScale + gOffset.buffetY * 0.35 + this.smoothHeaveY)
+        .addScaledVector(f, -backDist * tune.distanceScale * portraitDistMul)
+        .addScaledVector(_carUp, camH)
         .addScaledVector(_carRight, this.smoothLatLag);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, (compactTouchHud ? 5.1 : 4.4) * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.62);
+        .addScaledVector(f, lookFwd)
+        .addScaledVector(_carUp, lookY);
       posDamp = 18;
       lookDamp = 22;
     } else if (cameraMode === 'Nose') {
-      baseFov = THREE.MathUtils.lerp(68, 74, speedRatio) + tune.fovOffset;
-      const baseHeight = isSupercar ? 1.42 : 1.28;
+      // LibreCorsa T-Cam (roll-hoop / roof onboard): pos [0, 1.14..1.42, -0.28], pitch -8 deg, fov 59
+      baseFov = THREE.MathUtils.lerp(58, 62, speedRatio) + tune.fovOffset;
+      const baseHeight = isSupercar ? 1.42 : 1.15;
+      const camZ = -0.28 + this.smoothSurgeZ * 0.14;
+      const camH = baseHeight + gOffset.buffetY * 0.35;
+      const lookFwd = 10.0 * tune.lookAheadScale;
+      const lookY = Math.max(0.1, camH - (lookFwd - camZ) * Math.tan(THREE.MathUtils.degToRad(8)));
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, -0.48 + this.smoothSurgeZ * 0.15)
-        .addScaledVector(_carUp, baseHeight + gOffset.buffetY * 0.4);
+        .addScaledVector(f, camZ)
+        .addScaledVector(_carUp, camH)
+        .addScaledVector(_carRight, this.smoothLatX * 0.4);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, 2.15 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.48)
-        .addScaledVector(_carRight, -this.smoothApexX * 0.15);
+        .addScaledVector(f, lookFwd)
+        .addScaledVector(_carUp, lookY)
+        .addScaledVector(_carRight, -this.smoothApexX * 0.22);
       posDamp = 28;
       lookDamp = 26;
     } else if (cameraMode === 'Deep') {
-      // Same follow as Chase, three times further back.
-      // Check: forward (0,0,1), chase offset -1.72 → deep offset -5.16.
-      baseFov = THREE.MathUtils.lerp(74, 84, speedRatio) + tune.fovOffset;
-      const baseHeight = (isSupercar ? 1.28 : 1.16) * 2.15;
+      // LibreCorsa farChase: pos [0, 2.35..2.58, -7.35], pitch -10 deg, fov 60
+      baseFov = THREE.MathUtils.lerp(60, 65, speedRatio) + tune.fovOffset;
+      const targetLatLag = -steerAngle * 0.42;
+      this.smoothLatLag = THREE.MathUtils.damp(this.smoothLatLag, targetLatLag, 12, dt);
+      const baseHeight = isSupercar ? 2.35 : 2.58;
+      const backDist = (isSupercar ? 7.3 : 7.45) + speedRatio * 0.4;
+      const camH = baseHeight * tune.heightScale + this.smoothHeaveY;
+      const lookFwd = 7.5 * tune.lookAheadScale;
+      const lookY = Math.max(0.4, camH - (backDist + lookFwd) * Math.tan(THREE.MathUtils.degToRad(10)));
       _camDesiredPos
         .copy(p)
-        .addScaledVector(f, (-1.72 - speedRatio * 0.12) * 3 * tune.distanceScale * portraitDistMul)
-        .addScaledVector(_carUp, baseHeight * tune.heightScale + this.smoothHeaveY)
+        .addScaledVector(f, -backDist * tune.distanceScale * portraitDistMul)
+        .addScaledVector(_carUp, camH)
         .addScaledVector(_carRight, this.smoothLatLag);
       _camDesiredLook
         .copy(p)
-        .addScaledVector(f, (compactTouchHud ? 5.1 : 4.4) * 2.2 * tune.lookAheadScale)
-        .addScaledVector(_carUp, 0.7);
-      posDamp = 12;
-      lookDamp = 14;
+        .addScaledVector(f, lookFwd)
+        .addScaledVector(_carUp, lookY);
+      posDamp = 14;
+      lookDamp = 16;
     } else {
       // Overhead, directly above the car so the whole body is in frame.
-      // camera.up is the horizontal forward, so the nose points to the top of the screen.
-      // Check: forward (0,0,1) → camera at y=6.4, up (0,0,1), look at the car.
       baseFov = 50 + tune.fovOffset;
       _camDesiredPos.copy(p).addScaledVector(_carUp, isSupercar ? 7.1 : 6.4);
       _camDesiredLook.copy(p);

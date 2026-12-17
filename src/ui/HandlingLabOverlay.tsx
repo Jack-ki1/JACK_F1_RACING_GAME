@@ -106,7 +106,7 @@ export function HandlingLabOverlay({ engine }: HandlingLabOverlayProps) {
   return (
     <aside
       aria-label="Handling Tuning Lab"
-      className="fixed right-3 top-14 z-50 w-80 max-h-[82vh] overflow-y-auto rounded-lg border border-cyan-500/40 bg-zinc-950/92 p-3 text-xs text-zinc-100 shadow-2xl backdrop-blur"
+      className="fixed right-3 top-14 z-50 w-80 max-h-[82vh] overflow-y-auto rounded-xl border border-cyan-500/40 bg-[#090d16]/95 p-3 text-xs text-zinc-100 shadow-2xl"
     >
       <div className="mb-2 flex items-center justify-between border-b border-zinc-800 pb-2">
         <div>

@@ -89,7 +89,7 @@ export const RaceAlerts: React.FC<RaceAlertsProps> = ({
 
       {/* Pit Stop Service Box */}
       {telemetry.pitting && (
-        <div className="inline-flex items-center gap-2 bg-amber-400 text-[#111827] border border-amber-200 rounded-full px-4 py-1 text-[12px] font-semibold shadow-lg">
+        <div className="inline-flex items-center gap-2 bg-amber-400 text-[#111827] border border-amber-200 rounded-lg px-3.5 py-1 text-[12px] font-semibold shadow-lg font-mono-tabular">
           <Wrench className="w-3.5 h-3.5" />
           <span>
             IN PIT BOX · {telemetry.tireCompound.toUpperCase()} ({telemetry.pitTimerSec.toFixed(1)}s)
@@ -99,7 +99,7 @@ export const RaceAlerts: React.FC<RaceAlertsProps> = ({
 
       {/* Track Limits Warning */}
       {telemetry.lapInvalid && telemetry.raceMode !== 'grandprix' && (
-        <div className="inline-flex items-center gap-1.5 bg-red-700/95 border border-red-300 text-white rounded-full px-3.5 py-1 text-[11.5px] font-medium">
+        <div className="inline-flex items-center gap-1.5 bg-red-700/95 border border-red-300 text-white rounded-lg px-3.5 py-1 text-[11.5px] font-medium">
           <Flag className="w-3.5 h-3.5" />
           <span>Track limits exceeded — lap invalidated</span>
         </div>
@@ -109,7 +109,7 @@ export const RaceAlerts: React.FC<RaceAlertsProps> = ({
       {alert && alertMeta && (
         <div
           role="status"
-          className={`inline-flex items-center gap-2 rounded-full border px-4 py-1 text-[11.5px] font-semibold shadow-md ${alertMeta.cls}`}
+          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-1 text-[11.5px] font-semibold shadow-md ${alertMeta.cls}`}
         >
           <alertMeta.Icon className="w-3.5 h-3.5 shrink-0" />
           <span>{alert.label}</span>

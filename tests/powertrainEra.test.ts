@@ -144,3 +144,56 @@ test('Powertrain & VehicleModel enforce vehicle ERS, KERS, and DRS gating at run
   );
   assert.equal(f1Car.drsOpen, false);
 });
+
+test('Brake long-press at low/zero speed engages Reverse (-1) and drives backward until throttle is applied', () => {
+  const { track, spatialIndex } = buildCircularTrackData(400, 360);
+  const car = createVehicleState({
+    id: 'rev-test',
+    name: 'Reverse Test',
+    color: '#e10600',
+    isPlayer: true,
+    eraId: 'mclaren',
+    compound: 'Soft',
+    track,
+    startS: track.totalLength * 0.25,
+    startLateralOffsetM: 0,
+  });
+
+  const ctx = {
+    track,
+    spatialIndex,
+    weather: 'Dry' as const,
+    setup: { ...DEFAULT_CAR_SETUP },
+    stabilityAssist: 'Low' as const,
+    trackRubberLevel: 0.4,
+    flagState: 'GREEN' as const,
+    raceStarted: true,
+    leadGapM: 100,
+    leadLateralDeltaM: 10,
+    inDrsZone: false,
+    drsEligible: false,
+    pitSpeedLimitMs: 80 / 3.6,
+  };
+
+  // Hold brake for 0.6s from standstill -> should enter Reverse (-1) and move backward
+  for (let i = 0; i < 72; i++) {
+    stepVehicleDynamics(
+      car,
+      { steer: 0, throttle: 0, brake: 1, handbrake: false, ersDeploy: false, drsRequest: false, pitRequest: false },
+      ctx,
+      1 / 120
+    );
+  }
+  assert.equal(car.gear, -1, `expected gear -1 after holding brake, got ${car.gear}`);
+  assert.ok(car.forwardSpeedMs < -1.0, `expected negative forwardSpeedMs in reverse, got ${car.forwardSpeedMs}`);
+
+  // Applying throttle exits reverse back to forward gear 1
+  stepVehicleDynamics(
+    car,
+    { steer: 0, throttle: 1, brake: 0, handbrake: false, ersDeploy: false, drsRequest: false, pitRequest: false },
+    ctx,
+    1 / 120
+  );
+  assert.equal(car.gear, 1, `expected gear 1 after pressing throttle, got ${car.gear}`);
+});
+

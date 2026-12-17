@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'jackrace-v2';
+const CACHE_VERSION = 'jackrace-v4';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const ASSET_CACHE = `${CACHE_VERSION}-assets`;
 
@@ -68,6 +68,21 @@ self.addEventListener('message', (event) => {
   }
 });
 
+async function networkFirst(req, cacheName) {
+  const cache = await caches.open(cacheName);
+  try {
+    const resp = await fetch(req);
+    if (resp && resp.ok) {
+      void cache.put(req, resp.clone());
+    }
+    return resp;
+  } catch (err) {
+    const cached = await cache.match(req);
+    if (cached) return cached;
+    throw err;
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -78,7 +93,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((resp) => {
           const clone = resp.clone();
           void caches.open(STATIC_CACHE).then((c) => c.put('/index.html', clone));
@@ -100,34 +115,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/draco/') ||
     url.pathname.startsWith('/audio/')
   ) {
-    event.respondWith(
-      caches.open(ASSET_CACHE).then(async (cache) => {
-        const hit = await cache.match(req);
-        if (hit) return hit;
-        const resp = await fetch(req);
-        if (resp && resp.ok) {
-          void cache.put(req, resp.clone());
-        }
-        return resp;
-      })
-    );
+    event.respondWith(networkFirst(req, ASSET_CACHE));
     return;
   }
 
   if (url.pathname.startsWith('/assets/')) {
-    event.respondWith(
-      caches.open(STATIC_CACHE).then(async (cache) => {
-        const hit = await cache.match(req);
-        const networkPromise = fetch(req)
-          .then((resp) => {
-            if (resp && resp.ok) {
-              void cache.put(req, resp.clone());
-            }
-            return resp;
-          })
-          .catch(() => hit);
-        return hit || networkPromise;
-      })
-    );
+    event.respondWith(networkFirst(req, STATIC_CACHE));
   }
 });

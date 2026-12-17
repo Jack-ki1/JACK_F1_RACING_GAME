@@ -20,8 +20,8 @@ function buildMinimalGlb(jsonPayload: object): ArrayBuffer {
   return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
 }
 
-test('glbBufferUsesDraco returns false on bundled car_model.glb and true only when KHR_draco_mesh_compression is present', () => {
-  const modelPath = path.join(process.cwd(), 'public/models/car_model.glb');
+test('glbBufferUsesDraco returns false on bundled car_own_ip_lod0.glb and true only when KHR_draco_mesh_compression is present', () => {
+  const modelPath = path.join(process.cwd(), 'public/models/car_own_ip_lod0.glb');
   const raw = fs.readFileSync(modelPath);
   const ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
   assert.equal(glbBufferUsesDraco(ab), false);

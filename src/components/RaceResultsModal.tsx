@@ -647,13 +647,13 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
     <ModalShell
       titleId="results-modal-title"
       maxWidthClass="max-w-[820px]"
-      backdropClass="bg-black/55"
+      backdropClass="bg-slate-900/35 backdrop-blur-[3px]"
       onClose={onBackToPaddock}
     >
-      <div ref={modalBodyRef} className="p-4 sm:p-7 overflow-y-auto gorace-scroll">
+      <div ref={modalBodyRef} className="p-4 sm:p-7 overflow-y-auto gorace-scroll text-[#0f172a]">
         <div className="flex items-start justify-between gap-3 sm:gap-4">
           <div className="min-w-0">
-            <div className="text-[10px] sm:text-[11px] font-medium tracking-[0.12em] uppercase text-[#5b6269]">
+            <div className="text-[10.5px] sm:text-[11px] font-semibold tracking-[0.14em] uppercase text-[#475569]">
               {circuit.gpName} ·{' '}
               {mode === 'free'
                 ? 'FREE MODE SESSION'
@@ -661,7 +661,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   ? 'TIME TRIAL RESULT'
                   : 'CHECKERED FLAG — RACE END'}
             </div>
-            <h2 id="results-modal-title" className="mt-1 text-[24px] sm:text-[36px] font-light tracking-[-0.02em] leading-tight">
+            <h2 id="results-modal-title" className="mt-1 font-display text-[24px] sm:text-[36px] font-semibold tracking-[-0.02em] leading-tight text-[#0f172a]">
               {mode === 'free'
                 ? 'Free Practice Complete'
                 : mode === 'timetrial'
@@ -670,17 +670,17 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                     ? 'Grand Prix Winner'
                     : `Finished P${pos}`}
             </h2>
-            <p className="mt-1 text-[13px] text-[#4c5258]">
+            <p className="mt-1 text-[13px] text-[#334155]">
               {circuit.name} · {circuit.country} · {circuit.lengthKm.toFixed(2)} km
             </p>
           </div>
 
           <div className="text-right font-mono-tabular shrink-0">
-            <div className="text-[11px] uppercase tracking-wider text-[#5b6269]">Fastest Lap</div>
-            <div className="text-[20px] font-semibold">
+            <div className="text-[11px] uppercase tracking-wider text-[#475569]">Fastest Lap</div>
+            <div className="text-[20px] font-semibold text-[#0f172a]">
               {formatLapTime(bestLapMs ?? lastLapMs)}
             </div>
-            <div className="text-[11.5px] text-[#4c5258] mt-0.5">
+            <div className="text-[11.5px] text-[#475569] mt-0.5">
               Total {formatLapTime(summary.totalRaceMs)}
             </div>
           </div>
@@ -689,30 +689,55 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
         {/* Session Telemetry Breakdown */}
         <div className="mt-5 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {[
-            { label: 'Top Speed', val: <>{summary.topSpeedKmh} <span className="text-[11px] font-normal">km/h</span></> },
+            { label: 'Top Speed', val: <>{summary.topSpeedKmh} <span className="text-[11px] font-normal text-[#475569]">km/h</span></> },
             { label: 'Overtakes', val: `+${summary.overtakes}` },
             { label: 'Pit Stops', val: summary.pitStops },
             { label: 'Tire Life', val: `${summary.remainingTireWear}%` },
             { label: 'Penalties', val: `+${summary.penaltySeconds ?? 0}s` },
           ].map((c) => (
-            <div key={c.label} className="rounded-[14px] bg-white/60 p-3">
-              <div className="text-[10.5px] uppercase tracking-wider text-[#5b6269]">{c.label}</div>
-              <div className="text-[17px] font-semibold font-mono-tabular mt-0.5">{c.val}</div>
+            <div key={c.label} className="rounded-xl gorace-card p-3">
+              <div className="text-[10.5px] uppercase tracking-wider text-[#475569]">{c.label}</div>
+              <div className="text-[17px] font-semibold font-mono-tabular text-[#0f172a] mt-0.5">{c.val}</div>
             </div>
           ))}
         </div>
 
+        {/* Career Credits Earned */}
+        {typeof summary.creditsEarned === 'number' && summary.creditsEarned > 0 && (
+          <div className="mt-3 rounded-xl gorace-card px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-[#475569]">
+                Career R&amp;D Payout
+              </div>
+              {summary.creditsBreakdown && (
+                <div className="text-[11.5px] text-[#334155] font-mono-tabular mt-0.5">
+                  Finish +{summary.creditsBreakdown.base} · Overtakes +{summary.creditsBreakdown.positionBonus}
+                  {summary.creditsBreakdown.fastestLapBonus > 0
+                    ? ` · Fastest Lap +${summary.creditsBreakdown.fastestLapBonus}`
+                    : ''}
+                  {summary.creditsBreakdown.cleanRaceBonus > 0
+                    ? ` · Clean Race +${summary.creditsBreakdown.cleanRaceBonus}`
+                    : ''}
+                </div>
+              )}
+            </div>
+            <div className="px-3 py-1 rounded-lg bg-[#0284c7] text-white font-mono-tabular text-[14px] font-bold">
+              +{summary.creditsEarned} CR
+            </div>
+          </div>
+        )}
+
         {/* Reaction, Limits & Theoretical Best Row */}
-        <div className="mt-3 flex flex-wrap items-center gap-3 text-[11.5px] text-[#4c5258] font-mono-tabular">
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[11.5px] text-[#475569] font-mono-tabular">
           {summary.reactionTimeMs !== null && summary.reactionTimeMs !== undefined && (
             <span>
-              Start Reaction: <strong className="text-[#1a1d20]">{Math.round(summary.reactionTimeMs)} ms</strong>
+              Start Reaction: <strong className="text-[#0f172a]">{Math.round(summary.reactionTimeMs)} ms</strong>
               {summary.jumpStart ? ' (Jump Start +5s)' : ''}
             </span>
           )}
           {summary.theoreticalBestMs ? (
             <span>
-              · Theoretical Best: <strong className="text-[#1a1d20]">{formatLapTime(summary.theoreticalBestMs)}</strong>
+              · Theoretical Best: <strong className="text-[#0f172a]">{formatLapTime(summary.theoreticalBestMs)}</strong>
             </span>
           ) : null}
           {typeof summary.trackLimitWarnings === 'number' && (
@@ -725,35 +750,35 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
 
         {/* Fast-F1 Style Distance Telemetry Trace */}
         {primaryTrace.length >= 4 && traceStats && (
-          <div className="mt-4 rounded-[14px] bg-white/60 p-3.5 space-y-2">
+          <div className="mt-4 rounded-xl gorace-card p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-[12px] font-semibold">Lap Distance Telemetry</span>
-                <span className="text-[10.5px] font-mono-tabular text-[#5b6269]">
+                <span className="text-[12px] font-semibold text-[#0f172a]">Lap Distance Telemetry</span>
+                <span className="text-[10.5px] font-mono-tabular text-[#475569]">
                   Max {traceStats.maxSpeed} km/h · Min {traceStats.minCorner} km/h · Full Thr {traceStats.fullThrottlePct}% · Brake {traceStats.brakingPct}%
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-mono-tabular text-[#4c5258]">
+              <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-mono-tabular text-[#334155]">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-0.5 bg-[#38bdf8] inline-block" /> Speed
+                  <span className="w-2.5 h-0.5 bg-[#0284c7] inline-block" /> Speed
                 </span>
                 {referenceTrace && (
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-0.5 bg-[#34d399] inline-block" /> Best Ref
+                    <span className="w-2.5 h-0.5 bg-[#059669] inline-block" /> Best Ref
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-0.5 bg-[#22c55e] inline-block" /> Throttle
+                  <span className="w-2.5 h-0.5 bg-[#16a34a] inline-block" /> Throttle
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-0.5 bg-[#ef4444] inline-block" /> Brake
+                  <span className="w-2.5 h-0.5 bg-[#dc2626] inline-block" /> Brake
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2.5 h-0.5 bg-[#06b6d4] inline-block" /> DRS
+                  <span className="w-2.5 h-0.5 bg-[#0891b2] inline-block" /> DRS
                 </span>
               </div>
             </div>
-            <div className="rounded-xl overflow-hidden border border-black/10 bg-[#0f172a]">
+            <div className="rounded-xl overflow-hidden border border-slate-900/15 bg-[#0f172a]">
               <canvas
                 ref={traceCanvasRef}
                 width={TRACE_CHART_W}
@@ -768,9 +793,9 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
 
         {/* Replay Telemetry Scrubber & Export */}
         {replayFrames.length > 0 && scrubbedFrame && (
-          <div className="mt-4 rounded-[14px] bg-white/60 p-3.5 space-y-2.5">
+          <div className="mt-4 rounded-xl gorace-card p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[12px] font-semibold">
+              <div className="text-[12px] font-semibold text-[#0f172a]">
                 Replay Telemetry ({formatLapTime(scrubbedFrame.simTimeMs)} / {formatLapTime(maxSimMs)})
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -778,7 +803,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   type="button"
                   onClick={() => jumpToSimMs(Math.max(0, scrubbedFrame.simTimeMs - 5000))}
                   aria-label="Rewind 5 seconds"
-                  className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-black/[0.07] hover:bg-black/[0.13] cursor-pointer"
+                  className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] cursor-pointer"
                 >
                   <Rewind className="w-3.5 h-3.5" />
                 </button>
@@ -786,7 +811,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   type="button"
                   onClick={() => setPlaying((p) => !p)}
                   aria-label={playing ? 'Pause replay' : 'Play replay'}
-                  className="px-3.5 min-h-[40px] rounded-lg bg-[#1a1d20] text-white text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3.5 min-h-[40px] rounded-lg bg-[#0f172a] text-white text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-slate-800"
                 >
                   {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                   <span>{playing ? 'Pause' : 'Play'}</span>
@@ -795,18 +820,18 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   type="button"
                   onClick={() => jumpToSimMs(Math.min(maxSimMs, scrubbedFrame.simTimeMs + 5000))}
                   aria-label="Fast forward 5 seconds"
-                  className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-black/[0.07] hover:bg-black/[0.13] cursor-pointer"
+                  className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] cursor-pointer"
                 >
                   <FastForward className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setSpeedMult((s) => (s === 1 ? 2 : s === 2 ? 0.5 : 1))}
-                  className="px-3 min-h-[40px] rounded-lg bg-black/[0.07] text-[11px] font-mono-tabular font-semibold cursor-pointer"
+                  className="px-3 min-h-[40px] rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[11px] font-mono-tabular font-semibold cursor-pointer"
                 >
                   {speedMult}x
                 </button>
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/[0.08] text-[10.5px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/[0.08] text-[#0f172a] text-[10.5px] font-semibold">
                   <Flag className="w-3 h-3" />
                   {scrubbedFrame.flagState}
                 </span>
@@ -814,7 +839,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
             </div>
 
             {trackProjection && (
-              <div className="relative rounded-xl overflow-hidden border border-black/10 bg-[#0f172a]">
+              <div className="relative rounded-xl overflow-hidden border border-slate-900/15 bg-[#0f172a]">
                 <canvas
                   ref={replayCanvasRef}
                   width={REPLAY_MAP_W}
@@ -842,7 +867,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                 setPlaying(false);
                 setReplayIdx(+e.target.value);
               }}
-              className="w-full accent-[#1a1d20] cursor-pointer"
+              className="w-full accent-[#0284c7] cursor-pointer"
             />
 
             <div className="flex flex-wrap gap-2 text-[11px] font-mono-tabular">
@@ -850,10 +875,10 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                 <span
                   key={car.id}
                   className={`px-2 py-0.5 rounded-md ${
-                    car.id === 'player' ? 'bg-[#dc2626] text-white font-semibold' : 'bg-black/[0.06] text-[#1a1d20]'
+                    car.id === 'player' ? 'bg-[#e11d48] text-white font-semibold' : 'bg-slate-900/[0.08] text-[#0f172a]'
                   }`}
                 >
-                  {car.id === 'player' ? 'YOU' : car.id.toUpperCase()} · {car.speedKmh} km/h · G{car.gear}
+                  {car.id === 'player' ? 'YOU' : car.id.toUpperCase()} · {car.speedKmh} km/h · {car.gear < 0 ? 'R' : `G${car.gear}`}
                   {car.id === 'player' && typeof car.throttle === 'number'
                     ? ` · THR ${Math.round(car.throttle * 100)}%`
                     : ''}
@@ -872,7 +897,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                     key={`inc-${i}`}
                     type="button"
                     onClick={() => jumpToSimMs(inc.simTimeMs)}
-                    className="px-2 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-[10.5px] font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-amber-100/90 border border-amber-400/60 hover:bg-amber-200/80 text-amber-950 text-[10.5px] font-medium cursor-pointer"
                   >
                     {formatLapTime(inc.simTimeMs)} · {inc.label}
                   </button>
@@ -882,7 +907,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                     key={`bm-${i}`}
                     type="button"
                     onClick={() => jumpToSimMs(bm.simTimeMs)}
-                    className="px-2 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-950 text-[10.5px] font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-sky-100/90 border border-sky-400/60 hover:bg-sky-200/80 text-sky-950 text-[10.5px] font-medium cursor-pointer"
                   >
                     {bm.label} ({bm.cameraMode})
                   </button>
@@ -893,13 +918,13 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
         )}
 
         {qualifyingResult && (
-          <div className="mt-4 rounded-[14px] bg-white/75 p-4 border border-black/[0.07]">
+          <div className="mt-4 rounded-xl gorace-card p-4">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div>
-                <div className="text-[11px] uppercase tracking-[0.16em] text-[#5b6269] font-semibold">
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#475569] font-semibold">
                   Qualifying Classification
                 </div>
-                <div className="text-[14px] font-bold text-[#1a1d20]">
+                <div className="text-[14px] font-bold text-[#0f172a]">
                   Grid Slot P{qualifyingResult.playerPosition} · {formatLapTime(qualifyingResult.playerLapMs)}
                 </div>
               </div>
@@ -907,26 +932,26 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                 <button
                   type="button"
                   onClick={onStartGridFromQuali}
-                  className="px-4 min-h-[40px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[12.5px] font-semibold cursor-pointer"
+                  className="px-4 min-h-[40px] rounded-xl bg-[#e11d48] hover:bg-[#be123c] text-white text-[12.5px] font-semibold cursor-pointer"
                 >
                   Start Grand Prix Grid →
                 </button>
               )}
             </div>
-            <div className="max-h-[180px] overflow-y-auto divide-y divide-black/[0.06] rounded-[10px] bg-white/65">
+            <div className="max-h-[180px] overflow-y-auto divide-y divide-slate-900/10 rounded-xl bg-white/60 border border-slate-900/10">
               {qualifyingResult.entries.map((entry) => (
                 <div
                   key={entry.id}
                   className={`px-3 py-1.5 flex items-center justify-between text-[12.5px] ${
-                    entry.isPlayer ? 'bg-rose-50/90 font-semibold' : ''
+                    entry.isPlayer ? 'bg-rose-500/15 text-[#0f172a] font-semibold' : 'text-[#334155]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="w-6 text-right font-mono-tabular text-[#5b6269]">P{entry.position}</span>
-                    <span className="w-1.5 h-3.5 rounded-full" style={{ backgroundColor: entry.color }} />
+                    <span className="w-6 text-right font-mono-tabular text-[#475569]">P{entry.position}</span>
+                    <span className="w-1.5 h-3.5 rounded-xs" style={{ backgroundColor: entry.color }} />
                     <span>{entry.name}</span>
                   </div>
-                  <span className="font-mono-tabular text-[12px] text-[#3d4349]">
+                  <span className="font-mono-tabular text-[12px] text-[#0f172a]">
                     {entry.position === 1 ? formatLapTime(entry.bestLapMs) : `+${(entry.gapMs / 1000).toFixed(3)}s`}
                   </span>
                 </div>
@@ -936,29 +961,29 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
         )}
 
         {!qualifyingResult && mode === 'grandprix' && standings.length > 0 && (
-          <div className="mt-4 max-h-[220px] overflow-y-auto gorace-scroll rounded-[14px] bg-white/55 divide-y divide-black/[0.06]">
+          <div className="mt-4 max-h-[220px] overflow-y-auto gorace-scroll rounded-xl gorace-card divide-y divide-slate-900/10">
             {standings.map((row) => {
               const pts = getPointsForPosition(row.position);
               return (
                 <div
                   key={row.id}
                   className={`px-4 py-2 flex items-center justify-between text-[13px] ${
-                    row.isPlayer ? 'bg-white font-semibold' : ''
+                    row.isPlayer ? 'bg-slate-900/[0.08] text-[#0f172a] font-semibold' : 'text-[#334155]'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="w-6 text-right font-mono-tabular text-[#5b6269]">
+                    <span className="w-6 text-right font-mono-tabular text-[#475569]">
                       {row.position}
                     </span>
                     <span
-                      className="w-1.5 h-4 rounded-full"
+                      className="w-1.5 h-4 rounded-xs"
                       style={{ backgroundColor: row.color }}
                     />
                     <span>{row.name}</span>
                   </div>
-                  <div className="flex items-center gap-3 font-mono-tabular text-[12px] text-[#4c5258]">
+                  <div className="flex items-center gap-3 font-mono-tabular text-[12px] text-[#0f172a]">
                     {pts > 0 && (
-                      <span className="px-1.5 py-0.5 rounded bg-black/[0.06] text-[#1a1d20] text-[10.5px] font-semibold">
+                      <span className="px-1.5 py-0.5 rounded bg-slate-900/[0.08] text-[#0f172a] text-[10.5px] font-semibold">
                         +{pts} pts
                       </span>
                     )}
@@ -978,13 +1003,13 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
         )}
 
         {!qualifyingResult && championshipSeason && (
-          <div className="mt-4 rounded-[14px] bg-white/75 p-4 border border-black/[0.07]">
+          <div className="mt-4 rounded-xl gorace-card p-4">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <div>
-                <div className="text-[11px] uppercase tracking-[0.16em] text-[#5b6269] font-semibold">
+                <div className="text-[11px] uppercase tracking-[0.16em] text-[#475569] font-semibold">
                   {championshipSeason.title} · Round {Math.min(championshipSeason.currentRoundIndex, championshipSeason.totalRounds)} / {championshipSeason.totalRounds}
                 </div>
-                <div className="text-[14px] font-bold text-[#1a1d20]">
+                <div className="text-[14px] font-bold text-[#0f172a]">
                   {championshipSeason.completed ? 'Championship Final Standings' : 'Drivers Standings'}
                 </div>
               </div>
@@ -992,13 +1017,13 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                 <button
                   type="button"
                   onClick={onNextRound}
-                  className="px-4 min-h-[40px] rounded-full bg-[#1a1d20] hover:bg-black text-white text-[12.5px] font-semibold cursor-pointer"
+                  className="px-4 min-h-[40px] rounded-xl bg-[#0f172a] hover:bg-slate-800 text-white text-[12.5px] font-semibold cursor-pointer"
                 >
                   Next Round →
                 </button>
               )}
             </div>
-            <div className="max-h-[175px] overflow-y-auto divide-y divide-black/[0.06] rounded-[10px] bg-white/65">
+            <div className="max-h-[175px] overflow-y-auto divide-y divide-slate-900/10 rounded-xl bg-white/60 border border-slate-900/10">
               {championshipSeason.standings.map((drv, i) => {
                 const leaderPts = championshipSeason.standings[0]?.points ?? 0;
                 const gapPts = leaderPts - drv.points;
@@ -1006,18 +1031,18 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   <div
                     key={drv.id}
                     className={`px-3 py-1.5 flex items-center justify-between text-[12.5px] ${
-                      drv.isPlayer ? 'bg-rose-50/90 font-semibold' : ''
+                      drv.isPlayer ? 'bg-rose-500/15 text-[#0f172a] font-semibold' : 'text-[#334155]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
-                      <span className="w-6 text-right font-mono-tabular text-[#5b6269]">P{i + 1}</span>
-                      <span className="w-1.5 h-3.5 rounded-full" style={{ backgroundColor: drv.color }} />
+                      <span className="w-6 text-right font-mono-tabular text-[#475569]">P{i + 1}</span>
+                      <span className="w-1.5 h-3.5 rounded-xs" style={{ backgroundColor: drv.color }} />
                       <span>{drv.name}</span>
                       {drv.wins > 0 && (
-                        <span className="text-[10px] text-[#5b6269]">({drv.wins}W)</span>
+                        <span className="text-[10px] text-[#475569]">({drv.wins}W)</span>
                       )}
                     </div>
-                    <span className="font-mono-tabular text-[12px] text-[#1a1d20]">
+                    <span className="font-mono-tabular text-[12px] text-[#0f172a]">
                       {drv.points} pts {i > 0 ? `(-${gapPts})` : '· Leader'}
                     </span>
                   </div>
@@ -1029,14 +1054,14 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
 
         {/* Honour-System Unverified Leaderboard */}
         {!qualifyingResult && (
-          <div className="mt-4 rounded-[14px] bg-white/70 p-3.5 border border-black/[0.08] space-y-2.5">
+          <div className="mt-4 rounded-xl gorace-card p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#5b6269]">
+                <div className="text-[11px] uppercase tracking-[0.14em] font-semibold text-[#475569]">
                   Global Board · Unverified (Honour System)
                   {dailyDateKey ? ` · Daily ${dailyDateKey}` : ''}
                 </div>
-                <p className="text-[10.5px] text-[#555b62] mt-0.5">{LEADERBOARD_CAVEAT}</p>
+                <p className="text-[10.5px] text-[#475569] mt-0.5">{LEADERBOARD_CAVEAT}</p>
               </div>
               {dailyDateKey && (
                 <button
@@ -1047,7 +1072,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                     setCopiedDaily(true);
                     window.setTimeout(() => setCopiedDaily(false), 1800);
                   }}
-                  className="px-3 min-h-[34px] rounded-lg bg-black/[0.07] hover:bg-black/[0.13] text-[11px] font-medium cursor-pointer"
+                  className="px-3 min-h-[36px] rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[11px] font-medium cursor-pointer"
                 >
                   {copiedDaily ? 'Daily Link Copied' : 'Copy Daily Link'}
                 </button>
@@ -1063,7 +1088,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   onChange={(e) => setDriverTag(e.target.value.toUpperCase())}
                   placeholder="TAG"
                   aria-label="Driver Tag (3-12 characters)"
-                  className="w-28 px-2.5 min-h-[36px] rounded-lg bg-white border border-black/15 font-mono-tabular text-[12px] uppercase"
+                  className="w-28 px-2.5 min-h-[38px] rounded-lg bg-white/85 border border-slate-900/15 text-[#0f172a] font-mono-tabular text-[12px] uppercase"
                 />
                 <button
                   type="button"
@@ -1106,7 +1131,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                         setBoardStatus('idle');
                       });
                   }}
-                  className="px-3.5 min-h-[36px] rounded-lg bg-[#1a1d20] hover:bg-black disabled:opacity-50 text-white text-[11.5px] font-semibold cursor-pointer"
+                  className="px-3.5 min-h-[38px] rounded-lg bg-[#0f172a] hover:bg-slate-800 disabled:opacity-50 text-white text-[11.5px] font-semibold cursor-pointer"
                 >
                   {boardStatus === 'submitted'
                     ? 'Submitted'
@@ -1114,33 +1139,33 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                       ? 'Submitting…'
                       : `Submit ${formatLapTime(summary.lapTimeMs ?? bestLapMs)}`}
                 </button>
-                {boardError && <span className="text-[11px] text-red-600">{boardError}</span>}
+                {boardError && <span className="text-[11px] text-rose-700">{boardError}</span>}
               </div>
             )}
 
             {boardStatus === 'offline' ? (
-              <div className="text-[11.5px] text-[#555b62]">
+              <div className="text-[11.5px] text-[#475569]">
                 Leaderboard unavailable offline — local lap record remains saved.
               </div>
             ) : boardEntries.length > 0 ? (
-              <div className="max-h-[125px] overflow-y-auto divide-y divide-black/[0.06] rounded-[10px] bg-white/75 text-[11.5px]">
+              <div className="max-h-[125px] overflow-y-auto divide-y divide-slate-900/10 rounded-xl bg-white/60 border border-slate-900/10 text-[11.5px]">
                 {boardEntries.slice(0, 8).map((entry, idx) => (
                   <div key={entry.id} className="px-3 py-1.5 flex items-center justify-between">
                     <div className="flex items-center gap-2 font-mono-tabular">
-                      <span className="text-[#5b6269] w-5">#{idx + 1}</span>
-                      <span className="font-semibold text-[#1a1d20]">{entry.driverTag}</span>
-                      <span className="text-[10.5px] text-[#5b6269]">
+                      <span className="text-[#475569] w-5">#{idx + 1}</span>
+                      <span className="font-semibold text-[#0f172a]">{entry.driverTag}</span>
+                      <span className="text-[10.5px] text-[#475569]">
                         {entry.carEra} · {entry.weather}
                       </span>
                     </div>
-                    <span className="font-mono-tabular font-semibold text-[#1a1d20]">
+                    <span className="font-mono-tabular font-semibold text-[#0f172a]">
                       {formatLapTime(entry.lapTimeMs)}
                     </span>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="text-[11px] text-[#5b6269]">
+              <div className="text-[11px] text-[#475569]">
                 {boardStatus === 'loading' ? 'Loading times…' : 'No honour-system laps posted yet.'}
               </div>
             )}
@@ -1181,7 +1206,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
                   key={b.label}
                   type="button"
                   onClick={b.onClick}
-                  className="px-4 min-h-[42px] rounded-full bg-black/[0.07] hover:bg-black/[0.13] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 min-h-[42px] rounded-xl bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{b.label}</span>
@@ -1193,7 +1218,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
             <button
               type="button"
               onClick={onBackToPaddock}
-              className="px-5 min-h-[44px] rounded-full bg-black/[0.08] hover:bg-black/[0.14] text-[13.5px] font-medium transition-colors cursor-pointer"
+              className="px-5 min-h-[44px] rounded-xl bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[13.5px] font-medium transition-colors cursor-pointer"
             >
               Back to Paddock
             </button>
@@ -1201,7 +1226,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
               <button
                 type="button"
                 onClick={onStartGridFromQuali}
-                className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+                className="px-6 min-h-[44px] rounded-xl bg-[#e11d48] hover:bg-[#be123c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
               >
                 Start Grid P{qualifyingResult.playerPosition} ↵
               </button>
@@ -1209,7 +1234,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
               <button
                 type="button"
                 onClick={onNextRound}
-                className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+                className="px-6 min-h-[44px] rounded-xl bg-[#e11d48] hover:bg-[#be123c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
               >
                 Next Round ↵
               </button>
@@ -1217,7 +1242,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
               <button
                 type="button"
                 onClick={onRaceAgain}
-                className="px-6 min-h-[44px] rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+                className="px-6 min-h-[44px] rounded-xl bg-[#e11d48] hover:bg-[#be123c] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
               >
                 Race Again ↵
               </button>

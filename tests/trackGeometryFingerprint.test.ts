@@ -57,6 +57,7 @@ function createHeadlessTexturePack(): ProceduralTexturePack {
     pitBuildingMap: ct,
     cityFacadeMap: ct,
     historicFacadeMap: ct,
+    neonSignAtlasMap: ct,
     tireSidewallMap: ct,
     tireGroovedMap: ct,
     board200Map: ct,

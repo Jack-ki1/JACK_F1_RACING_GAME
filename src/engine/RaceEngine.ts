@@ -15,9 +15,10 @@ import {
   RaceConfig,
   RaceResultsSummary,
   SteeringSensitivity,
+  TireCompound,
   TrackData,
 } from '../types/racing';
-import { hasGlbAssetForEra, preloadCarGlb } from './glbCarRig';
+import { hasGlbAssetForEra, preloadCarGlb, preloadVisibleGarageCars } from './glbCarRig';
 import { getDeviceProfile, refreshDeviceProfile } from './deviceProfile';
 import { ReplayRecorder } from '../simulation/ReplayRecorder';
 import { publishHudTelemetry } from '../ui/hudStore';
@@ -57,6 +58,7 @@ export class RaceEngine {
 
   private phase: GamePhase = 'home';
   private paused = false;
+  private externalPaused = false;
   private homeOrbitAngle = 0.72;
   private homeOrbitPauseTimer = 0;
   private cameraMode: CameraMode = 'Chase';
@@ -81,6 +83,10 @@ export class RaceEngine {
     ? new PerfStatsSampler()
     : null;
   private homePerfAccum = 0;
+  private initialCircuitStarted = false;
+  private initialCircuitTimer: number | null = null;
+  private ffbMod: typeof import('../input/webHidFfb') | null = null;
+  private prevFfbSteerRad = 0;
 
   constructor(container: HTMLElement, callbacks: RaceEngineCallbacks) {
     this.callbacks = callbacks;
@@ -99,6 +105,7 @@ export class RaceEngine {
       this.raceConfig.weather
     );
     this.audioService = new AudioService();
+    this.audioService.setVoice(getCarEraSpec(this.raceConfig.carEra).audioVoice);
     this.session = new RaceSession();
 
     this.inputService = new InputService(this.device.isMobileOrTablet, {
@@ -124,30 +131,56 @@ export class RaceEngine {
         this.callbacks.onSettingsSync({ hudHidden: this.hudHidden });
         this.emitTelemetry(true);
       },
+      onTriggerFlashback: () => {
+        this.triggerFlashback(4);
+      },
+      onSelectPitCompound: (compound) => {
+        this.setNextPitCompound(compound);
+      },
     });
 
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('orientationchange', this.handleResize);
     window.visualViewport?.addEventListener('resize', this.handleResize);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    window.addEventListener('jackrace-ffb-connected', this.handleFfbConnected);
 
     const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
-    void this.selectCircuit(monza);
+    const startInitialCircuit = () => {
+      if (this.disposed || this.initialCircuitStarted) return;
+      this.initialCircuitStarted = true;
+      if (this.initialCircuitTimer !== null) {
+        clearTimeout(this.initialCircuitTimer);
+        this.initialCircuitTimer = null;
+      }
+      void this.selectCircuit(monza).then(() => {
+        if (!this.disposed) {
+          preloadVisibleGarageCars(this.raceConfig.carEra);
+        }
+      });
+    };
+
     if (hasGlbAssetForEra(this.raceConfig.carEra)) {
       void preloadCarGlb(this.raceConfig.carEra);
       const initSpec = getCarEraSpec(this.raceConfig.carEra);
       const initVariant =
         initSpec.variants.find((v) => v.id === this.raceConfig.carVariantId) ?? initSpec.variants[0];
-      void this.sceneService.loadGlbPlayerCar(
-        this.raceConfig.carEra,
-        this.selectedLivery,
-        this.raceConfig.tireCompound,
-        () => this.disposed,
-        () => {
-          if (this.phase === 'menu' || this.phase === 'home') this.wakeMenuBackdrop();
-        },
-        initVariant?.number ?? '26'
-      );
+      // Prioritize hero car GLB before heavy circuit mesh + PBR textures so the showcase car appears immediately
+      this.initialCircuitTimer = window.setTimeout(startInitialCircuit, 350);
+      void this.sceneService
+        .loadGlbPlayerCar(
+          this.raceConfig.carEra,
+          this.selectedLivery,
+          this.raceConfig.tireCompound,
+          () => this.disposed,
+          () => {
+            if (this.phase === 'menu' || this.phase === 'home') this.wakeMenuBackdrop();
+          },
+          initVariant?.number ?? '26'
+        )
+        .finally(startInitialCircuit);
+    } else {
+      startInitialCircuit();
     }
 
     this.lastTime = performance.now();
@@ -156,7 +189,7 @@ export class RaceEngine {
   }
 
   private ensureTickRunning(): void {
-    if (this.disposed || this.tickActive || this.tabHidden) return;
+    if (this.disposed || this.tickActive || this.tabHidden || this.externalPaused) return;
     this.tickActive = true;
     this.lastTime = performance.now();
     if (this.rendererHost.isSoftwareGl) {
@@ -231,6 +264,11 @@ export class RaceEngine {
   }
 
   public async selectCircuit(circuit: CircuitMeta, forceReload = false): Promise<void> {
+    this.initialCircuitStarted = true;
+    if (this.initialCircuitTimer !== null) {
+      clearTimeout(this.initialCircuitTimer);
+      this.initialCircuitTimer = null;
+    }
     const track = await this.sceneService.loadCircuitScene({
       circuit,
       forceReload,
@@ -347,6 +385,22 @@ export class RaceEngine {
     this.emitTelemetry(true);
   }
 
+  public setExternalPause(paused: boolean): void {
+    this.externalPaused = paused;
+    if (paused) {
+      this.tickActive = false;
+      cancelAnimationFrame(this.frameId);
+      clearTimeout(this.frameId);
+    } else {
+      this.lastTime = performance.now();
+      if (this.phase === 'menu') {
+        this.wakeMenuBackdrop();
+      } else {
+        this.ensureTickRunning();
+      }
+    }
+  }
+
   public togglePause(): void {
     this.setPaused(!this.paused);
   }
@@ -378,6 +432,14 @@ export class RaceEngine {
 
   public startRace(): void {
     this.audioService.unlock();
+    if (!this.initialCircuitStarted) {
+      const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
+      void this.selectCircuit(monza);
+    }
+    this.sceneService.rivalField.ensureGlbRivalsLoaded(
+      this.sceneService.textures,
+      this.rendererHost.renderer.capabilities.getMaxAnisotropy()
+    );
     this.phase = 'racing';
     this.paused = false;
     this.gridIntroElapsedSec = 0;
@@ -391,6 +453,14 @@ export class RaceEngine {
 
   public openMenu(): void {
     this.session.recordGarageWearFromSession(this.phase, this.raceConfig);
+    if (!this.initialCircuitStarted) {
+      const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
+      void this.selectCircuit(monza);
+    }
+    this.sceneService.rivalField.ensureGlbRivalsLoaded(
+      this.sceneService.textures,
+      this.rendererHost.renderer.capabilities.getMaxAnisotropy()
+    );
     this.phase = 'menu';
     this.paused = false;
     this.inputService.clearInputs();
@@ -437,9 +507,44 @@ export class RaceEngine {
     this.emitTelemetry(true);
   }
 
+  public setNextPitCompound(compound: TireCompound): void {
+    this.session.nextPitCompound = compound;
+    this.emitTelemetry(true);
+  }
+
+  public setDailyChallengeActive(active: boolean): void {
+    this.session.dailyChallengeActive = active;
+  }
+
+  public triggerFlashback(secondsBack = 4): boolean {
+    if (this.paused) return false;
+    const ok = this.session.triggerFlashback({
+      secondsBack,
+      phase: this.phase,
+      raceConfig: this.raceConfig,
+      sceneService: this.sceneService,
+      cameraRig: this.cameraRig,
+    });
+    if (ok) {
+      this.hudEmitAccum = 0;
+      this.emitTelemetry(true);
+    }
+    return ok;
+  }
+
   public triggerPitStop(): void {
-    if (this.session.physics.triggerPitStop(this.raceConfig.tireCompound)) {
+    if (
+      this.phase === 'racing' &&
+      this.raceConfig.mode === 'grandprix' &&
+      !this.session.raceDirector.pitLaneOpen
+    ) {
+      return;
+    }
+    const chosenCompound = this.session.nextPitCompound ?? this.raceConfig.tireCompound;
+    if (this.session.physics.triggerPitStop(chosenCompound)) {
+      this.sceneService.playerCar.setTireCompound(chosenCompound);
       this.audioService.playPitWheelGun();
+      this.emitTelemetry(true);
     }
   }
 
@@ -481,6 +586,14 @@ export class RaceEngine {
     } else {
       this.lastTime = performance.now();
       this.ensureTickRunning();
+    }
+  };
+
+  private handleFfbConnected = () => {
+    if (!this.ffbMod) {
+      void import('../input/webHidFfb').then((mod) => {
+        if (!this.disposed) this.ffbMod = mod;
+      });
     }
   };
 
@@ -533,9 +646,11 @@ export class RaceEngine {
 
   private emitCachedTelemetry(forceSync = false): void {
     const snap = this.session.buildTelemetry({
+      phase: this.phase,
       paused: this.paused,
       hudHidden: this.hudHidden,
       raceConfig: this.raceConfig,
+      settings: this.settings,
       audioService: this.audioService,
       inputService: this.inputService,
       sceneService: this.sceneService,
@@ -557,7 +672,7 @@ export class RaceEngine {
   }
 
   private tick = () => {
-    if (this.disposed || this.tabHidden) {
+    if (this.disposed || this.tabHidden || this.externalPaused) {
       this.tickActive = false;
       return;
     }
@@ -650,6 +765,32 @@ export class RaceEngine {
         );
       }
 
+      if (this.phase === 'racing' && this.ffbMod && this.ffbMod.getFfbDeviceStatus().connected) {
+        const v = this.session.physics.vehicle;
+        const steerRad = this.session.physics.steerAngle;
+        const steerRate = (steerRad - this.prevFfbSteerRad) / Math.max(0.004, dt);
+        this.prevFfbSteerRad = steerRad;
+        const ffbRes = this.ffbMod.computeSteeringFeedbackTorqueNm({
+          frontLeftSlipRad: v.wheels[0].slipAngleRad,
+          frontRightSlipRad: v.wheels[1].slipAngleRad,
+          frontLeftLoadN: v.wheels[0].normalLoadN,
+          frontRightLoadN: v.wheels[1].normalLoadN,
+          speedMs: v.forwardSpeedMs,
+          steerAngleRad: steerRad,
+          maxSteerRad: 0.48,
+          steerRateRadS: steerRate,
+          onCurb: this.session.physics.onCurb,
+          barrierImpactStrength: this.session.physics.barrierImpactStrength,
+          ffbGain: this.settings.ffbGain,
+          ffbDamper: this.settings.ffbDamper,
+          ffbInvert: this.settings.ffbInvert,
+          simTimeMs: this.session.clock.getSimTimeMs(),
+        });
+        void this.ffbMod.sendFfbTorque(ffbRes.normalized);
+      } else {
+        this.prevFfbSteerRad = this.session.physics.steerAngle;
+      }
+
       const timeSec = now * 0.001;
       if (this.phase === 'racing' && !this.session.raceControl.state.raceStarted) {
         this.gridIntroElapsedSec += Math.min(dt, 0.05);
@@ -661,6 +802,7 @@ export class RaceEngine {
           this.gridIntroSkipped = true;
         }
       }
+      const liveWeather = this.session.effectiveWeather ?? this.raceConfig.weather;
       this.sceneService.syncFrameVisuals({
         nowMs: now,
         dt,
@@ -670,6 +812,7 @@ export class RaceEngine {
         cameraMode: this.cameraMode,
         flagState: this.session.raceControl.state.flagState,
         raceConfig: this.raceConfig,
+        effectiveWeather: liveWeather,
         physics: this.session.physics,
         camPos: this.rendererHost.camera.position,
       });
@@ -691,7 +834,8 @@ export class RaceEngine {
         drsOpen: this.session.physics.drsOpen,
         slipstreamGainKmh: this.session.physics.slipstreamGainKmh,
         inPitLane: Boolean(this.session.physics.vehicle?.inPitLane || this.session.physics.pitting),
-        weather: this.raceConfig.weather,
+        pitLimiterActive: this.session.physics.pitLimiterActive,
+        weather: liveWeather,
         surface: this.session.physics.vehicle?.surface,
         cameraMode: this.cameraMode,
         phase: this.phase,
@@ -716,7 +860,7 @@ export class RaceEngine {
       this.audioService.updatePaused();
     }
 
-    const wpRender = resolveWeatherProfile(this.raceConfig.weather);
+    const wpRender = resolveWeatherProfile(this.session.effectiveWeather ?? this.raceConfig.weather);
     const biomeRender = this.sceneService.currentTrack
       ? getCircuitVenueProfile(this.sceneService.currentTrack.circuit).biome
       : undefined;
@@ -768,11 +912,19 @@ export class RaceEngine {
     this.tickActive = false;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
+    if (this.initialCircuitTimer !== null) {
+      clearTimeout(this.initialCircuitTimer);
+      this.initialCircuitTimer = null;
+    }
 
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('orientationchange', this.handleResize);
     window.visualViewport?.removeEventListener('resize', this.handleResize);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    window.removeEventListener('jackrace-ffb-connected', this.handleFfbConnected);
+    if (this.ffbMod?.getFfbDeviceStatus().connected) {
+      void this.ffbMod.sendFfbTorque(0, true);
+    }
 
     this.inputService.dispose();
     this.sceneService.dispose();

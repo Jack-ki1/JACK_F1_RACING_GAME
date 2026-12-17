@@ -84,7 +84,12 @@ export class SceneService {
     }
     this.ghostCar = createVehicleRig(initialEra, initialLivery, this.textures, true, '00');
     this.ghostCar.group.visible = false;
-    this.rivalField = new RivalFieldManager(this.textures, initialEra);
+    this.rivalField = new RivalFieldManager(
+      this.textures,
+      initialEra,
+      renderer.capabilities.getMaxAnisotropy(),
+      true
+    );
     this.particles = new RaceParticleSystem(this.textures);
     this.skidmarks = new SkidmarkTrailSystem();
 
@@ -285,18 +290,31 @@ export class SceneService {
     cameraMode: CameraMode;
     flagState: RaceFlagState;
     raceConfig: RaceConfig;
+    effectiveWeather?: RaceConfig['weather'];
     physics: F1PhysicsController;
     camPos: THREE.Vector3;
   }): void {
-    const { nowMs, dt, timeSec, alpha, phase, cameraMode, flagState, raceConfig, physics, camPos } =
-      params;
+    const {
+      nowMs,
+      dt,
+      timeSec,
+      alpha,
+      phase,
+      cameraMode,
+      flagState,
+      raceConfig,
+      effectiveWeather,
+      physics,
+      camPos,
+    } = params;
+    const weather = effectiveWeather ?? raceConfig.weather;
 
-    const rainBlink = isWetWeather(raceConfig.weather) && Math.floor(nowMs / 220) % 2 === 0;
+    const rainBlink = isWetWeather(weather) && Math.floor(nowMs / 220) % 2 === 0;
     this.rivalField.syncVisuals(alpha, this.skyRig.nightFactor, rainBlink);
 
     const raceSignals = resolveRaceSignals({
       flagState,
-      weather: raceConfig.weather,
+      weather,
       drsActive: physics.drsOpen,
       timeSec,
     });
@@ -309,7 +327,7 @@ export class SceneService {
     _sprayTintScratch.g = (sunC.g * 0.45 + horC.g * 0.55) * sprayDim;
     _sprayTintScratch.b = (sunC.b * 0.45 + horC.b * 0.55) * sprayDim;
 
-    emitRaceEffects({
+      emitRaceEffects({
       particles: this.particles,
       pos: physics.position,
       forward: physics.forward,
@@ -317,7 +335,7 @@ export class SceneService {
       slipAmount: physics.slipAmount,
       onCurb: physics.onCurb,
       impactStrength: physics.barrierImpactStrength,
-      weather: raceConfig.weather,
+      weather,
       surface: physics.vehicle?.surface,
       rideHeightMm: physics.vehicle?.rideHeightMm,
       floorStallActive: physics.floorStallActive,
@@ -336,7 +354,7 @@ export class SceneService {
       });
       if (raceConfig.mode === 'grandprix' && this.rivalField.group.visible) {
         const rivalCars = this.rivalField.getVehicles();
-        const wpRival = resolveWeatherProfile(raceConfig.weather);
+        const wpRival = resolveWeatherProfile(weather);
         for (let i = 0; i < rivalCars.length; i++) {
           const rival = rivalCars[i];
           if (Math.abs(rival.forwardSpeedMs) > 6) {
@@ -395,6 +413,9 @@ export class SceneService {
     const rideHeightDeltaM = physics.vehicle
       ? THREE.MathUtils.clamp(((physics.vehicle.rideHeightMm ?? 24) - 24) * 0.001, -0.018, 0.014)
       : 0;
+    const zxFlapOpen =
+      physics.drsOpen ||
+      (physics.carEra === '2026' && physics.activeAeroMode === 'X');
     this.playerCar.updateVisuals(
       physics.wheelSpinAngle,
       physics.steerAngle,
@@ -402,7 +423,7 @@ export class SceneService {
       this.skyRig.nightFactor,
       physics.bodyPitch,
       physics.bodyRoll,
-      physics.drsOpen,
+      zxFlapOpen,
       raceSignals.rainLightBlink,
       pWheels ? _playerBrakeTemps : physics.peakBrakeTempC,
       pWheels ? _playerWheelLoads : undefined,
@@ -461,7 +482,7 @@ export class SceneService {
         raceConfig.timePreset,
         progress,
         this.renderer,
-        raceConfig.weather,
+        weather,
         this.getCurrentBiome()
       );
       if (Math.abs(this.skyRig.nightFactor - prevNight) > 0.005) {
@@ -475,14 +496,14 @@ export class SceneService {
     this.particles.update(
       Math.min(dt, 0.05),
       physics.position,
-      raceConfig.weather,
+      weather,
       physics.forward,
       physics.speedMs,
       _skyLightScratch
     );
     this.skyRig.updateAnchor(physics.position, physics.forward);
 
-    const wpFrame = resolveWeatherProfile(raceConfig.weather);
+    const wpFrame = resolveWeatherProfile(weather);
     const baseDryness = physics.surfaceDrynessPct / 100;
     const drynessNorm = wpFrame.id === 'PostRain' ? Math.max(0.74, baseDryness) : baseDryness;
     const evoWetness = 1 - drynessNorm;
@@ -496,7 +517,7 @@ export class SceneService {
       wpFrame.rippleSpeed,
       liveRubberBoost
     );
-    this.trackHandle?.setRaceSignals?.(flagState, raceConfig.weather, physics.drsOpen, timeSec);
+    this.trackHandle?.setRaceSignals?.(flagState, weather, physics.drsOpen, timeSec);
     this.trackHandle?.updateTime?.(timeSec, camPos);
   }
 

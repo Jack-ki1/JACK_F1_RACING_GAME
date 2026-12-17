@@ -1,6 +1,7 @@
 import { SurfaceMaterial } from '../domain/vehicleState';
 import { resolveWeatherProfile } from '../domain/weather';
 import { CameraMode, EngineAudioVoice, WeatherMode } from '../types/racing';
+import { getCarSoundProfile } from './carSoundProfiles';
 
 export interface NearbyAudioCar {
   distSq: number;
@@ -16,6 +17,7 @@ export interface AudioEnvOptions {
   weather?: WeatherMode;
   surface?: SurfaceMaterial;
   inPitLane?: boolean;
+  pitLimiterActive?: boolean;
   preStart?: boolean;
   drsOpen?: boolean;
   slipstreamGainKmh?: number;
@@ -73,15 +75,27 @@ export class ProceduralAudioEngine {
   private musicBusGain: GainNode | null = null;
   private uiBusGain: GainNode | null = null;
 
-  // Fallback oscillator voices
+  // Multi-layer engine voice oscillators & acoustic filters
   private oscSaw: OscillatorNode | null = null;
   private oscTri: OscillatorNode | null = null;
+  private triBankGain: GainNode | null = null;
   private oscSub: OscillatorNode | null = null;
+  private subGain: GainNode | null = null;
   private oscTurbo: OscillatorNode | null = null;
   private turboGain: GainNode | null = null;
+  private oscFan: OscillatorNode | null = null;
+  private fanGain: GainNode | null = null;
+  private oscElectric: OscillatorNode | null = null;
+  private electricGain: GainNode | null = null;
+  private oscGearbox: OscillatorNode | null = null;
+  private gearboxGain: GainNode | null = null;
   private engineFilter: BiquadFilterNode | null = null;
   private formantFilter: BiquadFilterNode | null = null;
   private formantGain: GainNode | null = null;
+  private formant2Filter: BiquadFilterNode | null = null;
+  private formant2Gain: GainNode | null = null;
+  private intakeFilter: BiquadFilterNode | null = null;
+  private intakeGain: GainNode | null = null;
 
   private screechGain: GainNode | null = null;
   private screechFilter: BiquadFilterNode | null = null;
@@ -113,8 +127,11 @@ export class ProceduralAudioEngine {
   private crowdFilter: BiquadFilterNode | null = null;
   private crowdGain: GainNode | null = null;
 
-  // Optional CC0 / original sample layer
+  // Cycle-locked Opus sample loop bank (lazy-loaded per active voice)
+  private manifestSamples: Record<string, string> = {};
   private sampleBuffers = new Map<string, AudioBuffer>();
+  private loadingSampleKeys = new Set<string>();
+  private loadedVoiceLoops: EngineAudioVoice | null = null;
   private sampleEngineBus: GainNode | null = null;
   private sampleBandNodes: Partial<Record<EngineBandKey, SampleBandNodes>> = {};
   private sampleEngineActive = false;
@@ -139,6 +156,7 @@ export class ProceduralAudioEngine {
 
   private muted = false;
   private initialized = false;
+  private disposed = false;
   private masterVol = 0.8;
   private engineVol = 0.85;
   private sfxVol = 0.8;
@@ -147,11 +165,17 @@ export class ProceduralAudioEngine {
   private voice: EngineAudioVoice = 'v6_hybrid';
   private appliedVoice: EngineAudioVoice | null = null;
   private shiftDipUntil = 0;
+  private prevThrottleForLift = 0;
+  private liftSurgeUntil = 0;
   private nextPitLimiterBeepAt = 0;
 
   public setVoice(voice: EngineAudioVoice): void {
+    const changed = this.voice !== voice;
     this.voice = voice;
     this.applyPeriodicWave();
+    if (changed && this.ctx && this.initialized) {
+      void this.ensureVoiceSampleBankLoaded(this.ctx, voice);
+    }
   }
 
   private applyPeriodicWave(): void {
@@ -282,10 +306,17 @@ export class ProceduralAudioEngine {
   public playGearShift(isUpshift: boolean): void {
     if (this.muted || !this.ctx || !this.uiBusGain || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    this.shiftDipUntil = now + (isUpshift ? 0.048 : 0.055);
+    const profile = getCarSoundProfile(this.voice);
+    const dipDuration =
+      profile.shiftStyle === 'seamless_f1'
+        ? isUpshift ? 0.036 : 0.048
+        : profile.shiftStyle === 'isr_single_clutch'
+          ? isUpshift ? 0.085 : 0.072
+          : isUpshift ? 0.115 : 0.095;
+    this.shiftDipUntil = now + dipDuration;
     if (this.engineGain) {
       this.engineGain.gain.cancelScheduledValues(now);
-      this.engineGain.gain.setTargetAtTime(0.03, now, 0.012);
+      this.engineGain.gain.setTargetAtTime(0.025, now, 0.01);
     }
 
     const customBuf = this.sampleBuffers.get(isUpshift ? 'gear_upshift' : 'gear_downshift');
@@ -304,26 +335,73 @@ export class ProceduralAudioEngine {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     if (isUpshift) {
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(165, now);
-      osc.frequency.exponentialRampToValueAtTime(72, now + 0.055);
-      g.gain.setValueAtTime(0.14, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-      osc.connect(g);
-      g.connect(this.uiBusGain);
-      osc.start(now);
-      osc.stop(now + 0.065);
+      if (profile.shiftStyle === 'gated_manual') {
+        // Mechanical metallic dog-leg gate clack + clutch drop
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1180, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.022);
+        g.gain.setValueAtTime(0.11, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+        osc.connect(g);
+        g.connect(this.uiBusGain);
+        osc.start(now);
+        osc.stop(now + 0.038);
+
+        const clack2 = this.ctx.createOscillator();
+        const g2 = this.ctx.createGain();
+        clack2.type = 'triangle';
+        clack2.frequency.setValueAtTime(1420, now + 0.055);
+        clack2.frequency.exponentialRampToValueAtTime(510, now + 0.078);
+        g2.gain.setValueAtTime(0.001, now);
+        g2.gain.setValueAtTime(0.12, now + 0.055);
+        g2.gain.exponentialRampToValueAtTime(0.001, now + 0.088);
+        clack2.connect(g2);
+        g2.connect(this.uiBusGain);
+        clack2.start(now + 0.055);
+        clack2.stop(now + 0.095);
+        if (profile.wastegateStyle !== 'none') {
+          this.liftSurgeUntil = Math.max(this.liftSurgeUntil, now + 0.28);
+        }
+      } else {
+        // Crisp F1 ignition cut or violent Aventador ISR single-clutch gunshot snap
+        const isIsr = profile.shiftStyle === 'isr_single_clutch';
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(isIsr ? 210 : 175, now);
+        osc.frequency.exponentialRampToValueAtTime(isIsr ? 54 : 74, now + (isIsr ? 0.075 : 0.045));
+        g.gain.setValueAtTime(isIsr ? 0.22 : 0.14, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + (isIsr ? 0.082 : 0.05));
+        osc.connect(g);
+        g.connect(this.uiBusGain);
+        osc.start(now);
+        osc.stop(now + (isIsr ? 0.09 : 0.055));
+        if (this.noiseBuffer) {
+          const crackSrc = this.ctx.createBufferSource();
+          crackSrc.buffer = this.noiseBuffer;
+          const crackFilter = this.ctx.createBiquadFilter();
+          crackFilter.type = 'bandpass';
+          crackFilter.frequency.setValueAtTime(isIsr ? 920 : 680, now);
+          crackFilter.Q.value = isIsr ? 1.2 : 1.7;
+          const crackGain = this.ctx.createGain();
+          crackGain.gain.setValueAtTime(isIsr ? 0.24 : 0.12, now);
+          crackGain.gain.exponentialRampToValueAtTime(0.001, now + (isIsr ? 0.065 : 0.036));
+          crackSrc.connect(crackFilter);
+          crackFilter.connect(crackGain);
+          crackGain.connect(this.uiBusGain);
+          crackSrc.start(now, (now * 0.21) % 0.5, isIsr ? 0.07 : 0.04);
+        }
+      }
     } else {
+      // Crisp throttle-blip rev-match bark on downshift
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(140, now);
-      osc.frequency.exponentialRampToValueAtTime(245, now + 0.05);
-      osc.frequency.exponentialRampToValueAtTime(175, now + 0.085);
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(profile.shiftStyle === 'seamless_f1' ? 290 : 235, now + 0.048);
+      osc.frequency.exponentialRampToValueAtTime(165, now + 0.088);
       g.gain.setValueAtTime(0.11, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
       osc.connect(g);
       g.connect(this.uiBusGain);
       osc.start(now);
-      osc.stop(now + 0.095);
+      osc.stop(now + 0.1);
     }
   }
 
@@ -477,27 +555,128 @@ export class ProceduralAudioEngine {
   }
 
   private buildHarmonicWaves(ctx: AudioContext): void {
-    const makeWave = (partials: number[]): PeriodicWave => {
+    const voices: EngineAudioVoice[] = [
+      'v6_hybrid',
+      'v8_na_19k',
+      'v8_gt3',
+      'v8_lmdh',
+      'v8_tt',
+      'flat6_na',
+      'v12_na',
+      'i4_na',
+      'v10_hybrid',
+    ];
+    for (const v of voices) {
+      const profile = getCarSoundProfile(v);
+      const partials = profile.harmonics;
       const real = new Float32Array(partials.length + 1);
       const imag = new Float32Array(partials.length + 1);
       for (let i = 0; i < partials.length; i++) {
         imag[i + 1] = partials[i];
       }
-      return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
-    };
-    // Partials follow the real firing order, not one shared buzz.
-    // 2026 1.6 L V6 turbo-hybrid: even orders, turbo muffles the rasp.
-    this.periodicWaves.v6_hybrid = makeWave([0.55, 0.92, 0.28, 0.74, 0.16, 0.38, 0.08, 0.14]);
-    // Ferrari F40 flat-plane twin-turbo V8: strong odd rasp, exhaust bark.
-    this.periodicWaves.v8_tt = makeWave([1.0, 0.22, 0.86, 0.18, 0.64, 0.14, 0.42, 0.1, 0.28]);
-    // Porsche 911 Turbo (930) air-cooled flat-6: lumpy 1.5-order boxer, low even orders.
-    this.periodicWaves.flat6_na = makeWave([0.95, 0.42, 0.7, 0.55, 0.28, 0.36, 0.16, 0.12]);
-    // Countach LPI 800-4 6.5 L V12: six pulses per rev, smooth even stack, no turbo bark.
-    this.periodicWaves.v12_na = makeWave([0.42, 0.95, 0.22, 0.72, 0.16, 0.48, 0.1, 0.28, 0.08, 0.16]);
-    // Fiat Punto GT 1.4 turbo inline-4: two pulses per rev, odd rasp, turbo softens the top.
-    this.periodicWaves.i4_turbo = makeWave([0.92, 0.34, 0.8, 0.18, 0.52, 0.12, 0.3, 0.08]);
-    // BMW E30 M3 S14 naturally aspirated inline-4: sharper even orders, no turbo bark.
-    this.periodicWaves.i4_na = makeWave([0.68, 0.58, 0.9, 0.32, 0.64, 0.22, 0.4, 0.14]);
+      this.periodicWaves[v] = ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+    }
+  }
+
+  private async fetchAndDecodeSample(ctx: AudioContext, key: string, url: string): Promise<void> {
+    if (this.sampleBuffers.has(key) || this.loadingSampleKeys.has(key) || !url) return;
+    this.loadingSampleKeys.add(key);
+    try {
+      const audioRes = await fetch(url, { cache: 'force-cache' });
+      if (!audioRes.ok) return;
+      const buf = await audioRes.arrayBuffer();
+      if (this.disposed) return;
+      const decoded = await ctx.decodeAudioData(buf);
+      if (this.disposed) return;
+      this.sampleBuffers.set(key, decoded);
+    } catch {
+      // Skip individual file cleanly; procedural fallback remains seamless
+    } finally {
+      this.loadingSampleKeys.delete(key);
+    }
+  }
+
+  private async ensureVoiceSampleBankLoaded(ctx: AudioContext, voice: EngineAudioVoice): Promise<void> {
+    if (this.disposed || typeof fetch !== 'function') return;
+    if (Object.keys(this.manifestSamples).length === 0) return;
+
+    const neededBands: string[] = [...ENGINE_BAND_KEYS, 'off'];
+    const voiceTasks = neededBands.map(async (band) => {
+      const key = `${voice}__${band}`;
+      const url = this.manifestSamples[key];
+      if (typeof url === 'string' && url) {
+        await this.fetchAndDecodeSample(ctx, key, url);
+      }
+    });
+    await Promise.all(voiceTasks);
+    if (this.disposed || this.voice !== voice) return;
+    this.wireVoiceEngineLoops(ctx, voice);
+  }
+
+  private stopVoiceSampleLoopNodes(): void {
+    for (const band of ENGINE_BAND_KEYS) {
+      const nodes = this.sampleBandNodes[band];
+      if (!nodes) continue;
+      try {
+        nodes.onSource?.stop();
+        nodes.offSource?.stop();
+        nodes.onSource?.disconnect();
+        nodes.offSource?.disconnect();
+        nodes.onGain.disconnect();
+        nodes.offGain.disconnect();
+      } catch {
+        // ignore stopped nodes
+      }
+      delete this.sampleBandNodes[band];
+    }
+    this.sampleEngineActive = false;
+    this.loadedVoiceLoops = null;
+  }
+
+  private wireVoiceEngineLoops(ctx: AudioContext, voice: EngineAudioVoice): void {
+    if (!this.sampleEngineBus || this.disposed) return;
+    if (this.loadedVoiceLoops === voice && this.sampleEngineActive) return;
+
+    // Verify all 5 RPM bands for this voice are present
+    const hasPerVoice = ENGINE_BAND_KEYS.every((band) => this.sampleBuffers.has(`${voice}__${band}`));
+    const hasLegacy = ENGINE_BAND_KEYS.every((band) => this.sampleBuffers.has(`engine_${band}_on`));
+    if (!hasPerVoice && !hasLegacy) return;
+
+    this.stopVoiceSampleLoopNodes();
+    const offFallbackBuf = hasPerVoice ? this.sampleBuffers.get(`${voice}__off`) : undefined;
+
+    for (const band of ENGINE_BAND_KEYS) {
+      const onBuf = hasPerVoice
+        ? this.sampleBuffers.get(`${voice}__${band}`)
+        : this.sampleBuffers.get(`engine_${band}_on`);
+      const offBuf = hasPerVoice
+        ? offFallbackBuf ?? onBuf
+        : this.sampleBuffers.get(`engine_${band}_off`) ?? onBuf;
+      if (!onBuf || !offBuf) continue;
+
+      const onGain = ctx.createGain();
+      onGain.gain.value = 0;
+      const offGain = ctx.createGain();
+      offGain.gain.value = 0;
+
+      const onSrc = ctx.createBufferSource();
+      onSrc.buffer = onBuf;
+      onSrc.loop = true;
+      onSrc.connect(onGain);
+      onGain.connect(this.sampleEngineBus);
+      onSrc.start();
+
+      const offSrc = ctx.createBufferSource();
+      offSrc.buffer = offBuf;
+      offSrc.loop = true;
+      offSrc.connect(offGain);
+      offGain.connect(this.sampleEngineBus);
+      offSrc.start();
+
+      this.sampleBandNodes[band] = { onSource: onSrc, offSource: offSrc, onGain, offGain };
+    }
+    this.sampleEngineActive = true;
+    this.loadedVoiceLoops = voice;
   }
 
   private async tryLoadOptionalSampleBank(ctx: AudioContext): Promise<void> {
@@ -507,70 +686,30 @@ export class ProceduralAudioEngine {
       const res = await fetch('/audio/manifest.json', { cache: 'force-cache' });
       if (!res.ok) return;
       const manifest = (await res.json()) as AudioManifest;
-      const entries = Object.entries(manifest.samples ?? {});
+      this.manifestSamples = manifest.samples ?? {};
+      const entries = Object.entries(this.manifestSamples);
       if (entries.length === 0) return;
 
-      await Promise.all(
-        entries.map(async ([key, url]) => {
-          if (typeof url !== 'string' || !url) return;
-          try {
-            const audioRes = await fetch(url);
-            if (!audioRes.ok) return;
-            const buf = await audioRes.arrayBuffer();
-            const decoded = await ctx.decodeAudioData(buf);
-            this.sampleBuffers.set(key, decoded);
-          } catch {
-            // Skip invalid/missing individual file without failing fallback
-          }
-        })
-      );
+      // Load active car voice first so playback upgrades almost immediately
+      await this.ensureVoiceSampleBankLoaded(ctx, this.voice);
 
-      this.wireLoadedSampleLoops(ctx);
+      // Load global non-voice optional SFX/env samples if mapped
+      const nonVoiceEntries = entries.filter(([key]) => !key.includes('__'));
+      if (nonVoiceEntries.length > 0) {
+        await Promise.all(
+          nonVoiceEntries.map(([key, url]) => this.fetchAndDecodeSample(ctx, key, url))
+        );
+        if (!this.disposed) {
+          this.wireLoadedSampleLoops(ctx);
+        }
+      }
     } catch {
       // Manifest missing or offline; keep procedural fallback active
     }
   }
 
   private wireLoadedSampleLoops(ctx: AudioContext): void {
-    if (!this.sampleEngineBus) return;
-    let hasAllEngineBands = true;
-    for (const band of ENGINE_BAND_KEYS) {
-      if (!this.sampleBuffers.has(`engine_${band}_on`)) {
-        hasAllEngineBands = false;
-        break;
-      }
-    }
-
-    if (hasAllEngineBands) {
-      for (const band of ENGINE_BAND_KEYS) {
-        const onBuf = this.sampleBuffers.get(`engine_${band}_on`);
-        const offBuf = this.sampleBuffers.get(`engine_${band}_off`) ?? onBuf;
-        if (!onBuf || !offBuf) continue;
-
-        const onGain = ctx.createGain();
-        onGain.gain.value = 0;
-        const offGain = ctx.createGain();
-        offGain.gain.value = 0;
-
-        const onSrc = ctx.createBufferSource();
-        onSrc.buffer = onBuf;
-        onSrc.loop = true;
-        onSrc.connect(onGain);
-        onGain.connect(this.sampleEngineBus);
-        onSrc.start();
-
-        const offSrc = ctx.createBufferSource();
-        offSrc.buffer = offBuf;
-        offSrc.loop = true;
-        offSrc.connect(offGain);
-        offGain.connect(this.sampleEngineBus);
-        offSrc.start();
-
-        this.sampleLoopSources.push(onSrc, offSrc);
-        this.sampleBandNodes[band] = { onSource: onSrc, offSource: offSrc, onGain, offGain };
-      }
-      this.sampleEngineActive = true;
-    }
+    this.wireVoiceEngineLoops(ctx, this.voice);
 
     const bindOptionalLoop = (
       key: string,
@@ -675,7 +814,7 @@ export class ProceduralAudioEngine {
       this.uiBusGain = uiBusGain;
 
       const sampleEngineBus = ctx.createGain();
-      sampleEngineBus.gain.value = 0.42;
+      sampleEngineBus.gain.value = 0.72;
       sampleEngineBus.connect(engineBusGain);
       this.sampleEngineBus = sampleEngineBus;
 
@@ -690,7 +829,7 @@ export class ProceduralAudioEngine {
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = 540;
-      filter.Q.value = 2.2;
+      filter.Q.value = 2.0;
       this.engineFilter = filter;
 
       const engineGain = ctx.createGain();
@@ -700,16 +839,28 @@ export class ProceduralAudioEngine {
       const formantFilter = ctx.createBiquadFilter();
       formantFilter.type = 'bandpass';
       formantFilter.frequency.value = 420;
-      formantFilter.Q.value = 2.6;
+      formantFilter.Q.value = 2.4;
       const formantGain = ctx.createGain();
-      formantGain.gain.value = 0.32;
+      formantGain.gain.value = 0.35;
       this.formantFilter = formantFilter;
       this.formantGain = formantGain;
 
+      const formant2Filter = ctx.createBiquadFilter();
+      formant2Filter.type = 'bandpass';
+      formant2Filter.frequency.value = 1480;
+      formant2Filter.Q.value = 2.5;
+      const formant2Gain = ctx.createGain();
+      formant2Gain.gain.value = 0.3;
+      this.formant2Filter = formant2Filter;
+      this.formant2Gain = formant2Gain;
+
       shaper.connect(filter);
       shaper.connect(formantFilter);
+      shaper.connect(formant2Filter);
       formantFilter.connect(formantGain);
+      formant2Filter.connect(formant2Gain);
       formantGain.connect(engineGain);
+      formant2Gain.connect(engineGain);
       filter.connect(engineGain);
       engineGain.connect(engineBusGain);
 
@@ -724,16 +875,24 @@ export class ProceduralAudioEngine {
       const oscTri = ctx.createOscillator();
       oscTri.type = 'triangle';
       oscTri.frequency.value = 170;
-      oscTri.connect(shaper);
+      const triBankGain = ctx.createGain();
+      triBankGain.gain.value = 0.45;
+      oscTri.connect(triBankGain);
+      triBankGain.connect(shaper);
       oscTri.start();
       this.oscTri = oscTri;
+      this.triBankGain = triBankGain;
 
       const oscSub = ctx.createOscillator();
       oscSub.type = 'sine';
       oscSub.frequency.value = 42.5;
-      oscSub.connect(filter);
+      const subGain = ctx.createGain();
+      subGain.gain.value = 0.32;
+      oscSub.connect(subGain);
+      subGain.connect(filter);
       oscSub.start();
       this.oscSub = oscSub;
+      this.subGain = subGain;
 
       const oscTurbo = ctx.createOscillator();
       oscTurbo.type = 'sine';
@@ -745,6 +904,51 @@ export class ProceduralAudioEngine {
       oscTurbo.start();
       this.oscTurbo = oscTurbo;
       this.turboGain = turboGain;
+
+      // Air-cooled Porsche 930 crank cooling fan turbine
+      const oscFan = ctx.createOscillator();
+      oscFan.type = 'triangle';
+      oscFan.frequency.value = 260;
+      const fanFilter = ctx.createBiquadFilter();
+      fanFilter.type = 'bandpass';
+      fanFilter.frequency.value = 900;
+      fanFilter.Q.value = 1.8;
+      const fanGain = ctx.createGain();
+      fanGain.gain.value = 0;
+      oscFan.connect(fanFilter);
+      fanFilter.connect(fanGain);
+      fanGain.connect(engineBusGain);
+      oscFan.start();
+      this.oscFan = oscFan;
+      this.fanGain = fanGain;
+
+      // Hybrid MGU-K / KERS inverter + rotor whine
+      const oscElectric = ctx.createOscillator();
+      oscElectric.type = 'sine';
+      oscElectric.frequency.value = 2200;
+      const electricGain = ctx.createGain();
+      electricGain.gain.value = 0;
+      oscElectric.connect(electricGain);
+      electricGain.connect(engineBusGain);
+      oscElectric.start();
+      this.oscElectric = oscElectric;
+      this.electricGain = electricGain;
+
+      const oscGearbox = ctx.createOscillator();
+      oscGearbox.type = 'triangle';
+      oscGearbox.frequency.value = 1200;
+      const gearboxFilter = ctx.createBiquadFilter();
+      gearboxFilter.type = 'bandpass';
+      gearboxFilter.frequency.value = 2100;
+      gearboxFilter.Q.value = 2.4;
+      const gearboxGain = ctx.createGain();
+      gearboxGain.gain.value = 0;
+      oscGearbox.connect(gearboxFilter);
+      gearboxFilter.connect(gearboxGain);
+      gearboxGain.connect(engineBusGain);
+      oscGearbox.start();
+      this.oscGearbox = oscGearbox;
+      this.gearboxGain = gearboxGain;
 
       // Curb rumble oscillator shaped via lowpass filter
       const curbOsc = ctx.createOscillator();
@@ -905,6 +1109,19 @@ export class ProceduralAudioEngine {
       this.crowdFilter = crowdFilter;
       this.crowdGain = crowdGain;
 
+      // Open-trumpet ITB / plenum intake induction airbox layer sharing noiseSource
+      const intakeFilter = ctx.createBiquadFilter();
+      intakeFilter.type = 'bandpass';
+      intakeFilter.frequency.value = 780;
+      intakeFilter.Q.value = 1.65;
+      const intakeGain = ctx.createGain();
+      intakeGain.gain.value = 0;
+      noiseSource.connect(intakeFilter);
+      intakeFilter.connect(intakeGain);
+      intakeGain.connect(engineBusGain);
+      this.intakeFilter = intakeFilter;
+      this.intakeGain = intakeGain;
+
       noiseSource.start();
       this.noiseSource = noiseSource;
 
@@ -991,7 +1208,11 @@ export class ProceduralAudioEngine {
 
     if (!active || this.muted) {
       this.engineGain?.gain.setTargetAtTime(0, now, 0.08);
+      this.intakeGain?.gain.setTargetAtTime(0, now, 0.08);
       this.turboGain?.gain.setTargetAtTime(0, now, 0.08);
+      this.fanGain?.gain.setTargetAtTime(0, now, 0.08);
+      this.electricGain?.gain.setTargetAtTime(0, now, 0.08);
+      this.gearboxGain?.gain.setTargetAtTime(0, now, 0.08);
       this.screechGain?.gain.setTargetAtTime(0, now, 0.08);
       this.curbGain?.gain.setTargetAtTime(0, now, 0.08);
       this.roadGain?.gain.setTargetAtTime(0, now, 0.08);
@@ -1022,94 +1243,148 @@ export class ProceduralAudioEngine {
       return;
     }
 
-    // Pulse rates from real redlines. A 4-stroke pulse rate is (cylinders/2) * rpm / 60.
-    // 2026 V6 hybrid ~15,000 rpm → ~750 Hz. F40 V8 ~7,750 rpm → ~520 Hz.
-    // 930 flat-6 ~6,800 rpm → ~340 Hz. Countach V12 ~8,500 rpm → ~850 Hz.
-    // Punto GT inline-4 ~6,000 rpm → ~200 Hz. E30 M3 S14 ~7,250 rpm → ~240 Hz.
-    const voice =
-      this.voice === 'v12_na'
-        ? { idleHz: 88, redlineHz: 840, tri: 2.0, sub: 0.5, filter: 1.45, turbo: false, wastegate: false, electric: true, gain: 1.05 }
-        : this.voice === 'flat6_na'
-          ? { idleHz: 42, redlineHz: 330, tri: 1.5, sub: 0.5, filter: 0.72, turbo: true, wastegate: true, electric: false, gain: 1.12 }
-          : this.voice === 'v8_tt'
-            ? { idleHz: 58, redlineHz: 490, tri: 2.05, sub: 0.5, filter: 0.95, turbo: true, wastegate: true, electric: false, gain: 1.22 }
-            : this.voice === 'i4_turbo'
-              ? { idleHz: 36, redlineHz: 210, tri: 2.0, sub: 0.5, filter: 0.82, turbo: true, wastegate: true, electric: false, gain: 0.96 }
-              : this.voice === 'i4_na'
-                ? { idleHz: 46, redlineHz: 242, tri: 2.0, sub: 0.5, filter: 1.28, turbo: false, wastegate: false, electric: false, gain: 1.08 }
-                : { idleHz: 175, redlineHz: 720, tri: 2.0, sub: 0.5, filter: 1.15, turbo: true, wastegate: false, electric: true, gain: 1.0 };
+    const voice = getCarSoundProfile(this.voice);
+    const clampedRpm = Math.min(1, Math.max(0, rpmRatio));
+    const clampedThrottle = Math.min(1, Math.max(0, throttle));
 
-    // Cross-fade optional sample engine layers when present
+    // Detect abrupt throttle lift at boost RPM to trigger realistic wastegate/bypass chatter window
+    if (this.prevThrottleForLift > 0.55 && clampedThrottle < 0.18 && clampedRpm > 0.36 && voice.wastegateStyle !== 'none') {
+      this.liftSurgeUntil = now + (voice.wastegateStyle === 'surge_flutter' ? 0.55 : 0.38);
+    }
+    this.prevThrottleForLift = clampedThrottle;
+
+    // Cross-fade cycle-locked Opus engine loops for the active car voice when decoded
     if (this.sampleEngineActive) {
-      const clampedRpm = Math.min(1, Math.max(0, rpmRatio));
-      const clampedThrottle = Math.min(1, Math.max(0, throttle));
-      const onMix = 0.25 + clampedThrottle * 0.75;
-      const offMix = 1 - clampedThrottle * 0.85;
+      const onMix = 0.24 + clampedThrottle * 0.76;
+      const offMix = (1 - clampedThrottle * 0.88) * 0.78;
+      const loopGainDip = now < this.shiftDipUntil ? 0.18 : 1.0;
       for (const band of ENGINE_BAND_KEYS) {
         const nodes = this.sampleBandNodes[band];
         if (!nodes) continue;
         const center = ENGINE_BAND_CENTERS[band];
         const dist = Math.abs(clampedRpm - center);
         const weight = Math.max(0, 1 - dist / 0.26);
-        const pitch = Math.min(1.15, Math.max(0.85, 1 + (clampedRpm - center) * 0.65));
-        nodes.onSource?.playbackRate.setTargetAtTime(pitch, now, 0.03);
-        nodes.offSource?.playbackRate.setTargetAtTime(pitch, now, 0.03);
-        nodes.onGain.gain.setTargetAtTime(weight * onMix, now, 0.03);
-        nodes.offGain.gain.setTargetAtTime(weight * offMix * 0.72, now, 0.03);
+        const pitch = Math.min(1.18, Math.max(0.82, 1 + (clampedRpm - center) * 0.68));
+        nodes.onSource?.playbackRate.setTargetAtTime(pitch, now, 0.025);
+        nodes.offSource?.playbackRate.setTargetAtTime(pitch, now, 0.025);
+        nodes.onGain.gain.setTargetAtTime(weight * onMix * loopGainDip, now, 0.025);
+        nodes.offGain.gain.setTargetAtTime(weight * offMix * loopGainDip, now, 0.025);
       }
     }
 
-    const oscDuck = this.sampleEngineActive ? 0.08 : 1.0;
-    const baseFreq = voice.idleHz + rpmRatio * (voice.redlineHz - voice.idleHz);
-    this.oscSaw?.frequency.setTargetAtTime(baseFreq, now, 0.02);
-    this.oscTri?.frequency.setTargetAtTime(baseFreq * voice.tri, now, 0.02);
-    this.oscSub?.frequency.setTargetAtTime(Math.max(28, baseFreq * voice.sub), now, 0.02);
+    // Blend synthetic cylinder + bank layers (primary when offline/cold, subtle body support when Opus loops active)
+    const oscDuck = this.sampleEngineActive ? 0.26 : 1.0;
+    const baseFreq = voice.idleHz + clampedRpm * (voice.redlineHz - voice.idleHz);
+    this.oscSaw?.frequency.setTargetAtTime(baseFreq, now, 0.018);
+    this.oscTri?.frequency.setTargetAtTime(baseFreq * voice.bankRatio, now, 0.018);
+    this.triBankGain?.gain.setTargetAtTime(voice.bankGain, now, 0.03);
+    this.oscSub?.frequency.setTargetAtTime(Math.max(26, baseFreq * voice.subRatio), now, 0.018);
+    this.subGain?.gain.setTargetAtTime(voice.subGain, now, 0.03);
 
-    const filterFreq = (280 + rpmRatio * 2100 + throttle * 640) * voice.filter;
-    this.engineFilter?.frequency.setTargetAtTime(filterFreq, now, 0.03);
+    const filterFreq = voice.lowpassBaseHz + clampedRpm * voice.lowpassSlopeHz + clampedThrottle * 680;
+    this.engineFilter?.frequency.setTargetAtTime(filterFreq, now, 0.025);
+
     this.formantFilter?.frequency.setTargetAtTime(
-      (this.voice === 'flat6_na' ? 180 : this.voice === 'i4_turbo' ? 210 : this.voice === 'v8_tt' ? 260 : this.voice === 'i4_na' ? 430 : 340) + rpmRatio * 720 + throttle * 180,
+      voice.formant1Hz + clampedRpm * voice.formant1SlopeHz + clampedThrottle * 140,
+      now,
+      0.03
+    );
+    this.formantFilter?.Q.setTargetAtTime(voice.formant1Q, now, 0.04);
+    this.formantGain?.gain.setTargetAtTime(voice.formant1Gain, now, 0.04);
+
+    this.formant2Filter?.frequency.setTargetAtTime(
+      voice.formant2Hz + clampedRpm * voice.formant2SlopeHz + clampedThrottle * 190,
+      now,
+      0.03
+    );
+    this.formant2Filter?.Q.setTargetAtTime(voice.formant2Q, now, 0.04);
+    this.formant2Gain?.gain.setTargetAtTime(voice.formant2Gain, now, 0.04);
+
+    const targetEngineGain = (0.14 + clampedThrottle * 0.24 + clampedRpm * 0.14) * voice.overallGain * oscDuck;
+    if (now >= this.shiftDipUntil) {
+      this.engineGain?.gain.setTargetAtTime(targetEngineGain, now, 0.035);
+    }
+
+    // Open-trumpet ITB / plenum induction roar (dominant when butterfly valves open on NA cars)
+    const cam = envOpts?.cameraMode ?? 'Chase';
+    const cockpitCutoff = cam === 'Nose' ? 2600 : cam === 'Overhead' ? 9200 : cam === 'Deep' ? 16000 : 14000;
+    this.cockpitFilter?.frequency.setTargetAtTime(cockpitCutoff, now, 0.06);
+    const cockpitTurboMul = cam === 'Nose' ? 1.25 : cam === 'Deep' ? 0.85 : 1.0;
+    const cockpitWindMul = cam === 'Nose' ? 1.2 : cam === 'Deep' ? 1.35 : cam === 'Overhead' ? 1.15 : 1.0;
+
+    const intakeLvl =
+      voice.intakeGain * (0.04 + Math.pow(clampedThrottle, 1.3) * (0.14 + clampedRpm * 0.22));
+    this.intakeFilter?.frequency.setTargetAtTime(
+      voice.intakeBandHz + clampedRpm * voice.intakeBandSlopeHz,
       now,
       0.035
     );
-    this.formantGain?.gain.setTargetAtTime(
-      this.voice === 'v8_tt' ? 0.55 : this.voice === 'i4_na' ? 0.48 : this.voice === 'i4_turbo' ? 0.4 : this.voice === 'flat6_na' ? 0.22 : 0.34,
-      now,
-      0.05
-    );
+    this.intakeGain?.gain.setTargetAtTime(intakeLvl, now, 0.03);
 
-    const targetEngineGain = (0.16 + throttle * 0.22 + rpmRatio * 0.12) * voice.gain * oscDuck;
-    if (now >= this.shiftDipUntil) {
-      this.engineGain?.gain.setTargetAtTime(targetEngineGain, now, 0.04);
-    }
-
-    const cam = envOpts?.cameraMode ?? 'Chase';
-    const cockpitCutoff = cam === 'Nose' ? 2400 : cam === 'Overhead' ? 9000 : cam === 'Deep' ? 16000 : 14000;
-    this.cockpitFilter?.frequency.setTargetAtTime(cockpitCutoff, now, 0.06);
-    const cockpitTurboMul = cam === 'Nose' ? 1.28 : cam === 'Deep' ? 0.85 : 1.0;
-    const cockpitWindMul = cam === 'Nose' ? 1.2 : cam === 'Deep' ? 1.35 : cam === 'Overhead' ? 1.15 : 1.0;
-
-    const lifting = throttle < 0.14 && rpmRatio > 0.42;
-    let turboFreq = voice.turbo
-      ? 1400 + throttle * 2800 + rpmRatio * 1600 + (ersActive ? 500 : 0)
-      : 1600 + speedKmh * 6;
+    // Forced induction spool + signature wastegate chatter / bypass blow-off
+    const surging = now < this.liftSurgeUntil && voice.wastegateStyle !== 'none';
+    let turboFreq = voice.hasTurbo
+      ? voice.turboBaseHz + clampedThrottle * (voice.turboSpanHz * 0.55) + clampedRpm * (voice.turboSpanHz * 0.45)
+      : 1600;
     let targetTurboGain = 0;
-    if (voice.turbo) {
-      targetTurboGain = (0.012 + throttle * 0.055 + rpmRatio * 0.02) * cockpitTurboMul;
-      if (voice.wastegate && lifting) {
-        // F40 and 930 wastegates chatter on a closed throttle.
-        turboFreq = 420 + Math.abs(Math.sin(now * 86)) * 180;
-        targetTurboGain = 0.07 * (0.4 + 0.6 * Math.abs(Math.sin(now * 74)));
+    if (voice.hasTurbo) {
+      const boostThreshold = Math.max(0, clampedRpm - 0.22) * 1.28;
+      targetTurboGain = voice.turboGain * (0.2 + clampedThrottle * 0.8) * Math.min(1, boostThreshold) * cockpitTurboMul;
+      if (surging) {
+        if (voice.wastegateStyle === 'surge_flutter') {
+          // Ferrari F40 twin-wastegate compressor surge chatter ("stu-tu-tu" at ~14 Hz)
+          const pulse = Math.max(0, Math.sin(now * 88));
+          turboFreq = 460 + pulse * 290;
+          targetTurboGain = Math.max(targetTurboGain, 0.085 * (0.25 + 0.75 * pulse) * cockpitTurboMul);
+        } else if (voice.wastegateStyle === 'blowoff_whoosh') {
+          // Porsche 930 single KKK bypass drop
+          const remain = Math.max(0, (this.liftSurgeUntil - now) / 0.38);
+          turboFreq = 620 + remain * 1400;
+          targetTurboGain = Math.max(targetTurboGain, 0.068 * remain * cockpitTurboMul);
+        }
       }
     }
-    if (voice.electric && (ersActive || speedKmh < 70 || this.voice === 'v6_hybrid')) {
-      targetTurboGain += 0.018 + (ersActive ? 0.03 : 0);
-      if (!voice.turbo) turboFreq = 2100 + rpmRatio * 900;
+    this.oscTurbo?.frequency.setTargetAtTime(Math.max(80, turboFreq), now, 0.03);
+    this.turboGain?.gain.setTargetAtTime(targetTurboGain, now, 0.03);
+
+    // Air-cooled Porsche 930 crank-driven cooling fan turbine whir
+    if (voice.coolingFanGain > 0.001) {
+      const fanFreq = Math.max(120, baseFreq * voice.coolingFanRatio * 2.2);
+      const fanLvl = voice.coolingFanGain * (0.35 + clampedRpm * 0.65);
+      this.oscFan?.frequency.setTargetAtTime(fanFreq, now, 0.04);
+      this.fanGain?.gain.setTargetAtTime(fanLvl, now, 0.04);
+    } else {
+      this.fanGain?.gain.setTargetAtTime(0, now, 0.05);
     }
-    this.oscTurbo?.frequency.setTargetAtTime(Math.max(80, turboFreq), now, 0.04);
-    this.turboGain?.gain.setTargetAtTime(targetTurboGain, now, 0.04);
+
+    // Hybrid 350 kW MGU-K / KERS electric rotor + inverter whine (deploys on ERS AND harvests on lift/braking)
+    if (voice.electricDeployGain > 0.001 || voice.electricRegenGain > 0.001) {
+      const isRegen = !ersActive && clampedThrottle < 0.16 && speedKmh > 45;
+      const ePitch =
+        voice.electricWhineBaseHz +
+        clampedRpm * voice.electricWhineSpanHz +
+        (ersActive ? 420 : isRegen ? -280 : 0);
+      const eLvl = ersActive
+        ? voice.electricDeployGain
+        : isRegen
+          ? voice.electricRegenGain * Math.min(1, speedKmh / 180)
+          : speedKmh > 20
+            ? voice.electricDeployGain * 0.25 * clampedRpm
+            : 0;
+      this.oscElectric?.frequency.setTargetAtTime(ePitch, now, 0.03);
+      this.electricGain?.gain.setTargetAtTime(eLvl * cockpitTurboMul, now, 0.04);
+    } else {
+      this.electricGain?.gain.setTargetAtTime(0, now, 0.05);
+    }
 
     const speedRatio = Math.min(1, Math.max(0, speedKmh / 330));
+    const gboxPitch = voice.gearboxBaseHz + speedRatio * voice.gearboxSpanHz + clampedRpm * 380;
+    const gboxLvl =
+      speedKmh > 30 && voice.gearboxWhineGain > 0.001
+        ? voice.gearboxWhineGain * (0.35 + speedRatio * 0.85) * (0.4 + clampedThrottle * 0.6) * (cam === 'Nose' ? 1.25 : 0.85)
+        : 0;
+    this.oscGearbox?.frequency.setTargetAtTime(gboxPitch, now, 0.04);
+    this.gearboxGain?.gain.setTargetAtTime(gboxLvl, now, 0.05);
     const wp = resolveWeatherProfile(envOpts?.weather);
     const surf = envOpts?.surface ?? 'asphalt';
 
@@ -1169,7 +1444,7 @@ export class ProceduralAudioEngine {
     this.curbGain?.gain.setTargetAtTime(curbLevel, now, 0.025);
 
     // Pit-lane speed limiter rhythmic tone
-    if (envOpts?.inPitLane && speedKmh > 18 && !envOpts?.preStart && now >= this.nextPitLimiterBeepAt) {
+    if ((envOpts?.pitLimiterActive || (envOpts?.inPitLane && speedKmh > 18)) && !envOpts?.preStart && now >= this.nextPitLimiterBeepAt) {
       this.playPitLimiterBeep(now);
       this.nextPitLimiterBeepAt = now + 0.34;
     }
@@ -1254,11 +1529,16 @@ export class ProceduralAudioEngine {
   }
 
   public dispose(): void {
+    this.disposed = true;
     try {
+      this.stopVoiceSampleLoopNodes();
       this.oscSaw?.stop();
       this.oscTri?.stop();
       this.oscSub?.stop();
       this.oscTurbo?.stop();
+      this.oscFan?.stop();
+      this.oscElectric?.stop();
+      this.oscGearbox?.stop();
       this.curbOsc?.stop();
       this.noiseSource?.stop();
       this.padOscA?.stop();

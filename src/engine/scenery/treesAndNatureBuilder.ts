@@ -529,3 +529,92 @@ export function buildShrubAndGrassGeometries(pool: TrackAssetPool) {
 
   return { shrubGeo, grassTuftGeo, rockGeo };
 }
+
+export function buildAcaciaGeometries(pool: TrackAssetPool) {
+  const trunkGeo = pool.getGeometry('foliage:acaciaTrunk', () => {
+    const parts: THREE.BufferGeometry[] = [];
+    const stem = new THREE.CylinderGeometry(0.18, 0.34, 2.7, 7);
+    stem.translate(0, 1.35, 0);
+    parts.push(bakePartForMerge(stem, 0x5b4634, 0.65, 0.96, 0, 2.7));
+    stem.dispose();
+
+    const boughs = [
+      { rz: 0.72, rx: 0.14, tx: -1.1, ty: 3.3, tz: 0.25, len: 3.1 },
+      { rz: -0.68, rx: 0.28, tx: 1.05, ty: 3.35, tz: -0.35, len: 3.0 },
+      { rz: 0.18, rx: -0.74, tx: 0.2, ty: 3.25, tz: 1.05, len: 2.95 },
+      { rz: -0.22, rx: 0.68, tx: -0.25, ty: 3.3, tz: -1.0, len: 2.9 },
+    ];
+    for (const b of boughs) {
+      const limb = new THREE.CylinderGeometry(0.06, 0.15, b.len, 5);
+      limb.rotateZ(b.rz);
+      limb.rotateX(b.rx);
+      limb.translate(b.tx, b.ty, b.tz);
+      parts.push(bakePartForMerge(limb, 0x4f3c2c, 0.68, 1.0, 2.0, 4.7));
+      limb.dispose();
+    }
+    const merged = mergeGeometries(parts);
+    parts.forEach((p) => p.dispose());
+    return merged;
+  });
+
+  const makeCanopy = (key: string, detail: number) =>
+    pool.getGeometry(key, () => {
+      const pads = [
+        { r: 1.65, sx: 2.35, sy: 0.36, sz: 2.15, x: 0, y: 4.85, z: 0, s: 1.3 },
+        { r: 1.35, sx: 2.2, sy: 0.34, sz: 1.95, x: -2.05, y: 4.55, z: 0.48, s: 2.9 },
+        { r: 1.32, sx: 2.15, sy: 0.34, sz: 2.0, x: 1.95, y: 4.62, z: -0.58, s: 4.4 },
+        { r: 1.24, sx: 2.05, sy: 0.32, sz: 1.9, x: 0.35, y: 4.48, z: 1.85, s: 6.1 },
+        { r: 1.20, sx: 2.0, sy: 0.32, sz: 1.88, x: -0.42, y: 4.52, z: -1.75, s: 7.7 },
+        { r: 1.18, sx: 1.95, sy: 0.34, sz: 1.85, x: 0.15, y: 5.32, z: 0.1, s: 9.2 },
+      ];
+      const parts: THREE.BufferGeometry[] = [];
+      for (const p of pads) {
+        const ico = new THREE.IcosahedronGeometry(p.r, detail);
+        ico.scale(p.sx, p.sy, p.sz);
+        displaceOrganic(ico, 0.18, 0.08, 0.18, p.s);
+        ico.translate(p.x, p.y, p.z);
+        parts.push(bakePartForMerge(ico, 0xffffff, 0.42, 0.98, 4.0, 5.7));
+        ico.dispose();
+      }
+      const merged = mergeGeometries(parts);
+      parts.forEach((pt) => pt.dispose());
+      return merged;
+    });
+
+  const canopyGeo = makeCanopy('foliage:acaciaCanopy', 1);
+
+  const midGeo = pool.getGeometry('foliage:acaciaMid', () => {
+    const trunk = new THREE.CylinderGeometry(0.18, 0.32, 4.1, 5);
+    trunk.translate(0, 2.05, 0);
+    const padA = new THREE.CylinderGeometry(3.4, 2.1, 0.95, 8);
+    padA.translate(0, 4.65, 0);
+    const padB = new THREE.CylinderGeometry(2.3, 1.5, 0.72, 7);
+    padB.translate(0.55, 5.18, -0.35);
+    const merged = mergeGeometries([
+      bakePartForMerge(trunk, 0x564130, 0.68, 0.96, 0, 4.1),
+      bakePartForMerge(padA, 0xffffff, 0.54, 1.0, 4.1, 5.1),
+      bakePartForMerge(padB, 0xffffff, 0.64, 1.06, 4.8, 5.6),
+    ]);
+    trunk.dispose();
+    padA.dispose();
+    padB.dispose();
+    return merged;
+  });
+
+  const farGeo = pool.getGeometry('foliage:acaciaFar3d', () => {
+    const trunk = new THREE.CylinderGeometry(0.2, 0.32, 4.1, 4);
+    trunk.translate(0, 2.05, 0);
+    const pad = new THREE.CylinderGeometry(3.6, 1.9, 1.05, 6);
+    pad.translate(0, 4.75, 0);
+    const merged = mergeGeometries([
+      bakePartForMerge(trunk, 0x564130, 0.68, 0.96, 0, 4.1),
+      bakePartForMerge(pad, 0xffffff, 0.58, 1.04, 4.2, 5.4),
+    ]);
+    trunk.dispose();
+    pad.dispose();
+    return merged;
+  });
+
+  return { trunkGeo, canopyGeo, midGeo, farGeo };
+}
+

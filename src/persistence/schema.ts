@@ -93,6 +93,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   radioSpeechEnabled: false,
   ghostEnabled: true,
   showTrackDebugOverlay: false,
+  mousePedalMode: 'off',
+  mousePedalTravelPct: 60,
+  mouseCenterDeadzonePct: 3,
+  keyboardThrottleRise: 8.5,
+  keyboardBrakeRise: 11.0,
+  ffbGain: 0.65,
+  ffbDamper: 0.25,
+  ffbInvert: false,
   carSetup: { ...DEFAULT_CAR_SETUP },
 };
 
@@ -191,6 +199,17 @@ export function migrateSettings(raw: unknown): GameSettings {
     ghostEnabled:
       typeof payload.ghostEnabled === 'boolean' ? payload.ghostEnabled : base.ghostEnabled,
     showTrackDebugOverlay: Boolean(payload.showTrackDebugOverlay),
+    mousePedalMode:
+      payload.mousePedalMode === 'height' || payload.mousePedalMode === 'buttons'
+        ? payload.mousePedalMode
+        : 'off',
+    mousePedalTravelPct: clampNum(payload.mousePedalTravelPct, 25, 100, base.mousePedalTravelPct ?? 60),
+    mouseCenterDeadzonePct: clampNum(payload.mouseCenterDeadzonePct, 0, 15, base.mouseCenterDeadzonePct ?? 3),
+    keyboardThrottleRise: clampNum(payload.keyboardThrottleRise, 2, 25, base.keyboardThrottleRise ?? 8.5),
+    keyboardBrakeRise: clampNum(payload.keyboardBrakeRise, 2, 25, base.keyboardBrakeRise ?? 11.0),
+    ffbGain: clampNum(payload.ffbGain, 0, 1.5, base.ffbGain ?? 0.65),
+    ffbDamper: clampNum(payload.ffbDamper, 0, 1.0, base.ffbDamper ?? 0.25),
+    ffbInvert: Boolean(payload.ffbInvert),
     carSetup: {
       ...DEFAULT_CAR_SETUP,
       ...(payload.carSetup ?? {}),
@@ -198,7 +217,18 @@ export function migrateSettings(raw: unknown): GameSettings {
   };
 }
 
-const VALID_CAR_ERAS = new Set(['2026', 'ferrari', 'porsche', 'mclaren', 'fiat', 'bmw', 'valkyrie']);
+const VALID_CAR_ERAS = new Set([
+  '2026',
+  'f1-2007',
+  'lmdh',
+  'gt3-evo',
+  'fwd-touring',
+  'ferrari',
+  'porsche',
+  'mclaren',
+  'bmw',
+  'valkyrie',
+]);
 const VALID_GAME_MODES = new Set(['grandprix', 'timetrial', 'free']);
 
 export function migrateRaceConfig(raw: unknown): RaceConfig {

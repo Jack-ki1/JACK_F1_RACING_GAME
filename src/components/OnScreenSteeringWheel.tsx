@@ -204,7 +204,7 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
               return <circle key={i} cx={70 + i * 8.5} cy="71" r="2.6" fill={lit ? col : '#1f2937'} />;
             })}
             <text x="100" y="102" textAnchor="middle" fill="#f8fafc" fontSize="24" fontWeight="700" fontFamily="JetBrains Mono, monospace">
-              {gear === 0 ? 'N' : gear}
+              {gear < 0 ? 'R' : gear === 0 ? 'N' : gear}
             </text>
             <text x="100" y="121" textAnchor="middle" fill="#38bdf8" fontSize="12" fontWeight="600" fontFamily="JetBrains Mono, monospace">
               {displaySpeed} {speedUnit === 'mph' ? 'MPH' : 'KM/H'}
@@ -213,7 +213,7 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
         </div>
         <span
           ref={degLabelRef}
-          className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-black/55 text-white/90 font-mono-tabular"
+          className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-black/70 text-white/90 font-mono-tabular"
         >
           0°
         </span>
@@ -348,7 +348,7 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
                 : 'bg-black/75 text-white/95 border-white/25'
             }`}
           >
-            <span>BRAKE</span>
+            <span>{gear < 0 ? 'REV (R)' : 'BRAKE'}</span>
           </button>
 
           <button

@@ -1,5 +1,6 @@
-import React from 'react';
-import { Home } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { MapPin, Trophy } from 'lucide-react';
+import { getCircuitSvgOutline } from '../data/fallbackOutlines';
 import { resolveWeatherProfile } from '../domain/weather';
 import { formatLapTime } from '../persistence/lapStore';
 import { CircuitMeta, TrackData, WeatherMode } from '../types/racing';
@@ -9,7 +10,7 @@ interface RaceBriefPanelProps {
   loadedTrack: TrackData | null;
   personalBestMs: number | null;
   weather?: WeatherMode;
-  onOpenHome: () => void;
+  onSwitchCircuit?: () => void;
 }
 
 export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
@@ -17,7 +18,7 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
   loadedTrack,
   personalBestMs,
   weather = 'Dry',
-  onOpenHome,
+  onSwitchCircuit,
 }) => {
   const elevationDisplayM =
     loadedTrack && loadedTrack.circuit.id === selectedCircuit.id
@@ -25,56 +26,83 @@ export const RaceBriefPanel: React.FC<RaceBriefPanelProps> = ({
       : selectedCircuit.elevationDeltaM;
   const wp = resolveWeatherProfile(weather);
 
+  const outline = useMemo(
+    () => getCircuitSvgOutline(selectedCircuit.id, undefined, selectedCircuit),
+    [selectedCircuit]
+  );
+
   return (
-    <div>
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-[18px] font-light tracking-[-0.03em] leading-none text-[#1a1d20]">
-          jack race
-        </h1>
-        <button
-          type="button"
-          onClick={onOpenHome}
-          title="Home Showcase"
-          aria-label="Return to Home Showcase"
-          className="min-w-[36px] min-h-[36px] rounded-full bg-black/[0.06] hover:bg-black/[0.12] text-[#1a1d20] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
-        >
-          <Home className="w-4 h-4" />
-        </button>
-      </div>
+    <div className="gorace-card rounded-xl p-3.5 sm:p-4 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="hidden sm:flex w-14 h-14 rounded-xl bg-slate-900/[0.06] border border-slate-900/10 items-center justify-center p-1.5 shrink-0">
+            <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible" aria-hidden="true">
+              <path
+                d={outline.pathD}
+                fill="none"
+                stroke="#0f172a"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx={outline.startX} cy={outline.startY} r="4.2" fill="#e11d48" />
+            </svg>
+          </div>
 
-      <div className="mt-2 pt-2 border-t border-black/10">
-        <div className="text-[10px] font-medium tracking-[0.12em] uppercase text-[#5b6269] truncate">
-          {selectedCircuit.gpName}
-        </div>
-        <h2 className="mt-0.5 text-[16px] font-light tracking-[-0.02em] leading-[1.1] text-[#1a1d20] truncate">
-          {selectedCircuit.name}
-        </h2>
-
-        <div className="mt-1 text-[11.5px] text-[#3c4147] leading-snug tabular-nums">
-          <span>
-            {selectedCircuit.country} ({selectedCircuit.city})
-          </span>
-          <span className="mx-1.5 text-[#7a828a]">·</span>
-          <span>{selectedCircuit.lengthKm.toFixed(3)} km</span>
-          <span className="mx-1.5 text-[#7a828a]">·</span>
-          <span>{selectedCircuit.direction}</span>
-          <span className="mx-1.5 text-[#7a828a]">·</span>
-          <span>↕ {elevationDisplayM} m</span>
-          <span className="mx-1.5 text-[#7a828a]">·</span>
-          <span>
-            {selectedCircuit.isCustom
-              ? 'Procedural Multi-Level'
-              : `Seasons ${selectedCircuit.seasonsLabel}`}
-          </span>
-        </div>
-
-        <div className="mt-1.5 text-[11.5px] text-[#4c5258] tabular-nums">
-          Forecast: {wp.label} · Track Grip {Math.round(wp.gripMultiplier * 100)}%
-          {wp.isWet ? ` · Surface ${Math.round(wp.wetness * 100)}% wet` : ` · ${wp.ambientTempC}°C`}
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-[#475569] truncate">
+              {selectedCircuit.gpName}
+            </div>
+            <h2 className="mt-0.5 font-display text-[19px] sm:text-[22px] font-semibold tracking-[-0.02em] leading-tight text-[#0f172a] truncate">
+              {selectedCircuit.name}
+            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#334155] tabular-nums">
+              <span>
+                {selectedCircuit.country} ({selectedCircuit.city})
+              </span>
+              <span className="text-[#94a3b8]">·</span>
+              <span className="font-mono-tabular font-medium">{selectedCircuit.lengthKm.toFixed(3)} km</span>
+              <span className="text-[#94a3b8]">·</span>
+              <span>{selectedCircuit.direction}</span>
+              <span className="text-[#94a3b8]">·</span>
+              <span className="font-mono-tabular font-medium">↕ {elevationDisplayM} m</span>
+              <span className="text-[#94a3b8]">·</span>
+              <span>
+                {selectedCircuit.isCustom
+                  ? 'Procedural Multi-Level'
+                  : `Seasons ${selectedCircuit.seasonsLabel}`}
+              </span>
+            </div>
+          </div>
         </div>
 
-        <div className="mt-1 text-[11.5px] text-[#5b6269] font-mono-tabular">
-          {personalBestMs !== null ? `Personal Best: ${formatLapTime(personalBestMs)}` : 'No lap set yet'}
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="text-left sm:text-right text-[11.5px] tabular-nums">
+            <div className="text-[#475569]">
+              {wp.label} · Grip{' '}
+              <strong className="text-[#0f172a] font-mono-tabular">
+                {Math.round(wp.gripMultiplier * 100)}%
+              </strong>
+              {wp.isWet ? ` · ${Math.round(wp.wetness * 100)}% wet` : ` · ${wp.ambientTempC}°C`}
+            </div>
+            <div className="mt-0.5 inline-flex items-center gap-1.5 font-mono-tabular font-semibold text-[#0f172a]">
+              <Trophy className="w-3.5 h-3.5 text-[#d97706]" />
+              <span>
+                {personalBestMs !== null ? `PB ${formatLapTime(personalBestMs)}` : 'No lap set'}
+              </span>
+            </div>
+          </div>
+
+          {onSwitchCircuit && (
+            <button
+              type="button"
+              onClick={onSwitchCircuit}
+              className="min-h-[40px] px-3.5 rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs"
+            >
+              <MapPin className="w-3.5 h-3.5 text-[#0284c7]" />
+              <span>Browse Circuits</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

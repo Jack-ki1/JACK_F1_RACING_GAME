@@ -14,6 +14,7 @@ import {
 } from './lightsAndLandmarksBuilder';
 import { attachClothWaveShader, attachSpectatorCrowdShader, attachWindSwayShader, bakePartForMerge, detRng } from './sceneryMath';
 import {
+  buildAcaciaGeometries,
   buildBroadleafGeometries,
   buildMidTreeGeometries,
   buildPalmGeometries,
@@ -685,6 +686,34 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       })
   );
 
+  const isArchitecturalGP =
+    track.circuit.id !== 'it-1922' &&
+    track.circuit.id !== 'be-1925' &&
+    profile.biome !== 'street';
+  const archConcrMat = isArchitecturalGP
+    ? pool.getMaterial(
+        'prop:bridgeArchConcrete',
+        () =>
+          new THREE.MeshStandardMaterial({
+            map: textures.concreteMap,
+            color: 0xdbe2ea,
+            roughness: 0.78,
+            metalness: 0.08,
+          })
+      )
+    : null;
+  const archGlassMat = isArchitecturalGP
+    ? pool.getMaterial(
+        'prop:bridgeArchGlass',
+        () =>
+          new THREE.MeshStandardMaterial({
+            color: 0x1e3a5f,
+            roughness: 0.18,
+            metalness: 0.72,
+          })
+      )
+    : null;
+
   for (const frac of [0.34, 0.68]) {
     const bridgeIdx = Math.floor(n * frac);
     const brSample = samples[bridgeIdx];
@@ -697,6 +726,54 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       const brGroup = new THREE.Group();
       brGroup.position.copy(brSample.position);
       brGroup.rotation.y = Math.atan2(brSample.tangent.x, brSample.tangent.z);
+
+      if (isArchitecturalGP && archConcrMat && archGlassMat) {
+        const spanW = runoffHalfWidth * 2 + 4.4;
+        const pierGeo = pool.getGeometry('prop:archBridgePier', () => {
+          const base = new THREE.BoxGeometry(2.8, 0.8, 3.6);
+          base.translate(0, 0.4, 0);
+          const col = new THREE.BoxGeometry(1.5, 6.4, 2.7);
+          col.translate(0, 3.6, 0);
+          return mergeAndDispose([base, col]);
+        });
+        const pL = new THREE.Mesh(pierGeo, archConcrMat);
+        pL.position.set(-runoffHalfWidth - 0.8, 0, 0);
+        const pR = new THREE.Mesh(pierGeo, archConcrMat);
+        pR.position.set(runoffHalfWidth + 0.8, 0, 0);
+
+        const girderGeo = pool.getGeometry(
+          'prop:archBridgeGirder',
+          () => new THREE.BoxGeometry(spanW, 1.35, 3.2)
+        );
+        const girder = new THREE.Mesh(girderGeo, archConcrMat);
+        girder.position.set(0, 6.8, 0);
+        girder.castShadow = !device.isMobileOrTablet;
+
+        const walkGlassGeo = pool.getGeometry(
+          'prop:archBridgeGlassWall',
+          () => new THREE.BoxGeometry(spanW - 2.4, 1.45, 2.4)
+        );
+        const walkGlass = new THREE.Mesh(walkGlassGeo, archGlassMat);
+        walkGlass.position.set(0, 8.15, 0);
+
+        const roofCapGeo = pool.getGeometry(
+          'prop:archBridgeRoofCap',
+          () => new THREE.BoxGeometry(spanW - 1.4, 0.24, 3.0)
+        );
+        const roofCap = new THREE.Mesh(roofCapGeo, archConcrMat);
+        roofCap.position.set(0, 9.0, 0);
+
+        const bandGeo = pool.getGeometry(
+          'prop:archBridgeFascia',
+          () => new THREE.BoxGeometry(runoffHalfWidth * 2 - 1.6, 0.95, 3.26)
+        );
+        const fascia = new THREE.Mesh(bandGeo, bannerMat);
+        fascia.position.set(0, 6.82, 0);
+
+        brGroup.add(pL, pR, girder, walkGlass, roofCap, fascia);
+        group.add(brGroup);
+        continue;
+      }
 
       const colGeo = pool.getGeometry('prop:bridgeTrussLeg', () => {
         const legFront = new THREE.BoxGeometry(0.22, 7.6, 0.22);
@@ -932,6 +1009,17 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
   }
 
   // ── 8. Organic Grove-Distributed Multi-Species Foliage ──────────────────────
+  const SAVANNA_ACACIA_IDS = new Set([
+    'lc-rise',
+    'es-1991',
+    'hu-1986',
+    'us-2012',
+    'es-valencia',
+    'mx-1962',
+    'bh-2002',
+    'ae-2009',
+  ]);
+  const useAcacia = SAVANNA_ACACIA_IDS.has(track.circuit.id);
   interface TreeSpot {
     x: number;
     y: number;
@@ -940,7 +1028,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     yaw: number;
     tiltX: number;
     tiltZ: number;
-    kind: 'pine' | 'broadleaf' | 'palm';
+    kind: 'pine' | 'broadleaf' | 'palm' | 'acacia';
   }
   const treeSpots: TreeSpot[] = [];
   const shrubSpots: { x: number; y: number; z: number; scale: number; yaw: number }[] = [];
@@ -1001,7 +1089,13 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
 
       let kind: TreeSpot['kind'] = 'broadleaf';
       const rKind = detRng(i * 31 + k * 17);
-      if (profile.hasPalms && (profile.biome === 'desert' || rKind > 0.62)) {
+      if (useAcacia) {
+        if (profile.biome === 'desert') {
+          kind = rKind > 0.55 ? 'palm' : 'acacia';
+        } else {
+          kind = rKind < 0.78 ? 'acacia' : 'broadleaf';
+        }
+      } else if (profile.hasPalms && (profile.biome === 'desert' || rKind > 0.62)) {
         kind = 'palm';
       } else if (profile.hasPines && (!profile.hasBroadleaf || ty > treeLineY - 45 || rKind < 0.56)) {
         kind = 'pine';
@@ -1010,11 +1104,12 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
         else continue;
       }
 
+      const baseScale = 0.78 + detRng(i * 23 + k * 29) * 0.64;
       treeSpots.push({
         x: tx,
         y: ty - 0.16,
         z: tz,
-        scale: 0.78 + detRng(i * 23 + k * 29) * 0.64,
+        scale: kind === 'acacia' ? baseScale * 1.18 : baseScale,
         yaw: detRng(i * 41 + k * 3) * Math.PI * 2,
         tiltX: (detRng(i * 47 + k) - 0.5) * 0.08,
         tiltZ: (detRng(i * 53 + k) - 0.5) * 0.08,
@@ -1296,6 +1391,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     pines: TreeSpot[];
     broadleaf: TreeSpot[];
     palms: TreeSpot[];
+    acacia: TreeSpot[];
     shrubs: { x: number; y: number; z: number; scale: number; yaw: number }[];
   }
   const cellMap = new Map<string, FoliageCellBucket>();
@@ -1315,6 +1411,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
         pines: [],
         broadleaf: [],
         palms: [],
+        acacia: [],
         shrubs: [],
       };
       cell.midGroup.visible = false;
@@ -1330,6 +1427,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
     const cell = ensureCell(tp.x, tp.z);
     if (tp.kind === 'pine') cell.pines.push(tp);
     else if (tp.kind === 'broadleaf') cell.broadleaf.push(tp);
+    else if (tp.kind === 'acacia') cell.acacia.push(tp);
     else cell.palms.push(tp);
   }
   for (let i = 0; i < shrubSpots.length; i++) {
@@ -1341,6 +1439,7 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
   const broadleafGeos = buildBroadleafGeometries(pool);
   const palmGeos = buildPalmGeometries(pool);
   const midFarGeos = buildMidTreeGeometries(pool);
+  const acaciaGeos = useAcacia ? buildAcaciaGeometries(pool) : null;
 
   const pineTrunkMat = pool.getMaterial(
     'foliage:pineTrunkMat',
@@ -1542,8 +1641,13 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
       midFarGeos.broadleafFarGeo,
       !device.isMobilePhone,
       (seed, crowns, cards, mid, far, idx) => {
-        const warmShift = detRng(seed + 41) > 0.72 ? 0.07 : 0;
-        fCol.setRGB(0.15 + warmShift + detRng(seed + 7) * 0.07, 0.23 + detRng(seed + 23) * 0.09, 0.10 + detRng(seed + 13) * 0.04);
+        const isSakura = profile.biome === 'street' && detRng(seed + 41) > 0.72;
+        if (isSakura) {
+          fCol.setRGB(0.88 + detRng(seed + 7) * 0.1, 0.44 + detRng(seed + 23) * 0.14, 0.62 + detRng(seed + 13) * 0.14);
+        } else {
+          const warmShift = detRng(seed + 41) > 0.72 ? 0.07 : 0;
+          fCol.setRGB(0.15 + warmShift + detRng(seed + 7) * 0.07, 0.23 + detRng(seed + 23) * 0.09, 0.10 + detRng(seed + 13) * 0.04);
+        }
         crowns.setColorAt(idx, fCol);
         mid.setColorAt(idx, fCol);
         fCol.multiplyScalar(1.24);
@@ -1552,6 +1656,27 @@ export function populateFoliageAndProps(params: FoliageAndPropsParams): FoliageS
         far.setColorAt(idx, fCol);
       }
     );
+    if (acaciaGeos) {
+      populateTreeSpecies(
+        cell,
+        cell.acacia,
+        acaciaGeos.trunkGeo,
+        broadleafTrunkMat,
+        acaciaGeos.canopyGeo,
+        broadleafCanopyMat,
+        null,
+        acaciaGeos.midGeo,
+        acaciaGeos.farGeo,
+        !device.isMobilePhone,
+        (seed, crowns, _cards, mid, far, idx) => {
+          fCol.setRGB(0.17 + detRng(seed + 5) * 0.08, 0.28 + detRng(seed + 19) * 0.09, 0.09 + detRng(seed + 11) * 0.04);
+          crowns.setColorAt(idx, fCol);
+          mid.setColorAt(idx, fCol);
+          fCol.multiplyScalar(0.82);
+          far.setColorAt(idx, fCol);
+        }
+      );
+    }
     populateTreeSpecies(
       cell,
       cell.palms,

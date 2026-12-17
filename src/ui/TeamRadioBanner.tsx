@@ -60,10 +60,10 @@ export const TeamRadioBanner: React.FC<TeamRadioBannerProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none max-w-[340px] rounded-2xl bg-[#090d16]/92 border border-white/18 px-3.5 py-2 shadow-2xl text-white backdrop-blur-md"
+      className="pointer-events-none max-w-[340px] rounded-xl bg-[#090d16]/95 border border-white/18 px-3.5 py-2 shadow-2xl text-white"
     >
       <div className="flex items-center justify-between gap-2 mb-0.5">
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold tracking-wider ${badgeCls}`}>
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9.5px] font-bold tracking-wider ${badgeCls}`}>
           <Radio className="w-3 h-3" />
           <span>{senderLabel}</span>
         </span>

@@ -855,14 +855,34 @@ export function createF1Car(
       bodyTiltGroup.add(radCore);
     }
 
-    // Sidepod top cooling louver gills (2026 Spec beveled carbon fins)
+    // Sidepod top cooling louver gills (2026 Spec) or twin 2007-era cooling chimneys & bargeboards
     if (!isLightweightAi) {
-      const gillGeo = trackGeo(buildAirfoilGeometry(0.048, 0.009, 0.155, 0.01, 0, false));
-      for (let gIdx = 0; gIdx < 6; gIdx++) {
-        const gill = new THREE.Mesh(gillGeo, carbonMat);
-        gill.position.set(side * podOffsetX, 0.468 - gIdx * 0.009, 0.18 - gIdx * 0.115);
-        gill.rotation.x = 0.28;
-        bodyTiltGroup.add(gill);
+      if (eraSil.hasCoandaOrChimneys) {
+        const chimneyGeo = trackGeo(new THREE.BoxGeometry(0.11, 0.14, 0.16));
+        const chimney = new THREE.Mesh(chimneyGeo, cowlMat);
+        chimney.position.set(side * (podOffsetX + 0.02), 0.49, 0.05);
+        chimney.rotation.x = -0.32;
+        chimney.rotation.z = side * -0.14;
+        bodyTiltGroup.add(chimney);
+      } else {
+        const gillGeo = trackGeo(buildAirfoilGeometry(0.048, 0.009, 0.155, 0.01, 0, false));
+        for (let gIdx = 0; gIdx < 6; gIdx++) {
+          const gill = new THREE.Mesh(gillGeo, carbonMat);
+          gill.position.set(side * podOffsetX, 0.468 - gIdx * 0.009, 0.18 - gIdx * 0.115);
+          gill.rotation.x = 0.28;
+          bodyTiltGroup.add(gill);
+        }
+      }
+      if (eraSil.hasBargeboardsAndTWing) {
+        const bbShape = new THREE.Shape();
+        bbShape.moveTo(0, 0);
+        bbShape.lineTo(0.46, 0);
+        bbShape.quadraticCurveTo(0.42, 0.28, 0.08, 0.24);
+        bbShape.closePath();
+        const bbMesh = new THREE.Mesh(extrudeY90(bbShape, 0.014), carbonMat);
+        bbMesh.position.set(side * (floorHalfW - 0.18), 0.11, 0.72);
+        bbMesh.rotation.y = side * -0.22;
+        bodyTiltGroup.add(bbMesh);
       }
     }
 
@@ -1359,7 +1379,7 @@ export function createF1Car(
     dashCtx.fillStyle = '#f8fafc';
     dashCtx.font = '700 50px "JetBrains Mono", monospace';
     dashCtx.textAlign = 'center';
-    dashCtx.fillText(gear === 0 ? 'N' : String(gear), 64, 84);
+    dashCtx.fillText(gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear), 64, 84);
 
     dashCtx.fillStyle = '#38bdf8';
     dashCtx.font = '600 34px "JetBrains Mono", monospace';
@@ -1438,6 +1458,17 @@ export function createF1Car(
     if (mergedRings) {
       trackGeo(mergedRings);
       mesh.add(new THREE.Mesh(mergedRings, cornerSidewallMat));
+    }
+
+    // 2007-era 4-groove F1 tires (circumferential dark tread ribs)
+    if (spec.hasGroovedTires && !isGhost && !isLightweightAi) {
+      const grooveOffsets = [-0.28, -0.095, 0.095, 0.28];
+      for (const frac of grooveOffsets) {
+        const gGeo = trackGeo(new THREE.TorusGeometry(radius * 0.996, 0.0045, 6, 28));
+        gGeo.rotateY(Math.PI / 2);
+        gGeo.translate(width * frac, 0, 0);
+        mesh.add(new THREE.Mesh(gGeo, carbonMat));
+      }
     }
 
     // Stepped Lathe Rim Barrel + Chamfered Outer Metallic Lip

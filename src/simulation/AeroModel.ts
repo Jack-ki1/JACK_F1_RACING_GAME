@@ -32,6 +32,8 @@ export function evaluateAero(params: {
   downforceBias?: number;
   prevFloorStallFactor?: number;
   aeroDownforceScale?: number;
+  aeroDragScale?: number;
+  activeAeroMode?: 'Z' | 'X';
 }): AeroStepOutput {
   const {
     eraId,
@@ -48,6 +50,8 @@ export function evaluateAero(params: {
     downforceBias = 1.0,
     prevFloorStallFactor = 0,
     aeroDownforceScale = 1.0,
+    aeroDragScale = 1.0,
+    activeAeroMode = 'Z',
   } = params;
 
   const rules = getEraRuleset(eraId);
@@ -93,11 +97,15 @@ export function evaluateAero(params: {
   const straightWeight = Math.max(0, 1 - cornerWeight) * Math.min(1, (speed / 95) * 1.4);
   const towFrac = wakeSignal * straightWeight * 0.16;
 
-  // Era-gated DRS / 2026 Active Aero
+  // Era-gated DRS / 2026 Z-X Active Aero
+  const isActiveX = rules.hasZXActiveAero && (activeAeroMode === 'X' || drsOpen);
   const drsEffectiveOpen = rules.hasDrsZones && drsOpen;
-  const drsDragMult = drsEffectiveOpen ? 1 - rules.drsDragReduction : 1.0;
-  const drsRearDfMult = drsEffectiveOpen ? rules.drsDownforceRetention : 1.0;
-  const drsFrontDfMult = drsEffectiveOpen && rules.hasActiveFrontWing ? 0.9 : 1.0;
+  const zxDragMult = isActiveX ? 0.84 : rules.hasZXActiveAero ? 1.02 : 1.0;
+  const zxFrontDfMult = isActiveX ? 0.86 : rules.hasZXActiveAero ? 1.03 : 1.0;
+  const zxRearDfMult = isActiveX ? 0.85 : rules.hasZXActiveAero ? 1.03 : 1.0;
+  const drsDragMult = (drsEffectiveOpen ? 1 - rules.drsDragReduction : 1.0) * zxDragMult;
+  const drsRearDfMult = (drsEffectiveOpen ? rules.drsDownforceRetention : 1.0) * zxRearDfMult;
+  const drsFrontDfMult = (drsEffectiveOpen && rules.hasActiveFrontWing ? 0.9 : 1.0) * zxFrontDfMult;
 
   // Reference Cl*A scaled by era downforceScale
   const baseAreaCl =
@@ -118,7 +126,7 @@ export function evaluateAero(params: {
     totalDf > 1 ? Math.round((frontDownforceN / totalDf) * 1000) / 10 : 41.5;
 
   const wingDragFactor = 0.86 + ((setup.frontWing + setup.rearWing) / 100) * 0.34;
-  const cdArea = (rules.aeroDragCoeff * 2200) * wingDragFactor * drsDragMult * (1 - towFrac);
+  const cdArea = (rules.aeroDragCoeff * 2200) * wingDragFactor * aeroDragScale * drsDragMult * (1 - towFrac);
   const totalDragForceN = qDyn * cdArea;
 
   return {

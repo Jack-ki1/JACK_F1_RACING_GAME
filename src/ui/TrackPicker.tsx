@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowUpDown,
   CheckCircle2,
   Clock,
   Cpu,
+  Eye,
   RefreshCw,
+  Search,
 } from 'lucide-react';
 import { CIRCUITS } from '../data/circuits';
 import { getCircuitSvgOutline } from '../data/fallbackOutlines';
@@ -22,15 +25,17 @@ interface TrackPickerProps {
   trackError: string | null;
   onSelectCircuit: (circuit: CircuitMeta) => void;
   onRetryTrack: () => void;
+  onPreviewLive3d?: () => void;
 }
 
 const CIRCUIT_OUTLINES = new Map(
   CIRCUITS.map((c) => [c.id, getCircuitSvgOutline(c.id, undefined, c)])
 );
 
-type CircuitRegion = 'Europe' | 'Americas' | 'Asia-Pacific' | 'Middle East' | 'Fantasy';
+type CircuitRegion = 'All' | 'Europe' | 'Americas' | 'Asia-Pacific' | 'Middle East' | 'Africa' | 'Fantasy';
+type SortMode = 'featured' | 'length' | 'elevation' | 'name';
 
-const CIRCUIT_REGION: Record<string, CircuitRegion> = {
+const CIRCUIT_REGION: Record<string, Exclude<CircuitRegion, 'All'>> = {
   'au-1953': 'Asia-Pacific',
   'es-1991': 'Europe',
   'ca-1978': 'Americas',
@@ -56,6 +61,13 @@ const CIRCUIT_REGION: Record<string, CircuitRegion> = {
   'us-2022': 'Americas',
   'us-2023': 'Americas',
   'es-2026': 'Europe',
+  'lc-rise': 'Africa',
+  'us-watkins': 'Americas',
+  'de-norisring': 'Europe',
+  'us-roadamerica': 'Americas',
+  'es-valencia': 'Europe',
+  'fr-lemans82': 'Europe',
+  'gb-goodwood': 'Europe',
 };
 
 const VENUE_LINE: Record<string, string> = {
@@ -84,11 +96,18 @@ const VENUE_LINE: Record<string, string> = {
   'us-2022': 'Marina, palms, saturated lawn',
   'us-2023': 'Strip rock, almost no lawn',
   'es-2026': 'IFEMA park edges and dry grass',
+  'lc-rise': 'Terracotta savanna ridges and flowing S-bends',
+  'us-watkins': 'Finger Lakes woodland and high-speed Esses',
+  'de-norisring': 'Nuremberg street walls and twin hairpins',
+  'us-roadamerica': 'Kettle Moraine hills, Carousel, and Kink',
+  'es-valencia': 'Cheste stadium bowl and sweeping apexes',
+  'fr-lemans82': 'Pre-chicane Mulsanne straight and Porsche curves',
+  'gb-goodwood': 'Fast Sussex Downs airfield sweepers',
 };
 
-const REGION_ORDER: CircuitRegion[] = ['Europe', 'Americas', 'Asia-Pacific', 'Middle East'];
+const REGION_ORDER: CircuitRegion[] = ['All', 'Europe', 'Americas', 'Asia-Pacific', 'Middle East', 'Africa'];
 
-function regionOf(circuit: CircuitMeta): CircuitRegion {
+function regionOf(circuit: CircuitMeta): Exclude<CircuitRegion, 'All'> {
   if (circuit.isCustom) return 'Fantasy';
   return CIRCUIT_REGION[circuit.id] ?? 'Europe';
 }
@@ -98,7 +117,7 @@ function getStatusBadge(status: TrackSourceStatus | undefined, loading: boolean)
     return {
       icon: RefreshCw,
       label: 'Loading track geometry…',
-      cls: 'text-sky-900 bg-sky-100 border-sky-300',
+      cls: 'text-sky-900 bg-sky-500/15 border-sky-600/30',
       spin: true,
     };
   }
@@ -107,35 +126,35 @@ function getStatusBadge(status: TrackSourceStatus | undefined, loading: boolean)
       return {
         icon: CheckCircle2,
         label: 'Baked Offline Ready',
-        cls: 'text-emerald-900 bg-emerald-100 border-emerald-300',
+        cls: 'text-emerald-900 bg-emerald-500/15 border-emerald-600/35',
         spin: false,
       };
     case 'ready':
       return {
         icon: CheckCircle2,
         label: 'Live Geometry Ready',
-        cls: 'text-emerald-900 bg-emerald-100 border-emerald-300',
+        cls: 'text-emerald-900 bg-emerald-500/15 border-emerald-600/35',
         spin: false,
       };
     case 'procedural':
       return {
         icon: Cpu,
         label: 'Procedural / Embedded',
-        cls: 'text-indigo-900 bg-indigo-100 border-indigo-300',
+        cls: 'text-indigo-900 bg-indigo-500/15 border-indigo-600/30',
         spin: false,
       };
     case 'unavailable':
       return {
         icon: AlertTriangle,
         label: 'Track Unavailable',
-        cls: 'text-red-900 bg-red-100 border-red-300',
+        cls: 'text-rose-900 bg-rose-500/15 border-rose-600/35',
         spin: false,
       };
     default:
       return {
         icon: Clock,
         label: 'Preparing…',
-        cls: 'text-slate-800 bg-slate-100 border-slate-300',
+        cls: 'text-[#334155] bg-white/60 border-slate-900/12',
         spin: false,
       };
   }
@@ -146,40 +165,46 @@ const CircuitGridCard = React.memo<{
   isSelected: boolean;
   onSelect: (circuit: CircuitMeta) => void;
 }>(({ circuit, isSelected, onSelect }) => {
-  const outline = CIRCUIT_OUTLINES.get(circuit.id) ?? getCircuitSvgOutline(circuit.id, undefined, circuit);
+  const outline =
+    CIRCUIT_OUTLINES.get(circuit.id) ?? getCircuitSvgOutline(circuit.id, undefined, circuit);
   return (
     <button
       type="button"
       onClick={() => onSelect(circuit)}
       aria-pressed={isSelected}
-      className={`group text-left rounded-[12px] p-2 transition-all cursor-pointer flex flex-col focus-visible:outline-2 focus-visible:outline-[#1a1d20] ${
+      className={`group text-left rounded-xl p-3 transition-colors cursor-pointer flex flex-col border min-h-[144px] ${
         isSelected
-          ? 'bg-white/95 border-[1.5px] border-[#1a1d20] shadow-sm'
-          : 'bg-black/[0.055] hover:bg-white/60 border border-transparent'
+          ? 'bg-white/95 border-[#0284c7] ring-1 ring-[#0284c7]/40 shadow-sm'
+          : 'bg-white/55 hover:bg-white/80 border-slate-900/10'
       }`}
     >
-      <div className="w-full h-10 flex items-center justify-center">
-        <svg viewBox="0 0 100 100" className="w-10 h-10 overflow-visible" aria-hidden="true">
+      <div className="w-full h-12 flex items-center justify-between gap-2">
+        <svg viewBox="0 0 100 100" className="w-11 h-11 overflow-visible shrink-0" aria-hidden="true">
           <path
             d={outline.pathD}
             fill="none"
-            stroke="#2d3238"
-            strokeWidth="2.4"
+            stroke={isSelected ? '#0f172a' : '#475569'}
+            strokeWidth="2.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <circle cx={outline.startX} cy={outline.startY} r="3.4" fill="#ef4444" />
+          <circle cx={outline.startX} cy={outline.startY} r="3.8" fill="#e11d48" />
         </svg>
+
+        <div className="text-right font-mono-tabular text-[10.5px] text-[#475569] leading-tight">
+          <div className="text-[#0f172a] font-semibold">{circuit.lengthKm.toFixed(2)} km</div>
+          <div>↕ {circuit.elevationDeltaM} m</div>
+        </div>
       </div>
 
-      <div className="mt-1">
-        <div className="text-[12px] font-semibold text-[#1a1d20] leading-tight truncate">
+      <div className="mt-2 min-w-0">
+        <div className="font-display text-[13.5px] font-semibold text-[#0f172a] leading-tight truncate">
           {circuit.name}
         </div>
-        <div className="text-[10.5px] text-[#555c63] leading-tight truncate tabular-nums">
-          {circuit.country} · {circuit.lengthKm.toFixed(3)} km
+        <div className="text-[11px] text-[#475569] leading-tight truncate mt-0.5">
+          {circuit.country} · {circuit.city}
         </div>
-        <div className="text-[10.5px] text-[#3d444b] leading-tight line-clamp-2 mt-0.5">
+        <div className="text-[11px] text-[#334155] leading-snug line-clamp-2 mt-1">
           {VENUE_LINE[circuit.id] ?? circuit.seasonsLabel}
         </div>
       </div>
@@ -194,25 +219,51 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
   trackError,
   onSelectCircuit,
   onRetryTrack,
+  onPreviewLive3d,
 }) => {
   const visibleCircuits = useMemo(() => getVisibleCircuits(CIRCUITS), []);
-  const [region, setRegion] = useState<CircuitRegion>(() => regionOf(selectedCircuit));
+  const [region, setRegion] = useState<CircuitRegion>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<SortMode>('featured');
 
   useEffect(() => {
-    setRegion(regionOf(selectedCircuit));
-  }, [selectedCircuit]);
+    if (region !== 'All' && regionOf(selectedCircuit) !== region) {
+      setRegion('All');
+    }
+  }, [selectedCircuit, region]);
 
   const regions = useMemo(() => {
     const present = new Set(visibleCircuits.map(regionOf));
-    const ordered = REGION_ORDER.filter((id) => present.has(id));
+    const ordered: CircuitRegion[] = REGION_ORDER.filter(
+      (id) => id === 'All' || present.has(id)
+    );
     if (present.has('Fantasy')) ordered.push('Fantasy');
     return ordered;
   }, [visibleCircuits]);
 
-  const filteredCircuits = useMemo(
-    () => visibleCircuits.filter((c) => regionOf(c) === region),
-    [region, visibleCircuits]
-  );
+  const filteredCircuits = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = visibleCircuits.filter((c) => {
+      if (region !== 'All' && regionOf(c) !== region) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.country.toLowerCase().includes(q) ||
+        c.city.toLowerCase().includes(q) ||
+        c.gpName.toLowerCase().includes(q)
+      );
+    });
+    if (sortMode === 'length') {
+      return [...list].sort((a, b) => b.lengthKm - a.lengthKm);
+    }
+    if (sortMode === 'elevation') {
+      return [...list].sort((a, b) => b.elevationDeltaM - a.elevationDeltaM);
+    }
+    if (sortMode === 'name') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return list;
+  }, [region, searchQuery, sortMode, visibleCircuits]);
 
   const activeStatus: TrackSourceStatus | undefined = trackError
     ? 'unavailable'
@@ -226,74 +277,113 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
     loadedTrack && loadedTrack.circuit.id === selectedCircuit.id ? loadedTrack.validation : undefined;
 
   return (
-    <section className="gorace-glass rounded-[22px] p-3.5 sm:p-5 md:p-6 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5 py-0.5">
-          {regions.map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setRegion(id)}
-              aria-pressed={region === id}
-              className={`min-h-[32px] px-3 py-1 rounded-full text-[12px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                region === id
-                  ? 'bg-[#1a1d20] text-white'
-                  : 'bg-black/[0.06] text-[#3d4349] hover:bg-black/[0.11]'
-              }`}
+    <section className="gorace-glass rounded-2xl p-3.5 sm:p-5 flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      {/* Header Row: Search + Sort + Live 3D Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+          <label className="relative flex-1 min-w-[180px] max-w-[260px]">
+            <Search className="w-3.5 h-3.5 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search ${visibleCircuits.length} GP circuits…`}
+              aria-label="Search circuits by name, city, or country"
+              className="w-full min-h-[40px] pl-8 pr-3 rounded-lg bg-white/80 border border-slate-900/12 text-[12px] text-[#0f172a] placeholder:text-[#64748b]"
+            />
+          </label>
+
+          <label className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 border border-slate-900/12 px-2.5 min-h-[40px]">
+            <ArrowUpDown className="w-3.5 h-3.5 text-[#475569] shrink-0" />
+            <select
+              aria-label="Sort circuits"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              className="bg-transparent text-[12px] font-medium text-[#0f172a] cursor-pointer focus:outline-none"
             >
-              {id}
-            </button>
-          ))}
+              <option value="featured" className="bg-white text-[#0f172a]">Sort: Calendar</option>
+              <option value="length" className="bg-white text-[#0f172a]">Sort: Longest</option>
+              <option value="elevation" className="bg-white text-[#0f172a]">Sort: Elevation</option>
+              <option value="name" className="bg-white text-[#0f172a]">Sort: A–Z</option>
+            </select>
+          </label>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${badge.cls}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 min-h-[34px] rounded-lg border text-[11px] font-semibold ${badge.cls}`}
           >
             <BadgeIcon className={`w-3.5 h-3.5 ${badge.spin ? 'animate-spin' : ''}`} />
             <span>{badge.label}</span>
           </span>
-          {loadedTrack && loadedTrack.circuit.id === selectedCircuit.id && (
-            <span className="text-[11px] text-[#454b52] bg-black/[0.05] px-2 py-1 rounded-lg font-mono-tabular">
-              Elev: {loadedTrack.elevationSource}
-            </span>
+
+          {onPreviewLive3d && (
+            <button
+              type="button"
+              onClick={onPreviewLive3d}
+              className="min-h-[40px] px-3 rounded-lg bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5 text-[#0284c7]" />
+              <span>Race Setup</span>
+            </button>
           )}
-          {validation && (
-            <span className="text-[11px] text-[#555c63] font-mono-tabular">
-              {validation.valid ? 'Validated' : `${validation.issues.length} notice(s)`} · minR{' '}
-              {validation.minRadiusM}m
-            </span>
-          )}
+
           {trackError && (
             <button
               type="button"
               onClick={onRetryTrack}
-              className="min-h-[32px] px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="min-h-[40px] px-3 rounded-lg bg-[#e11d48] hover:bg-[#be123c] text-white text-[12px] font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className="w-3.5 h-3.5" />
               <span>Retry</span>
             </button>
           )}
         </div>
       </div>
 
+      {/* Region Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5 pb-3 shrink-0 border-b border-slate-900/10">
+        {regions.map((id) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setRegion(id)}
+            aria-pressed={region === id}
+            className={`min-h-[36px] px-3 py-1 rounded-lg text-[12px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              region === id
+                ? 'bg-[#0f172a] text-white font-semibold'
+                : 'bg-white/55 text-[#334155] hover:text-[#0f172a] hover:bg-white/85 border border-slate-900/8'
+            }`}
+          >
+            {id}
+          </button>
+        ))}
+
+        {validation && (
+          <span className="ml-auto hidden sm:inline text-[11px] text-[#475569] font-mono-tabular">
+            {loadedTrack?.elevationSource ?? 'DEM'} · minR {validation.minRadiusM}m
+          </span>
+        )}
+      </div>
+
       {trackError && (
         <div
           role="alert"
-          className="mb-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-[12px] text-red-900 flex items-center justify-between gap-2 shrink-0"
+          className="mt-3 rounded-xl bg-rose-100/90 border border-rose-400/60 px-3.5 py-2.5 text-[12px] text-rose-950 flex items-center justify-between gap-2 shrink-0"
         >
           <span>{trackError}</span>
           <button
             type="button"
             onClick={onRetryTrack}
-            className="px-3 py-1 rounded-lg bg-red-600 text-white font-semibold text-[11.5px] cursor-pointer shrink-0"
+            className="min-h-[36px] px-3 rounded-lg bg-[#e11d48] text-white font-semibold text-[11.5px] cursor-pointer shrink-0"
           >
             Retry Load
           </button>
         </div>
       )}
 
-      <div className="min-h-0 grid grid-cols-3 xl:grid-cols-4 gap-2 content-start">
+      {/* Scrollable Circuit Cards Grid */}
+      <div className="mt-3 flex-1 min-h-0 overflow-y-auto gorace-scroll pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 content-start">
         {filteredCircuits.map((circuit) => (
           <CircuitGridCard
             key={circuit.id}
@@ -302,22 +392,29 @@ export const TrackPicker: React.FC<TrackPickerProps> = ({
             onSelect={onSelectCircuit}
           />
         ))}
+        {filteredCircuits.length === 0 && (
+          <div className="col-span-full py-12 text-center text-[13px] text-[#475569]">
+            No circuits match &ldquo;{searchQuery}&rdquo;.
+          </div>
+        )}
       </div>
 
-      <footer className="pt-2 mt-auto text-[10.5px] leading-snug text-[#5b6269] shrink-0 flex flex-wrap items-center justify-between gap-2">
+      <footer className="pt-2.5 mt-2 border-t border-slate-900/10 text-[10.5px] leading-snug text-[#475569] shrink-0 flex flex-wrap items-center justify-between gap-2">
         <span>
           Outlines:{' '}
           <a
             href="https://github.com/bacinger/f1-circuits"
             target="_blank"
             rel="noreferrer"
-            className="underline hover:text-[#1a1d20]"
+            className="underline hover:text-[#0f172a]"
           >
             bacinger/f1-circuits
           </a>{' '}
-          (MIT) · © OpenStreetMap (ODbL) · Elevation: Copernicus DEM via Open-Meteo (CC BY 4.0).
+          (MIT) · © OpenStreetMap (ODbL) · Copernicus DEM (CC BY 4.0)
         </span>
-        <span className="font-mono-tabular">{filteredCircuits.length} circuits shown</span>
+        <span className="font-mono-tabular text-[#475569]">
+          {filteredCircuits.length} of {visibleCircuits.length} circuits
+        </span>
       </footer>
     </section>
   );

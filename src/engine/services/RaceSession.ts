@@ -13,6 +13,7 @@ import { ReplayRecorder } from '../../simulation/ReplayRecorder';
 import { SimulationClock } from '../../simulation/SimulationClock';
 import { TrackEvolutionField } from '../../simulation/TrackEvolution';
 import { TrackSpatialIndex } from '../../track/TrackSpatialIndex';
+import { normalizeWeatherMode, resolveDynamicWeatherAtProgress, resolveWeatherProfile } from '../../domain/weather';
 import {
   DriverStanding,
   GamePhase,
@@ -21,13 +22,36 @@ import {
   LiveryOption,
   RaceConfig,
   RaceResultsSummary,
+  TireCompound,
   TrackData,
+  WeatherMode,
 } from '../../types/racing';
 import { CarInputState, F1PhysicsController, TrafficWakeContext } from '../carPhysics';
 import { PerfStatsSampler } from '../perfStats';
+import { RivalFieldManager } from '../rivalField';
 import { AudioService } from './AudioService';
 import { InputService } from './InputService';
 import { SceneService } from './SceneService';
+
+const FLASHBACK_RING_SIZE = 24;
+const FLASHBACK_CAPTURE_INTERVAL_MS = 500;
+
+export interface FlashbackSnapshot {
+  simTimeMs: number;
+  stepCount: number;
+  effectiveWeather: WeatherMode;
+  lastHandledLapTrigger: number;
+  prevPlayerPos: number;
+  overtakesCount: number;
+  battleSustainedSec: number;
+  activeBattleRival: { name: string; gapSeconds: number } | null;
+  lastSpotterSimMs: number;
+  lastSpokenRadioId: number;
+  physics: ReturnType<F1PhysicsController['getFlashbackSnapshot']>;
+  raceControl: ReturnType<RaceControl['getFlashbackSnapshot']>;
+  raceDirector: ReturnType<RaceDirector['getFlashbackSnapshot']>;
+  rivals: ReturnType<RivalFieldManager['getFlashbackSnapshot']>;
+}
 
 export class RaceSession {
   public readonly clock = new SimulationClock();
@@ -52,6 +76,12 @@ export class RaceSession {
   private activeBattleRival: { name: string; gapSeconds: number } | null = null;
   private lastSpotterSimMs = -5000;
   private lastSpokenRadioId = -1;
+  public effectiveWeather: WeatherMode = 'Dry';
+  public nextPitCompound: TireCompound = 'Medium';
+  public dailyChallengeActive = false;
+  private readonly flashbackRing: (FlashbackSnapshot | null)[] = new Array(FLASHBACK_RING_SIZE).fill(null);
+  private flashbackHead = 0;
+  private lastFlashbackCaptureSimMs = -FLASHBACK_CAPTURE_INTERVAL_MS;
 
   private trafficWake: TrafficWakeContext = {
     frontGapM: Infinity,
@@ -123,14 +153,24 @@ export class RaceSession {
     } = params;
 
     const sessionSeed = raceConfig.seed ?? 2026;
+    const initialWeather =
+      raceConfig.weather === 'Dynamic'
+        ? resolveDynamicWeatherAtProgress(sessionSeed, 0)
+        : normalizeWeatherMode(raceConfig.weather);
+    this.effectiveWeather = initialWeather;
+    this.nextPitCompound = raceConfig.tireCompound === 'Soft' ? 'Medium' : raceConfig.tireCompound;
+
     this.clock.reset(0);
     this.raceControl.reset(inMenuAttract || inHomeShowroom ? 'timetrial' : raceConfig.mode, sessionSeed);
-    this.raceDirector.reset(sessionSeed, raceConfig.weather);
+    this.raceDirector.reset(sessionSeed, initialWeather);
     this.replayRecorder.reset(track.circuit.id, sessionSeed);
     this.battleSustainedSec = 0;
     this.activeBattleRival = null;
     this.lastSpotterSimMs = -5000;
     this.lastSpokenRadioId = -1;
+    this.flashbackRing.fill(null);
+    this.flashbackHead = 0;
+    this.lastFlashbackCaptureSimMs = -FLASHBACK_CAPTURE_INTERVAL_MS;
 
     this.physics.carEra = raceConfig.carEra;
     this.physics.carVariantId = raceConfig.carVariantId;
@@ -144,8 +184,11 @@ export class RaceSession {
       raceConfig.tireCompound,
       spatialIndex
     );
-    this.trackEvolution.reset(raceConfig.weather);
+    this.trackEvolution.reset(initialWeather);
     sceneService.playerCar.setTireCompound(raceConfig.tireCompound);
+    if (raceConfig.weather === 'Dynamic') {
+      sceneService.applyWeather(initialWeather, raceConfig.timePreset ?? 'Day');
+    }
 
     const showRivals = !inHomeShowroom && (raceConfig.mode === 'grandprix' || inMenuAttract);
     sceneService.rivalField.setVisible(showRivals);
@@ -158,7 +201,7 @@ export class RaceSession {
         slot,
         spatialIndex,
         sessionSeed,
-        raceConfig.weather,
+        initialWeather,
         inMenuAttract ? undefined : this.qualifyingOrderIds
       );
       if (!inMenuAttract) {
@@ -195,6 +238,121 @@ export class RaceSession {
 
     cameraRig.reset();
     sceneService.skidmarks.clear();
+  }
+
+  private captureFlashbackSnapshot(simTimeMs: number, stepCount: number, sceneService: SceneService): void {
+    this.lastFlashbackCaptureSimMs = simTimeMs;
+    this.flashbackRing[this.flashbackHead] = {
+      simTimeMs,
+      stepCount,
+      effectiveWeather: this.effectiveWeather,
+      lastHandledLapTrigger: this.lastHandledLapTrigger,
+      prevPlayerPos: this.prevPlayerPos,
+      overtakesCount: this.overtakesCount,
+      battleSustainedSec: this.battleSustainedSec,
+      activeBattleRival: this.activeBattleRival ? { ...this.activeBattleRival } : null,
+      lastSpotterSimMs: this.lastSpotterSimMs,
+      lastSpokenRadioId: this.lastSpokenRadioId,
+      physics: this.physics.getFlashbackSnapshot(),
+      raceControl: this.raceControl.getFlashbackSnapshot(),
+      raceDirector: this.raceDirector.getFlashbackSnapshot(),
+      rivals: sceneService.rivalField.getFlashbackSnapshot(),
+    };
+    this.flashbackHead = (this.flashbackHead + 1) % FLASHBACK_RING_SIZE;
+  }
+
+  private findFlashbackSnapshot(targetBackMs: number, minRewindMs = 900): FlashbackSnapshot | null {
+    const nowMs = this.clock.getSimTimeMs();
+    const desiredSimMs = Math.max(0, nowMs - targetBackMs);
+    let best: FlashbackSnapshot | null = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < FLASHBACK_RING_SIZE; i++) {
+      const slot = this.flashbackRing[i];
+      if (!slot) continue;
+      if (nowMs - slot.simTimeMs < minRewindMs) continue;
+      const dist = Math.abs(slot.simTimeMs - desiredSimMs);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = slot;
+      }
+    }
+    return best;
+  }
+
+  public isFlashbackAvailable(phase: GamePhase): boolean {
+    return (
+      phase === 'racing' &&
+      !this.dailyChallengeActive &&
+      this.raceControl.state.raceStarted &&
+      !this.physics.raceFinished &&
+      this.findFlashbackSnapshot(4000, 900) !== null
+    );
+  }
+
+  public triggerFlashback(params: {
+    secondsBack?: number;
+    phase: GamePhase;
+    raceConfig: RaceConfig;
+    sceneService: SceneService;
+    cameraRig: CameraRig;
+  }): boolean {
+    const { secondsBack = 4, phase, raceConfig, sceneService, cameraRig } = params;
+    if (phase !== 'racing' || this.dailyChallengeActive || !this.raceControl.state.raceStarted || this.physics.raceFinished) {
+      return false;
+    }
+    const targetBackMs = Math.max(1000, secondsBack * 1000);
+    const snap = this.findFlashbackSnapshot(targetBackMs, 900);
+    if (!snap) return false;
+
+    const rewoundSec = Math.max(0.5, (this.clock.getSimTimeMs() - snap.simTimeMs) / 1000);
+
+    // Discard snapshots newer than the restored point so repeated flashbacks step further back cleanly
+    for (let i = 0; i < FLASHBACK_RING_SIZE; i++) {
+      const slot = this.flashbackRing[i];
+      if (slot && slot.simTimeMs > snap.simTimeMs) {
+        this.flashbackRing[i] = null;
+      }
+    }
+    this.lastFlashbackCaptureSimMs = snap.simTimeMs;
+
+    this.clock.rewindTo(snap.stepCount, snap.simTimeMs);
+    this.raceControl.restoreFlashbackSnapshot(snap.raceControl);
+    this.raceDirector.restoreFlashbackSnapshot(snap.raceDirector);
+    const invalidateLap = raceConfig.mode === 'timetrial';
+    this.physics.restoreFlashbackSnapshot(snap.physics, invalidateLap);
+    sceneService.rivalField.restoreFlashbackSnapshot(snap.rivals);
+    this.replayRecorder.truncateAfter(snap.simTimeMs);
+
+    this.lastHandledLapTrigger = snap.lastHandledLapTrigger;
+    this.prevPlayerPos = snap.prevPlayerPos;
+    this.overtakesCount = snap.overtakesCount;
+    this.battleSustainedSec = snap.battleSustainedSec;
+    this.activeBattleRival = snap.activeBattleRival ? { ...snap.activeBattleRival } : null;
+    this.lastSpotterSimMs = snap.lastSpotterSimMs;
+    this.lastSpokenRadioId = snap.lastSpokenRadioId;
+    this.resultsTriggered = false;
+
+    if (snap.effectiveWeather !== this.effectiveWeather) {
+      this.effectiveWeather = snap.effectiveWeather;
+      this.trackEvolution.setWeather(snap.effectiveWeather);
+      sceneService.applyWeather(snap.effectiveWeather, raceConfig.timePreset ?? 'Day');
+    }
+
+    sceneService.playerCar.setTireCompound(this.physics.tireCompound);
+    sceneService.rivalField.syncVisuals(
+      1,
+      sceneService.skyRig.nightFactor,
+      resolveWeatherProfile(this.effectiveWeather).isWet
+    );
+    sceneService.skidmarks.clear();
+    cameraRig.reset();
+
+    this.triggerLapEvent(
+      'lap',
+      'FLASHBACK REWIND',
+      `-${rewoundSec.toFixed(1)}s${invalidateLap ? ' · Time Trial Lap Invalidated' : ''}`
+    );
+    return true;
   }
 
   public recordGarageWearFromSession(phase: GamePhase, raceConfig: RaceConfig): void {
@@ -236,6 +394,28 @@ export class RaceSession {
       onStartLightsTick,
     } = params;
 
+    let nextWeather: WeatherMode;
+    if (raceConfig.weather === 'Dynamic') {
+      const progress01 =
+        phase === 'racing' && this.raceControl.state.raceStarted
+          ? THREE.MathUtils.clamp(
+              (Math.max(0, this.physics.lapNumber - 1) + this.physics.progressT) /
+                Math.max(1, raceConfig.totalLaps),
+              0,
+              1
+            )
+          : 0;
+      nextWeather = resolveDynamicWeatherAtProgress(raceConfig.seed ?? 2026, progress01);
+    } else {
+      nextWeather = normalizeWeatherMode(raceConfig.weather);
+    }
+
+    if (nextWeather !== this.effectiveWeather) {
+      this.effectiveWeather = nextWeather;
+      this.trackEvolution.setWeather(nextWeather);
+      sceneService.applyWeather(nextWeather, raceConfig.timePreset ?? 'Day');
+    }
+
     this.stepOptionsScratch.deadzone = settings.steeringDeadzone;
     this.stepOptionsScratch.linearity = settings.steeringLinearity;
     this.stepOptionsScratch.autoThrottle = settings.autoThrottle;
@@ -246,7 +426,7 @@ export class RaceSession {
       settings.tractionControl ?? this.stepOptionsScratch.stabilityAssist;
     this.stepOptionsScratch.absEnabled = settings.absEnabled ?? true;
     this.stepOptionsScratch.brakingAssist = settings.brakingAssist;
-    this.stepOptionsScratch.weather = raceConfig.weather;
+    this.stepOptionsScratch.weather = this.effectiveWeather;
     this.stepOptionsScratch.carSetup = settings.carSetup;
     this.physics.ghostEnabled = settings.ghostEnabled ?? true;
 
@@ -281,7 +461,7 @@ export class RaceSession {
           player: this.physics.vehicle,
           allCars,
           collisions: this.collisionEventsScratch,
-          weather: raceConfig.weather,
+          weather: this.effectiveWeather,
           trackLengthM: track.totalLength,
         });
         if (rdStep.flagState !== 'GREEN') {
@@ -371,6 +551,7 @@ export class RaceSession {
 
       if (rcStep.pitBoxComplete) {
         audioService.playPitWheelGun();
+        sceneService.playerCar.setTireCompound(this.physics.tireCompound);
       }
 
       const playerS = this.physics.vehicle.s;
@@ -408,7 +589,7 @@ export class RaceSession {
           simTimeMs,
           stepIndex,
           canMove,
-          weather: raceConfig.weather,
+          weather: this.effectiveWeather,
           playerVehicle: this.physics.vehicle,
           raceControl: this.raceControl,
           mode: phase === 'menu' ? 'timetrial' : raceConfig.mode,
@@ -506,6 +687,13 @@ export class RaceSession {
             ersActive: c.ersActive,
           }))
         );
+        if (
+          this.raceControl.state.raceStarted &&
+          !this.physics.raceFinished &&
+          simTimeMs - this.lastFlashbackCaptureSimMs >= FLASHBACK_CAPTURE_INTERVAL_MS
+        ) {
+          this.captureFlashbackSnapshot(simTimeMs, stepIndex, sceneService);
+        }
       }
     });
 
@@ -623,6 +811,11 @@ export class RaceSession {
       floorStallActive: this.physics.floorStallActive,
       peakBrakeTempC: this.physics.peakBrakeTempC,
       normLoadVariance: this.physics.normLoadVariance,
+      aquaplaningNorm: Number(this.physics.aquaplaningNorm.toFixed(2)),
+      tireBands: {
+        frontAvg: [...this.physics.tireBands.frontAvg] as [number, number, number],
+        rearAvg: [...this.physics.tireBands.rearAvg] as [number, number, number],
+      },
     };
   }
 
@@ -648,9 +841,11 @@ export class RaceSession {
   }
 
   public buildTelemetry(params: {
+    phase: GamePhase;
     paused: boolean;
     hudHidden: boolean;
     raceConfig: RaceConfig;
+    settings?: GameSettings;
     audioService: AudioService;
     inputService: InputService;
     sceneService: SceneService;
@@ -658,9 +853,11 @@ export class RaceSession {
     perfSampler: PerfStatsSampler | null;
   }): HudTelemetry {
     const {
+      phase,
       paused,
       hudHidden,
       raceConfig,
+      settings,
       audioService,
       inputService,
       sceneService,
@@ -680,6 +877,15 @@ export class RaceSession {
     const v = this.physics.vehicle;
     const bestLapMs = this.physics.lapRecord.bestLapMs;
     const lapDeltaMs = this.physics.computeLiveDeltaMs();
+    const lastIn = inputService.getLastSampledInput();
+    const latG = v ? Number(((v.forwardSpeedMs * v.yawRateRadS) / 9.81).toFixed(2)) : 0;
+    const totalLongN = v
+      ? v.wheels[0].longitudinalForceN +
+        v.wheels[1].longitudinalForceN +
+        v.wheels[2].longitudinalForceN +
+        v.wheels[3].longitudinalForceN
+      : 0;
+    const longG = Number((totalLongN / (Math.max(500, rules.massKg) * 9.81)).toFixed(2));
 
     return {
       speedKmh: Math.round(Math.abs(this.physics.speedMs) * 3.6),
@@ -724,10 +930,11 @@ export class RaceSession {
       drsAvailable: this.physics.drsAvailable,
       drsOpen: this.physics.drsOpen,
       drsAllowed: rules.hasDrsZones,
+      activeAeroMode: rules.hasZXActiveAero ? this.physics.activeAeroMode : undefined,
       tireCompound: this.physics.tireCompound,
       tireWear: this.physics.tireWear,
       pitting: this.physics.pitting,
-      pitLimiterActive: false,
+      pitLimiterActive: this.physics.pitLimiterActive,
       pitSpeedKmh: rc.pitSpeedLimitKmh,
       pitTimerSec: this.physics.pitTimerSec,
       pitStopCount: this.physics.pitStopCount,
@@ -735,6 +942,14 @@ export class RaceSession {
       canPitHere: this.physics.canPitHere,
       steerVisualDeg: THREE.MathUtils.radToDeg(this.physics.steerAngle),
       gamepadConnected: inputService.isGamepadConnected(),
+      mouseSteerActive: inputService.isMouseSteerActive() || settings?.controlScheme === 'mouse',
+      pedals: {
+        throttle: Number(this.physics.throttleAmount.toFixed(3)),
+        brake: Number(this.physics.brakeAmount.toFixed(3)),
+        steer: Number(THREE.MathUtils.clamp(lastIn.steer, -1, 1).toFixed(3)),
+        latG,
+        longG,
+      },
       flagState: rc.flagState,
       blueFlagWarning: rc.blueFlagWarning,
       trackLimitWarnings: rc.trackLimitWarnings,
@@ -757,6 +972,9 @@ export class RaceSession {
       pitLaneOpen: this.raceDirector.pitLaneOpen,
       driveThroughPending: this.raceDirector.driveThroughPending,
       overallBestSectorsMs: [...this.physics.lapRecord.bestSectorsMs],
+      nextPitCompound: this.nextPitCompound,
+      flashbackAvailable: this.isFlashbackAvailable(phase),
+      activeWeather: this.effectiveWeather,
       perfStats: perfSampler
         ? perfSampler.snapshot(
             this.clock.isPerformanceMode(),

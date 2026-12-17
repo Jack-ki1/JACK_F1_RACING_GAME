@@ -1,4 +1,4 @@
-import { GameSettings } from '../../types/racing';
+import { GameSettings, TireCompound } from '../../types/racing';
 import { InputController } from '../InputController';
 import { CarInputState } from '../carPhysics';
 
@@ -12,6 +12,8 @@ export interface InputServiceCallbacks {
   onAdjustSteeringSensitivity: (delta: number) => void;
   onToggleMute: () => void;
   onToggleHud: () => void;
+  onTriggerFlashback?: () => void;
+  onSelectPitCompound?: (compound: TireCompound) => void;
 }
 
 export class InputService {
@@ -35,6 +37,18 @@ export class InputService {
 
   public isGamepadConnected(): boolean {
     return this.controller.isGamepadConnected();
+  }
+
+  public isMouseSteerActive(): boolean {
+    return this.controller.isMouseSteerActive();
+  }
+
+  public setMouseSteerActive(active: boolean): void {
+    this.controller.setMouseSteerActive(active);
+  }
+
+  public getLastSampledInput(): CarInputState {
+    return this.controller.getLastSampledInput();
   }
 
   public triggerRumble(weak: number, strong: number, durationMs: number): void {

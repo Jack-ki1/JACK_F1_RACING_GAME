@@ -360,4 +360,40 @@ export class RaceDirector {
       lastRadio: this.lastRadio,
     };
   }
+
+  public getFlashbackSnapshot() {
+    return {
+      flagState: this.flagState,
+      pitLaneOpen: this.pitLaneOpen,
+      scTimerSec: this.scTimerSec,
+      vscTimerSec: this.vscTimerSec,
+      scPitCloseTimerSec: this.scPitCloseTimerSec,
+      collisionFaultCount: this.collisionFaultCount,
+      driveThroughPending: this.driveThroughPending,
+      causingCollisionPenaltySec: this.causingCollisionPenaltySec,
+      lastRadio: this.lastRadio ? { ...this.lastRadio } : null,
+      lastTireWarnFired: this.lastTireWarnFired,
+      lastWeather: this.lastWeather,
+      radioSeq: this.radioSeq,
+      stationaryTimers: Array.from(this.stationaryTimerByCar.entries()),
+      radioCooldowns: Array.from(this.lastRadioByCategory.entries()),
+    };
+  }
+
+  public restoreFlashbackSnapshot(snap: ReturnType<RaceDirector['getFlashbackSnapshot']>): void {
+    this.flagState = snap.flagState;
+    this.pitLaneOpen = snap.pitLaneOpen;
+    this.scTimerSec = snap.scTimerSec;
+    this.vscTimerSec = snap.vscTimerSec;
+    this.scPitCloseTimerSec = snap.scPitCloseTimerSec;
+    this.collisionFaultCount = snap.collisionFaultCount;
+    this.driveThroughPending = snap.driveThroughPending;
+    this.causingCollisionPenaltySec = snap.causingCollisionPenaltySec;
+    this.lastRadio = snap.lastRadio ? { ...snap.lastRadio } : null;
+    this.lastTireWarnFired = snap.lastTireWarnFired;
+    this.lastWeather = snap.lastWeather;
+    this.radioSeq = snap.radioSeq;
+    this.stationaryTimerByCar = new Map(snap.stationaryTimers);
+    this.lastRadioByCategory = new Map(snap.radioCooldowns);
+  }
 }

@@ -118,6 +118,12 @@ export class RendererHost {
   private lastMirrorAspect = -1;
   private lastReflStrength = 0;
 
+  private mirrorTarget: THREE.WebGLRenderTarget | null = null;
+  private mirrorBlitScene: THREE.Scene | null = null;
+  private mirrorBlitCamera: THREE.OrthographicCamera | null = null;
+  private mirrorBlitGeo: THREE.PlaneGeometry | null = null;
+  private mirrorBlitMat: THREE.ShaderMaterial | null = null;
+
   constructor(
     container: HTMLElement,
     device: DeviceProfile,
@@ -181,9 +187,9 @@ export class RendererHost {
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(this.viewportWidth, this.viewportHeight),
-        0.16,
-        0.38,
-        0.90
+        0.17,
+        0.42,
+        0.85
       );
       this.lensPass = new ShaderPass(LensAtmosphereShader);
       this.outputPass = new OutputPass();
@@ -191,6 +197,49 @@ export class RendererHost {
       this.composer.addPass(this.bloomPass);
       this.composer.addPass(this.lensPass);
       this.composer.addPass(this.outputPass);
+    }
+
+    if (!this.isSoftwareGl && !device.isMobileOrTablet) {
+      this.mirrorTarget = new THREE.WebGLRenderTarget(512, 136, {
+        type: THREE.HalfFloatType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: true,
+      });
+      this.mirrorBlitScene = new THREE.Scene();
+      this.mirrorBlitCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      this.mirrorBlitGeo = new THREE.PlaneGeometry(2, 2);
+      this.mirrorBlitMat = new THREE.ShaderMaterial({
+        toneMapped: true,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {
+          tMirror: { value: this.mirrorTarget.texture },
+        },
+        vertexShader: /* glsl */ `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.0, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D tMirror;
+          varying vec2 vUv;
+          void main() {
+            vec2 mUv = vec2(1.0 - vUv.x, vUv.y);
+            vec4 tex = texture2D(tMirror, mUv);
+            float border = step(0.015, vUv.x) * step(vUv.x, 0.985) * step(0.04, vUv.y) * step(vUv.y, 0.96);
+            tex.rgb = mix(vec3(0.03, 0.04, 0.05), tex.rgb, border);
+            gl_FragColor = vec4(tex.rgb, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `,
+      });
+      const quad = new THREE.Mesh(this.mirrorBlitGeo, this.mirrorBlitMat);
+      quad.frustumCulled = false;
+      this.mirrorBlitScene.add(quad);
     }
   }
 
@@ -308,7 +357,7 @@ export class RendererHost {
       !settings.reducedMotion;
     if (useComposer && this.composer) {
       if (this.bloomPass) {
-        this.bloomPass.strength = 0.15 + nightFactor * 0.22 + wetness * 0.08;
+        this.bloomPass.strength = 0.16 + nightFactor * 0.28 + wetness * 0.10;
       }
       if (this.lensPass) {
         this.lensPass.uniforms.uSpeedNorm.value = THREE.MathUtils.clamp(
@@ -357,16 +406,35 @@ export class RendererHost {
       }
       this.mirrorCamera.lookAt(_camDesiredLook);
 
-      this.renderer.setScissorTest(true);
-      this.scissorActive = true;
-      this.renderer.setScissor(mx, my, mw, mh);
-      this.renderer.setViewport(mx, my, mw, mh);
-      this.lastVpW = mw;
-      this.lastVpH = mh;
-      this.renderer.clearDepth();
-      this.renderer.render(this.scene, this.mirrorCamera);
-      this.renderer.setScissorTest(false);
-      this.scissorActive = false;
+      if (this.mirrorTarget && this.mirrorBlitScene && this.mirrorBlitCamera) {
+        this.renderer.setScissorTest(false);
+        this.renderer.setViewport(0, 0, this.mirrorTarget.width, this.mirrorTarget.height);
+        this.renderer.setRenderTarget(this.mirrorTarget);
+        this.renderer.clear();
+        this.renderer.render(this.scene, this.mirrorCamera);
+        this.renderer.setRenderTarget(null);
+
+        this.renderer.setScissorTest(true);
+        this.scissorActive = true;
+        this.renderer.setScissor(mx, my, mw, mh);
+        this.renderer.setViewport(mx, my, mw, mh);
+        this.lastVpW = mw;
+        this.lastVpH = mh;
+        this.renderer.render(this.mirrorBlitScene, this.mirrorBlitCamera);
+        this.renderer.setScissorTest(false);
+        this.scissorActive = false;
+      } else {
+        this.renderer.setScissorTest(true);
+        this.scissorActive = true;
+        this.renderer.setScissor(mx, my, mw, mh);
+        this.renderer.setViewport(mx, my, mw, mh);
+        this.lastVpW = mw;
+        this.lastVpH = mh;
+        this.renderer.clearDepth();
+        this.renderer.render(this.scene, this.mirrorCamera);
+        this.renderer.setScissorTest(false);
+        this.scissorActive = false;
+      }
     }
   }
 
@@ -400,6 +468,9 @@ export class RendererHost {
     canvas.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
     this.planarReflection.dispose();
+    this.mirrorTarget?.dispose();
+    this.mirrorBlitGeo?.dispose();
+    this.mirrorBlitMat?.dispose();
     this.bloomPass?.dispose();
     this.lensPass?.dispose();
     this.outputPass?.dispose();

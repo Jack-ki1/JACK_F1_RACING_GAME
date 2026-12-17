@@ -68,28 +68,53 @@ export function usePWA(options: { racing: boolean }): PwaControlsState {
     window.addEventListener('offline', onOffline);
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
-    if ('serviceWorker' in navigator && import.meta.env.PROD) {
-      void navigator.serviceWorker
-        .register('/sw.js')
-        .then((reg) => {
-          if (reg.waiting) {
-            waitingWorkerRef.current = reg.waiting;
-            setUpdateReady(true);
-          }
-          reg.addEventListener('updatefound', () => {
-            const nextWorker = reg.installing;
-            if (!nextWorker) return;
-            nextWorker.addEventListener('statechange', () => {
-              if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                waitingWorkerRef.current = nextWorker;
-                setUpdateReady(true);
-              }
+    if ('serviceWorker' in navigator) {
+      if (!import.meta.env.PROD) {
+        void navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+          .catch(() => {});
+        if (typeof caches !== 'undefined') {
+          void caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+            .catch(() => {});
+        }
+      } else {
+        let refreshing = false;
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        const onControllerChange = () => {
+          if (!hadController || refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+
+        void navigator.serviceWorker
+          .register('/sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            void reg.update().catch(() => {});
+            if (reg.waiting) {
+              waitingWorkerRef.current = reg.waiting;
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              setUpdateReady(true);
+            }
+            reg.addEventListener('updatefound', () => {
+              const nextWorker = reg.installing;
+              if (!nextWorker) return;
+              nextWorker.addEventListener('statechange', () => {
+                if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                  waitingWorkerRef.current = nextWorker;
+                  nextWorker.postMessage({ type: 'SKIP_WAITING' });
+                  setUpdateReady(true);
+                }
+              });
             });
+          })
+          .catch(() => {
+            // Registration skipped in unsupported context
           });
-        })
-        .catch(() => {
-          // Registration skipped in unsupported context
-        });
+      }
     }
 
     return () => {

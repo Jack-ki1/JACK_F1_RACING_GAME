@@ -114,6 +114,7 @@ export class AudioService {
     drsOpen: boolean;
     slipstreamGainKmh: number;
     inPitLane: boolean;
+    pitLimiterActive?: boolean;
     weather: WeatherMode;
     surface: VehicleAuthoritativeState['surface'] | undefined;
     cameraMode: CameraMode;
@@ -142,6 +143,7 @@ export class AudioService {
       drsOpen,
       slipstreamGainKmh,
       inPitLane,
+      pitLimiterActive,
       weather,
       surface,
       cameraMode,
@@ -238,6 +240,7 @@ export class AudioService {
       weather,
       surface,
       inPitLane,
+      pitLimiterActive,
       preStart: phase === 'racing' && !raceStarted,
       drsOpen,
       slipstreamGainKmh,
