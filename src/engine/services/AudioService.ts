@@ -31,14 +31,17 @@ export class AudioService {
     master: number,
     engineVol: number,
     sfx: number,
-    env: number,
-    music: number
+    env: number
   ): void {
-    this.engine.setVolumes(master, engineVol, sfx, env, music);
+    this.engine.setVolumes(master, engineVol, sfx, env);
   }
 
   public setVoice(voice: EngineAudioVoice): void {
     this.engine.setVoice(voice);
+  }
+
+  public setMuted(mute: boolean): void {
+    this.engine.setMuted(mute);
   }
 
   public toggleMute(): boolean {

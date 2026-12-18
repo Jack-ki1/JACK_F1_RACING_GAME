@@ -95,6 +95,7 @@ export class InputController {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
+    window.addEventListener('pointerdown', this.handleGlobalPointerDown, { passive: true });
     window.addEventListener('mousemove', this.handleMouseMove);
     window.addEventListener('mousedown', this.handleMouseDown);
     window.addEventListener('mouseup', this.handleMouseUp);
@@ -228,6 +229,10 @@ export class InputController {
 
   private handleWindowBlur = () => {
     this.clearInputs();
+  };
+
+  private handleGlobalPointerDown = () => {
+    this.handlers.onUnlockAudio();
   };
 
   private handleMouseMove = (e: MouseEvent) => {
@@ -509,6 +514,7 @@ export class InputController {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
+    window.removeEventListener('pointerdown', this.handleGlobalPointerDown);
     window.removeEventListener('mousemove', this.handleMouseMove);
     window.removeEventListener('mousedown', this.handleMouseDown);
     window.removeEventListener('mouseup', this.handleMouseUp);

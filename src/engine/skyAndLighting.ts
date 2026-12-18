@@ -244,11 +244,11 @@ export function createSkyAndLighting(
   scene.add(hemiLight);
 
   const sunLight = new THREE.DirectionalLight(0xfff2d6, 3.1);
-  sunLight.castShadow = shouldEnableShadows('Auto', isSoftwareGl, profile);
-  const initShadowSize = profile.isMobilePhone ? 512 : profile.isTablet ? 1024 : 2048;
+  sunLight.castShadow = shouldEnableShadows('High', isSoftwareGl, profile);
+  const initShadowSize = profile.isMobilePhone ? 1024 : profile.isTablet ? 2048 : 4096;
   sunLight.shadow.mapSize.width = initShadowSize;
   sunLight.shadow.mapSize.height = initShadowSize;
-  let shadowFrustumHalf = profile.isMobilePhone ? 12 : profile.isTablet ? 28 : 44;
+  let shadowFrustumHalf = profile.isMobilePhone ? 15 : profile.isTablet ? 26 : 36;
   sunLight.shadow.camera.left = -shadowFrustumHalf;
   sunLight.shadow.camera.right = shadowFrustumHalf;
   sunLight.shadow.camera.top = shadowFrustumHalf;
@@ -257,7 +257,7 @@ export function createSkyAndLighting(
   sunLight.shadow.camera.far = 420;
   sunLight.shadow.bias = -0.00014;
   sunLight.shadow.normalBias = 0.01;
-  sunLight.shadow.radius = 1.6;
+  sunLight.shadow.radius = 2.4;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -526,34 +526,13 @@ export function createSkyAndLighting(
     return resolveTimePreset('Auto');
   }
 
-  const setShadowQuality = (quality: GraphicsQuality) => {
-    const enabled = shouldEnableShadows(quality, isSoftwareGl, profile);
+  const setShadowQuality = (_quality: GraphicsQuality) => {
+    const enabled = shouldEnableShadows('High', isSoftwareGl, profile);
     sunLight.castShadow = enabled;
     if (!enabled) return;
 
-    const targetSize =
-      quality === 'High'
-        ? profile.isMobilePhone
-          ? 512
-          : profile.isTablet
-            ? 1024
-            : 2048
-        : profile.isMobileOrTablet
-          ? 512
-          : 1024;
-
-    const targetFrustum =
-      quality === 'High'
-        ? profile.isMobilePhone
-          ? 14
-          : profile.isTablet
-            ? 24
-            : 34
-        : profile.isMobilePhone
-          ? 12
-          : profile.isTablet
-            ? 28
-            : 46;
+    const targetSize = profile.isMobilePhone ? 1024 : profile.isTablet ? 2048 : 4096;
+    const targetFrustum = profile.isMobilePhone ? 15 : profile.isTablet ? 26 : 36;
 
     if (Math.abs(shadowFrustumHalf - targetFrustum) > 0.1) {
       shadowFrustumHalf = targetFrustum;
@@ -563,7 +542,7 @@ export function createSkyAndLighting(
       sunLight.shadow.camera.bottom = -targetFrustum;
       sunLight.shadow.camera.updateProjectionMatrix();
     }
-    sunLight.shadow.radius = quality === 'High' ? 2.1 : 1.35;
+    sunLight.shadow.radius = 2.4;
 
     if (sunLight.shadow.mapSize.width !== targetSize) {
       sunLight.shadow.mapSize.width = targetSize;

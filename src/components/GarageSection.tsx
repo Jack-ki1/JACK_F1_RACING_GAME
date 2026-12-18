@@ -25,7 +25,12 @@ import { CAR_ERAS, getCarEraSpec, getCarVariantSpec } from '../data/cars';
 import { LIVERIES } from '../data/circuits';
 import { getVisibleCarEras } from '../domain/featureFlags';
 import { ProceduralAudioEngine } from '../engine/audioEngine';
-import { getDeviceProfile, getRecommendedPixelRatio } from '../engine/deviceProfile';
+import {
+  getDeviceProfile,
+  getRecommendedPixelRatio,
+  shouldEnableShadows,
+  shouldUseAntialias,
+} from '../engine/deviceProfile';
 import {
   createGarageCarModel,
   GarageCarHandle,
@@ -398,7 +403,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
 
     const renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: !isSoftwareGl && !dev.isMobilePhone,
+      antialias: shouldUseAntialias(isSoftwareGl, dev),
       alpha: false,
       powerPreference: 'high-performance',
     });
@@ -407,8 +412,8 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.AgXToneMapping;
     renderer.toneMappingExposure = 1.16;
-    renderer.setPixelRatio(getRecommendedPixelRatio('Auto', isSoftwareGl, dev));
-    renderer.shadowMap.enabled = !isSoftwareGl && !dev.isMobilePhone;
+    renderer.setPixelRatio(getRecommendedPixelRatio('High', isSoftwareGl, dev));
+    renderer.shadowMap.enabled = shouldEnableShadows('High', isSoftwareGl, dev);
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const w = Math.max(1, container.clientWidth || window.innerWidth);
@@ -454,8 +459,8 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
 
     const keyLight = new THREE.DirectionalLight(0xfffdf7, 2.25);
     keyLight.position.set(5.2, 7.6, 4.8);
-    keyLight.castShadow = !isSoftwareGl && !dev.isMobilePhone;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.castShadow = shouldEnableShadows('High', isSoftwareGl, dev);
+    keyLight.shadow.mapSize.set(dev.isMobilePhone ? 1024 : 2048, dev.isMobilePhone ? 1024 : 2048);
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 20;
     keyLight.shadow.camera.left = -4;
@@ -535,7 +540,9 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     const textures = createProceduralTextures(maxAniso);
     texturesRef.current = textures;
     studioMountedRef.current = true;
-    preloadVisibleGarageCars(selectedEra);
+    if (!dev.isMobileOrTablet) {
+      preloadVisibleGarageCars(selectedEra);
+    }
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
@@ -811,7 +818,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
     const audio = garageAudioRef.current;
     audio.setVoice(activeCar.audioVoice);
     audio.setMuted(false);
-    audio.setVolumes(0.85, 0.95, 0.65, 0.25, 0);
+    audio.setVolumes(0.85, 0.95, 0.65, 0.25);
     audio.unlock();
 
     const voiceId = activeCar.audioVoice;
@@ -1373,6 +1380,22 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
         </div>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          {isMobile && (
+            <button
+              type="button"
+              aria-pressed={revActive}
+              onClick={handleToggleEngineRev}
+              title={`Rev ${activeCar.shortLabel} exhaust`}
+              className={`min-h-[38px] px-2.5 rounded-xl text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors border ${
+                revActive
+                  ? 'bg-[#f59e0b] border-[#f59e0b] text-[#0f172a]'
+                  : 'gorace-glass-lite text-[#0f172a]'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{revActive ? 'Stop' : 'Rev'}</span>
+            </button>
+          )}
           <div className="gorace-glass-lite px-3 min-h-[38px] rounded-xl text-[#0f172a] flex items-center gap-2 text-[12px] font-mono-tabular font-semibold">
             <span className="text-[#b45309]">{credits.toLocaleString()} CR</span>
           </div>
@@ -1557,7 +1580,7 @@ export const GarageSection: React.FC<GarageSectionProps> = ({
       {/* Bottom Horizontal Variant / Part / Finish Carousel */}
       {!dockCollapsed && (
         <div
-          className={`pointer-events-auto absolute bottom-3 ${
+          className={`pointer-events-auto absolute bottom-[max(10px,env(safe-area-inset-bottom))] ${
             isMobile
               ? 'left-3 right-3'
               : 'left-[296px] right-3 max-w-[740px] mx-auto'

@@ -1,46 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
-  Download,
   LayoutGrid,
   Play,
   RotateCcw,
-  Trash2,
-  Upload,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { getCarEraSpec } from '../data/cars';
-import { getEraRuleset } from '../domain/rulesets';
-import { evaluateAero } from '../simulation/AeroModel';
 import {
-  exportProfileBundle,
-  importProfileBundle,
-  triggerJsonDownload,
-} from '../persistence/exportImport';
-import {
-  clearStoredData,
-  getLastPersistenceWarning,
-} from '../persistence/lapStore';
-import {
-  CAR_SETUP_PRESETS,
-  parseCarSetupJson,
-  serializeCarSetupJson,
-} from '../persistence/carSetupPresets';
-import {
-  DEFAULT_CAR_SETUP,
   DEFAULT_SETTINGS,
   formatKeyCode,
 } from '../persistence/settingsStore';
 import {
   AssistLevel,
   CameraMode,
-  CarTuningSetup,
   CircuitMeta,
   ControlScheme,
-  ErsDeployMode,
   GameSettings,
-  GearRatioPreset,
-  GraphicsQuality,
-  HudTier,
   KeyBindings,
   RaceConfig,
   SpeedUnit,
@@ -63,14 +40,12 @@ interface SettingsModalProps {
   cameraMode: CameraMode;
   steeringSensitivity: SteeringSensitivity;
   inRace?: boolean;
-  performanceMode?: boolean;
   pwaControls?: PwaControlsState;
   padRoomCode?: string | null;
   padStatus?: 'waiting' | 'connecting' | 'connected' | 'closed' | null;
   onStartPadHost?: () => void;
   onStopPadHost?: () => void;
   onUpdateSettings: (next: GameSettings) => void;
-  onApplyImportedBundle?: (settings: GameSettings, raceConfig: RaceConfig) => void;
   onChangeCamera: (mode: CameraMode) => void;
   onChangeSteering: (s: SteeringSensitivity) => void;
   onRestartRace: () => void;
@@ -78,7 +53,7 @@ interface SettingsModalProps {
   onContinue: () => void;
 }
 
-type SettingsTab = 'tuning' | 'controls' | 'views' | 'audio';
+type SettingsTab = 'controls' | 'views' | 'audio';
 
 const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
   { id: 'auto', label: 'Auto Detect', desc: 'Keyboard/Gamepad on desktop, Touch on mobile' },
@@ -90,9 +65,7 @@ const CONTROL_SCHEMES: { id: ControlScheme; label: string; desc: string }[] = [
   { id: 'tilt', label: 'Tilt / Gyro', desc: 'Tilt mobile/tablet device to steer' },
 ];
 
-const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
-const GEAR_RATIOS: GearRatioPreset[] = ['Short', 'Balanced', 'Tall'];
-const ERS_MODES: ErsDeployMode[] = ['Harvest', 'Balanced', 'Attack', 'Quali'];
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'Nose', 'Deep', 'In-Vehicle'];
 
 const BINDING_LABELS: { key: keyof KeyBindings; label: string }[] = [
   { key: 'throttle', label: 'Throttle / Gas' },
@@ -131,22 +104,6 @@ const SliderRow: React.FC<{
       className="w-full accent-[#0284c7] cursor-pointer"
     />
   </div>
-);
-
-const CheckTile: React.FC<{ label: string; checked: boolean; onChange: (checked: boolean) => void }> = ({
-  label,
-  checked,
-  onChange,
-}) => (
-  <label className="flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl bg-white/60 border border-slate-900/10 cursor-pointer text-[12.5px] text-[#0f172a] hover:bg-white/85">
-    <input
-      type="checkbox"
-      checked={checked}
-      onChange={(e) => onChange(e.target.checked)}
-      className="w-5 h-5 shrink-0 accent-[#0284c7] cursor-pointer"
-    />
-    <span>{label}</span>
-  </label>
 );
 
 function SegmentedGroup<T extends string | number | undefined>({
@@ -226,30 +183,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cameraMode,
   steeringSensitivity,
   inRace = true,
-  performanceMode = false,
   pwaControls,
   padRoomCode = null,
   padStatus = null,
   onStartPadHost,
   onStopPadHost,
   onUpdateSettings,
-  onApplyImportedBundle,
   onChangeCamera,
   onChangeSteering,
   onRestartRace,
   onBackToPaddock,
   onContinue,
 }) => {
-  const [tab, setTab] = useState<SettingsTab>(inRace ? 'tuning' : 'controls');
+  const [tab, setTab] = useState<SettingsTab>('controls');
   const [listeningKey, setListeningKey] = useState<keyof KeyBindings | null>(null);
   const [gyroNotice, setGyroNotice] = useState<string | null>(null);
-  const [storageNotice, setStorageNotice] = useState<string | null>(getLastPersistenceWarning());
   const [ffbWheelName, setFfbWheelName] = useState<string | null>(null);
   const [ffbNotice, setFfbNotice] = useState<string | null>(null);
-  const [setupNotice, setSetupNotice] = useState<string | null>(null);
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const setupFileInputRef = useRef<HTMLInputElement | null>(null);
   const modalNavRef = useRef<HTMLDivElement | null>(null);
   const controllerBrand = useControllerBrand();
 
@@ -263,8 +214,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (!padRoomCode || typeof window === 'undefined') return '';
     return `${window.location.origin}/pad?room=${padRoomCode}`;
   }, [padRoomCode]);
-
-  const eraRules = useMemo(() => getEraRuleset(raceConfig.carEra), [raceConfig.carEra]);
 
   const patchSettings = (patch: Partial<GameSettings>) => onUpdateSettings({ ...settings, ...patch });
 
@@ -309,154 +258,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     return () => window.removeEventListener('keydown', onKey, true);
   }, [listeningKey, settings, onUpdateSettings]);
 
-  const setHudFlag = (key: keyof GameSettings['hudLayout'], val: boolean | number) =>
-    patchSettings({ hudLayout: { ...settings.hudLayout, [key]: val } });
-
   const setCamTune = (key: keyof GameSettings['cameraTuning'], val: number | boolean) =>
     patchSettings({ cameraTuning: { ...settings.cameraTuning, [key]: val } });
-
-  const updateCarSetup = (patch: Partial<CarTuningSetup>) =>
-    patchSettings({ carSetup: { ...settings.carSetup, ...patch } });
-
-  const handleExportSetup = () => {
-    const json = serializeCarSetupJson(settings.carSetup);
-    triggerJsonDownload(`jack-race-setup-${raceConfig.carEra}-${circuit.id}.json`, JSON.parse(json));
-    setSetupNotice(`Exported ${getCarEraSpec(raceConfig.carEra).code} setup JSON.`);
-  };
-
-  const handleImportSetupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    e.target.value = '';
-    const parsed = parseCarSetupJson(text);
-    if (!parsed.ok) {
-      setSetupNotice(`Setup import error: ${parsed.error}`);
-      return;
-    }
-    updateCarSetup(parsed.setup);
-    setSetupNotice(`Applied setup from ${file.name}.`);
-  };
-
-  const handleExportProfile = () => {
-    const bundle = exportProfileBundle();
-    triggerJsonDownload(`jack-race-profile-${new Date().toISOString().slice(0, 10)}.json`, bundle);
-    setStorageNotice(`Exported settings + ${bundle.lapRecords.length} circuit record(s).`);
-  };
-
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const res = importProfileBundle(text);
-    e.target.value = '';
-    if (!res.ok) {
-      setStorageNotice(`Import failed: ${res.error ?? 'Unknown error'}`);
-      return;
-    }
-    if (onApplyImportedBundle) {
-      onApplyImportedBundle(res.settings, res.raceConfig);
-    } else {
-      onUpdateSettings(res.settings);
-    }
-    setStorageNotice(`Imported profile + ${res.importedRecords} circuit record(s).`);
-  };
-
-  const handleClearScope = async (scope: 'records' | 'ghosts' | 'trackCache' | 'all', label: string) => {
-    await clearStoredData(scope);
-    if (scope === 'all') {
-      onUpdateSettings(structuredClone(DEFAULT_SETTINGS));
-    }
-    setStorageNotice(`${label} cleared.`);
-  };
-
-  const setup = settings.carSetup;
-  const perfMetrics = useMemo(() => {
-    const topSpeed = Math.round(
-      Math.max(
-        35,
-        Math.min(
-          99,
-          82 -
-            (setup.rearWing - 24) * 0.65 -
-            (setup.frontWing - 24) * 0.25 +
-            (setup.gearRatio === 'Tall' ? 9 : setup.gearRatio === 'Short' ? -8 : 0) +
-            (eraRules.hasHybridErs
-              ? setup.ersMode === 'Quali'
-                ? 6
-                : setup.ersMode === 'Attack'
-                  ? 4
-                  : 0
-              : 0)
-        )
-      )
-    );
-    const downforce = Math.round(
-      Math.max(
-        30,
-        Math.min(
-          99,
-          55 + (setup.frontWing + setup.rearWing) * 0.42 + (28 - setup.rideHeightMm) * 0.75
-        )
-      )
-    );
-    const braking = Math.round(
-      Math.max(
-        40,
-        Math.min(99, 72 + (setup.frontWing - 20) * 0.25 + (setup.brakeBiasPct - 54) * 2.1)
-      )
-    );
-    const traction = Math.round(
-      Math.max(
-        35,
-        Math.min(
-          99,
-          64 +
-            (setup.diffLockPct - 55) * 0.45 +
-            (setup.gearRatio === 'Short' ? 8 : setup.gearRatio === 'Tall' ? -5 : 2) +
-            (10 - setup.antiRollStiffness) * 1.1
-        )
-      )
-    );
-    const tireLife = Math.round(
-      Math.max(
-        35,
-        Math.min(
-          99,
-          84 -
-            Math.abs(setup.antiRollStiffness - 5) * 2.4 -
-            Math.max(0, setup.diffLockPct - 75) * 0.6 -
-            (setup.ersMode === 'Quali' ? 6 : 0)
-        )
-      )
-    );
-    return [
-      { label: 'Top Speed Vmax', val: topSpeed },
-      { label: 'Corner Downforce', val: downforce },
-      { label: 'Braking Stability', val: braking },
-      { label: 'Exit Traction', val: traction },
-      { label: 'Tire Preservation', val: tireLife },
-    ];
-  }, [setup, eraRules.hasHybridErs]);
-
-  const aeroTelemetry = useMemo(
-    () =>
-      evaluateAero({
-        eraId: raceConfig.carEra,
-        setup,
-        forwardSpeedMs: 82, // 295 km/h high-speed reference load
-        lateralSpeedMs: 0,
-        curvAbs: 0.002,
-        grade: 0,
-        drsOpen: false,
-        leadGapM: Infinity,
-        leadLateralDeltaM: 0,
-        frontWingDamageLoss: 0,
-        floorDamageLoss: 0,
-        prevFloorStallFactor: 0,
-      }),
-    [raceConfig.carEra, setup]
-  );
 
   return (
     <ModalShell
@@ -469,10 +272,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="px-4 sm:px-6 py-3.5 border-b border-slate-900/10 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
         <div>
           <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-[#475569]">
-            {inRace ? 'RACE PAUSED' : 'GARAGE & CONTROLS'} · {circuit.name} · {getCarEraSpec(raceConfig.carEra).code}
+            {inRace ? 'RACE PAUSED' : 'CONTROLS & VIEW'} · {circuit.name} · {getCarEraSpec(raceConfig.carEra).code}
           </div>
           <h2 id="settings-modal-title" className="font-display text-[20px] sm:text-[26px] font-semibold tracking-[-0.02em] leading-tight text-[#0f172a]">
-            Car Setup &amp; Game Settings
+            Controls &amp; Preferences
           </h2>
         </div>
 
@@ -494,10 +297,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="px-4 sm:px-6 pt-3 pb-2.5 flex items-center gap-1.5 border-b border-slate-900/10 overflow-x-auto no-scrollbar shrink-0">
         {(
           [
-            { id: 'tuning', label: 'Car Tuning & Setup' },
             { id: 'controls', label: 'Controls & Assists' },
-            { id: 'views', label: 'Camera & HUD' },
-            { id: 'audio', label: 'Audio, Display & Data' },
+            { id: 'views', label: 'Camera' },
+            { id: 'audio', label: 'Audio & Display' },
           ] as const
         ).map((t) => (
           <button
@@ -517,164 +319,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto gorace-scroll p-4 sm:p-6 space-y-5">
-        {tab === 'tuning' && (
-          <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                {CAR_SETUP_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      updateCarSetup(preset.setup);
-                      setSetupNotice(`Loaded "${preset.label}" preset.`);
-                    }}
-                    title={preset.desc}
-                    className="px-3 min-h-[38px] rounded-lg bg-white/75 hover:bg-white text-[12px] font-medium text-[#0f172a] border border-slate-900/12 transition-colors cursor-pointer"
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleExportSetup}
-                  className="px-3 min-h-[38px] rounded-lg bg-[#0f172a] text-white hover:bg-slate-800 text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Export Setup</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setupFileInputRef.current?.click()}
-                  className="px-3 min-h-[38px] rounded-lg bg-white/75 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Import Setup</span>
-                </button>
-                <input
-                  ref={setupFileInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={handleImportSetupFile}
-                  className="hidden"
-                />
-              </div>
-            </div>
-            {setupNotice && (
-              <div className="text-[11.5px] text-sky-950 bg-sky-100/90 border border-sky-400/50 rounded-lg px-3 py-1.5">
-                {setupNotice}
-              </div>
-            )}
-
-            <div className="p-4 rounded-xl gorace-card grid grid-cols-2 sm:grid-cols-5 gap-3">
-              {perfMetrics.map((m) => (
-                <div key={m.label}>
-                  <div className="flex items-center justify-between text-[11px] font-medium text-[#475569]">
-                    <span className="truncate">{m.label}</span>
-                    <span className="font-mono-tabular font-semibold text-[#0f172a]">{m.val}</span>
-                  </div>
-                  <div className="h-1.5 rounded-sm bg-slate-900/10 overflow-hidden mt-1.5">
-                    <div
-                      className="h-full rounded-sm bg-[#0284c7] transition-[width] duration-150"
-                      style={{ width: `${m.val}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="px-4 py-2.5 rounded-xl bg-white/60 border border-slate-900/10 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#334155]">
-              <span>
-                Aero Balance (295 km/h):{' '}
-                <strong className="font-mono-tabular text-[#0f172a]">
-                  {aeroTelemetry.aeroBalancePct.toFixed(1)}% Front
-                </strong>
-              </span>
-              <span>
-                Dynamic Floor Clearance:{' '}
-                <strong className="font-mono-tabular text-[#0f172a]">
-                  {aeroTelemetry.effectiveRideHeightMm.toFixed(1)} mm
-                </strong>
-              </span>
-              <span>
-                Underfloor Flow:{' '}
-                <strong
-                  className={
-                    aeroTelemetry.groundEffectStalled
-                      ? 'text-rose-700'
-                      : aeroTelemetry.floorStallFactor > 0.05
-                        ? 'text-amber-700'
-                        : 'text-emerald-700'
-                  }
-                >
-                  {aeroTelemetry.groundEffectStalled
-                    ? 'Stall Risk (Raise Ride Height)'
-                    : aeroTelemetry.floorStallFactor > 0.05
-                      ? 'Borderline Seal'
-                      : 'Sealed Venturi Suction'}
-                </strong>
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <CardPanel className="space-y-3.5">
-                <h4 className="text-[13px] font-semibold">Aerodynamics &amp; Underfloor</h4>
-                <SliderRow label="Front Wing Angle (Turn-in Bite)" display={`${setup.frontWing} / 50`} min={1} max={50} step={1} value={setup.frontWing} onChange={(v) => updateCarSetup({ frontWing: v })} boldDisplay />
-                <SliderRow label="Rear Wing Angle (Stability vs Drag)" display={`${setup.rearWing} / 50`} min={1} max={50} step={1} value={setup.rearWing} onChange={(v) => updateCarSetup({ rearWing: v })} boldDisplay />
-                <SliderRow label="Underfloor Ride Height" display={`${setup.rideHeightMm} mm`} min={18} max={42} step={1} value={setup.rideHeightMm} onChange={(v) => updateCarSetup({ rideHeightMm: v })} boldDisplay />
-              </CardPanel>
-
-              <CardPanel className="space-y-3.5">
-                <h4 className="text-[13px] font-semibold">Braking &amp; Suspension Geometry</h4>
-                <SliderRow label="Front Brake Bias" display={`${setup.brakeBiasPct}% Front`} min={50} max={62} step={0.5} value={setup.brakeBiasPct} onChange={(v) => updateCarSetup({ brakeBiasPct: v })} boldDisplay />
-                <SliderRow label="Anti-Roll Bar Stiffness (Roll vs Curbs)" display={`${setup.antiRollStiffness} / 10`} min={1} max={10} step={1} value={setup.antiRollStiffness} onChange={(v) => updateCarSetup({ antiRollStiffness: v })} boldDisplay />
-                <SliderRow label="On-Throttle Differential Lock" display={`${setup.diffLockPct}%`} min={40} max={95} step={1} value={setup.diffLockPct} onChange={(v) => updateCarSetup({ diffLockPct: v })} boldDisplay />
-              </CardPanel>
-
-              <CardPanel className="space-y-2.5">
-                <h4 className="text-[13px] font-semibold">Gearbox Final Drive</h4>
-                <p className="text-[11.5px] text-[#475569]">
-                  Short boosts corner-exit punch; Tall raises straight-line Vmax.
-                </p>
-                <SegmentedGroup
-                  colsClass="grid-cols-3"
-                  options={GEAR_RATIOS.map((gr) => ({ value: gr, label: gr }))}
-                  value={setup.gearRatio}
-                  onChange={(gearRatio) => updateCarSetup({ gearRatio })}
-                  btnClass="min-h-[42px] py-2 rounded-lg text-[12px]"
-                />
-              </CardPanel>
-
-              <CardPanel className="space-y-2.5">
-                <h4 className="text-[13px] font-semibold">
-                  {eraRules.ersHudLabel === 'N/A' ? 'Powertrain Rules (Era Gated)' : `${eraRules.ersHudLabel} Energy Map`}
-                </h4>
-                {eraRules.hasHybridErs ? (
-                  <>
-                    <p className="text-[11.5px] text-[#475569]">
-                      Balances battery harvest on braking against electrical straight-line deployment.
-                    </p>
-                    <SegmentedGroup
-                      colsClass="grid-cols-4"
-                      options={ERS_MODES.map((m) => ({ value: m, label: m }))}
-                      value={setup.ersMode}
-                      onChange={(ersMode) => updateCarSetup({ ersMode })}
-                      btnClass="min-h-[42px] py-2 rounded-lg text-[11.5px]"
-                    />
-                  </>
-                ) : (
-                  <p className="text-[11.5px] text-[#334155] bg-slate-900/[0.06] rounded-xl p-2.5">
-                    {eraRules.hasKersOnly
-                      ? 'Hybrid KERS spec: push-button electrical boost per lap with automatic harvest (no manual map).'
-                      : 'Pure combustion powertrain without electrical hybrid battery deployment.'}
-                  </p>
-                )}
-              </CardPanel>
-            </div>
-          </>
-        )}
 
         {tab === 'controls' && (
           <>
@@ -1040,308 +684,173 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         )}
 
         {tab === 'views' && (
-          <>
-            <CardPanel className="space-y-4">
-              <h3 className="text-[14px] font-semibold">Camera View &amp; Framing</h3>
+          <CardPanel className="space-y-4">
+            <h3 className="text-[14px] font-semibold">Camera View &amp; Framing</h3>
 
-              <div className="flex flex-wrap gap-1.5">
-                {CAMERA_OPTIONS.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={cameraMode === mode}
-                    onClick={() => onChangeCamera(mode)}
-                    className={`px-3.5 min-h-[40px] rounded-lg text-[12.5px] font-medium cursor-pointer transition-colors ${
-                      cameraMode === mode
-                        ? 'bg-[#0f172a] text-white font-semibold'
-                        : 'bg-white/70 text-[#334155] hover:text-[#0f172a] hover:bg-white border border-slate-900/10'
-                    }`}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CAMERA_OPTIONS.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={cameraMode === mode}
+                  onClick={() => onChangeCamera(mode)}
+                  className={`px-3.5 min-h-[40px] rounded-lg text-[12.5px] font-medium cursor-pointer transition-colors ${
+                    cameraMode === mode
+                      ? 'bg-[#0f172a] text-white font-semibold'
+                      : 'bg-white/70 text-[#334155] hover:text-[#0f172a] hover:bg-white border border-slate-900/10'
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                <SliderRow label="Field of View (FOV) Offset" display={`${settings.cameraTuning.fovOffset >= 0 ? '+' : ''}${settings.cameraTuning.fovOffset}°`} min={-12} max={22} step={1} value={settings.cameraTuning.fovOffset} onChange={(v) => setCamTune('fovOffset', v)} />
-                <SliderRow label="Camera Distance" display={`${settings.cameraTuning.distanceScale.toFixed(2)}x`} min={0.6} max={1.8} step={0.05} value={settings.cameraTuning.distanceScale} onChange={(v) => setCamTune('distanceScale', v)} />
-                <SliderRow label="Camera Height" display={`${settings.cameraTuning.heightScale.toFixed(2)}x`} min={0.6} max={1.8} step={0.05} value={settings.cameraTuning.heightScale} onChange={(v) => setCamTune('heightScale', v)} />
-                <SliderRow label="Camera Look-Ahead" display={`${settings.cameraTuning.lookAheadScale.toFixed(2)}x`} min={0.6} max={1.6} step={0.05} value={settings.cameraTuning.lookAheadScale} onChange={(v) => setCamTune('lookAheadScale', v)} />
-              </div>
-
-              <ToggleSwitch
-                title="Live Virtual Rear-View Mirror"
-                subtitle="Top-center live rear camera picture-in-picture (desktop hardware GPU)"
-                checked={settings.cameraTuning.rearMirror}
-                onChange={(c) => setCamTune('rearMirror', c)}
-                rowClass="min-h-[44px] pt-1"
-              />
-            </CardPanel>
-
-            <CardPanel className="space-y-4">
-              <h3 className="text-[14px] font-semibold">HUD Modules &amp; Safe Zone</h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <SliderRow label="TV Overscan Safe Margin" display={`${settings.hudLayout.tvSafeMarginPct}%`} min={0} max={8} step={1} value={settings.hudLayout.tvSafeMarginPct} onChange={(v) => setHudFlag('tvSafeMarginPct', v)} />
-                <SliderRow label="HUD Scale" display={`${Math.round(settings.hudLayout.hudScale * 100)}%`} min={0.8} max={1.25} step={0.05} value={settings.hudLayout.hudScale} onChange={(v) => setHudFlag('hudScale', v)} />
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
-                {(
-                  [
-                    ['showTelemetry', 'Speed & Gear Strip'],
-                    ['showTiming', 'Lap & Delta Timing'],
-                    ['showLeaderboard', 'Race Standings'],
-                    ['showMinimap', 'Track Minimap'],
-                    ['showElevation', 'Elevation Graph'],
-                    ['showKeybinds', 'Keybind Legend'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <CheckTile key={key} label={label} checked={Boolean(settings.hudLayout[key])} onChange={(c) => setHudFlag(key, c)} />
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-900/10">
-                <SliderRow label="HUD Text Scale" display={`${Math.round((settings.hudTextScale ?? 1) * 100)}%`} min={0.85} max={1.35} step={0.05} value={settings.hudTextScale ?? 1} onChange={(v) => patchSettings({ hudTextScale: v })} />
-
-                <div>
-                  <div className="text-[12px] font-medium mb-1">HUD Information Density</div>
-                  <SegmentedGroup
-                    colsClass="grid-cols-4"
-                    options={[
-                      { value: undefined as HudTier | undefined, label: 'Auto' },
-                      { value: 'Minimal' as HudTier, label: 'Minimal' },
-                      { value: 'Standard' as HudTier, label: 'Standard' },
-                      { value: 'Broadcast' as HudTier, label: 'Broadcast' },
-                    ]}
-                    value={settings.hudTier}
-                    onChange={(hudTier) => patchSettings({ hudTier })}
-                    btnClass="min-h-[36px] py-1 rounded-lg text-[11px]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-900/10">
-                {(
-                  [
-                    ['highContrastHud', 'High Contrast HUD', false],
-                    ['colorBlindFlags', 'Color-Blind Symbols', false],
-                    ['ghostEnabled', 'Best-Lap Ghost Car', true],
-                    ['reducedMotion', 'Reduced Motion UI', false],
-                    ['showTrackDebugOverlay', 'Track Design Debug', false],
-                  ] as const
-                ).map(([key, label, defVal]) => (
-                  <CheckTile
-                    key={key}
-                    label={label}
-                    checked={settings[key] ?? defVal}
-                    onChange={(v) => patchSettings({ [key]: v })}
-                  />
-                ))}
-              </div>
-            </CardPanel>
-          </>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <SliderRow label="Field of View (FOV) Offset" display={`${settings.cameraTuning.fovOffset >= 0 ? '+' : ''}${settings.cameraTuning.fovOffset}°`} min={-12} max={22} step={1} value={settings.cameraTuning.fovOffset} onChange={(v) => setCamTune('fovOffset', v)} />
+              <SliderRow label="Camera Distance" display={`${settings.cameraTuning.distanceScale.toFixed(2)}x`} min={0.6} max={1.8} step={0.05} value={settings.cameraTuning.distanceScale} onChange={(v) => setCamTune('distanceScale', v)} />
+              <SliderRow label="Camera Height" display={`${settings.cameraTuning.heightScale.toFixed(2)}x`} min={0.6} max={1.8} step={0.05} value={settings.cameraTuning.heightScale} onChange={(v) => setCamTune('heightScale', v)} />
+              <SliderRow label="Camera Look-Ahead" display={`${settings.cameraTuning.lookAheadScale.toFixed(2)}x`} min={0.6} max={1.6} step={0.05} value={settings.cameraTuning.lookAheadScale} onChange={(v) => setCamTune('lookAheadScale', v)} />
+            </div>
+          </CardPanel>
         )}
 
         {tab === 'audio' && (
-          <div className="space-y-5">
-            {performanceMode && (
-              <div className="p-3.5 rounded-xl bg-amber-100/90 border border-amber-400/60 text-amber-950 text-[12px]">
-                <strong>Performance Mode Active:</strong> Render cadence is throttled to preserve the fixed 120 Hz simulation step on this device.
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <CardPanel className="space-y-4">
+              <h3 className="text-[14px] font-semibold">Audio Mixer</h3>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white/65 border border-slate-900/10">
+                <div>
+                  <div className="text-[13px] font-semibold text-[#0f172a]">Master Audio</div>
+                  <div className="text-[11px] text-[#475569]">
+                    {settings.audioEnabled !== false
+                      ? 'Engine, tires, curbs, aero wind & weather active'
+                      : 'All race audio muted'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.audioEnabled !== false}
+                  onClick={() => {
+                    const nextEnabled = settings.audioEnabled === false;
+                    patchSettings({ audioEnabled: nextEnabled, masterVolume: nextEnabled ? 1 : 0 });
+                  }}
+                  className={`min-w-[88px] min-h-[42px] px-4 rounded-xl text-[12.5px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 shrink-0 ${
+                    settings.audioEnabled !== false
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                      : 'bg-slate-200 hover:bg-slate-300 text-[#0f172a] border border-slate-900/15'
+                  }`}
+                >
+                  {settings.audioEnabled !== false ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                  <span>{settings.audioEnabled !== false ? 'ON' : 'OFF'}</span>
+                </button>
               </div>
-            )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <CardPanel className="space-y-4">
-                <h3 className="text-[14px] font-semibold">Procedural Audio Mixer</h3>
-                {(
-                  [
-                    ['Master Volume', 'masterVolume'],
-                    ['Engine & Hybrid Synthesizer', 'engineVolume'],
-                    ['Tires, Curbs & Start Lights', 'sfxVolume'],
-                    ['Environment, Rain & Wind Ambience', 'envVolume'],
-                    ['Paddock Ambient Synth', 'musicVolume'],
-                  ] as const
-                ).map(([label, key]) => (
-                  <SliderRow
-                    key={key}
-                    label={label}
-                    display={`${Math.round(settings[key] * 100)}%`}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={settings[key]}
-                    onChange={(v) => patchSettings({ [key]: v })}
-                  />
-                ))}
-
-                <div className="pt-2 border-t border-slate-900/10 space-y-2">
-                  <ToggleSwitch
-                    title="Spotter Audio Callouts"
-                    checked={settings.spotterCallouts ?? true}
-                    onChange={(spotterCallouts) => patchSettings({ spotterCallouts })}
-                    rowClass="min-h-[38px]"
-                    titleClass="text-[12.5px] font-medium text-[#0f172a]"
-                  />
-                  <ToggleSwitch
-                    title="Spoken Radio & Spotter Voice"
-                    checked={Boolean(settings.radioSpeechEnabled)}
-                    onChange={(radioSpeechEnabled) => patchSettings({ radioSpeechEnabled })}
-                    rowClass="min-h-[38px]"
-                    titleClass="text-[12.5px] font-medium text-[#0f172a]"
-                  />
-                </div>
-              </CardPanel>
-
-              <CardPanel className="space-y-4">
-                <h3 className="text-[14px] font-semibold">Display, TV &amp; Units</h3>
-
-                <div>
-                  <div className="text-[12px] font-medium mb-1">Speed Units</div>
-                  <SegmentedGroup
-                    colsClass="grid-cols-2"
-                    options={(['kmh', 'mph'] as SpeedUnit[]).map((u) => ({
-                      value: u,
-                      label: u === 'kmh' ? 'km/h (Metric)' : 'mph (Imperial)',
-                    }))}
-                    value={settings.speedUnit}
-                    onChange={(speedUnit) => patchSettings({ speedUnit })}
-                    btnClass="min-h-[40px] py-1.5 rounded-lg text-[12px] uppercase"
-                  />
-                </div>
-
-                <div>
-                  <div className="text-[12px] font-medium mb-1">Graphics Quality</div>
-                  <SegmentedGroup
-                    colsClass="grid-cols-3"
-                    options={(['Auto', 'Performance', 'High'] as GraphicsQuality[]).map((q) => ({ value: q, label: q }))}
-                    value={settings.graphicsQuality}
-                    onChange={(graphicsQuality) => patchSettings({ graphicsQuality })}
-                  />
-                </div>
-
-                <ToggleSwitch
-                  title="Smart TV / Couch Mode"
-                  subtitle="Applies 4% safe overscan margin & larger HUD scale"
-                  checked={settings.tvMode}
-                  onChange={(tv) =>
-                    patchSettings({
-                      tvMode: tv,
-                      hudLayout: {
-                        ...settings.hudLayout,
-                        tvSafeMarginPct: tv ? Math.max(4, settings.hudLayout.tvSafeMarginPct) : 0,
-                        hudScale: tv ? 1.1 : 1.0,
-                      },
-                    })
-                  }
-                  rowClass="min-h-[44px] pt-1"
+              {(
+                [
+                  ['Engine & Hybrid Synthesizer', 'engineVolume'],
+                  ['Tires, Curbs & Start Lights', 'sfxVolume'],
+                  ['Environment, Rain & Wind Ambience', 'envVolume'],
+                ] as const
+              ).map(([label, key]) => (
+                <SliderRow
+                  key={key}
+                  label={label}
+                  display={`${Math.round(settings[key] * 100)}%`}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={settings[key]}
+                  onChange={(v) => patchSettings({ [key]: v })}
                 />
+              ))}
 
-                {pwaControls && (
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-900/10">
+              <div className="pt-2 border-t border-slate-900/10 space-y-2">
+                <ToggleSwitch
+                  title="Spotter Audio Callouts"
+                  checked={settings.spotterCallouts ?? true}
+                  onChange={(spotterCallouts) => patchSettings({ spotterCallouts })}
+                  rowClass="min-h-[38px]"
+                  titleClass="text-[12.5px] font-medium text-[#0f172a]"
+                />
+                <ToggleSwitch
+                  title="Spoken Radio & Spotter Voice"
+                  checked={Boolean(settings.radioSpeechEnabled)}
+                  onChange={(radioSpeechEnabled) => patchSettings({ radioSpeechEnabled })}
+                  rowClass="min-h-[38px]"
+                  titleClass="text-[12.5px] font-medium text-[#0f172a]"
+                />
+              </div>
+            </CardPanel>
+
+            <CardPanel className="space-y-4">
+              <h3 className="text-[14px] font-semibold">Display, TV &amp; Units</h3>
+
+              <div>
+                <div className="text-[12px] font-medium mb-1">Speed Units</div>
+                <SegmentedGroup
+                  colsClass="grid-cols-2"
+                  options={(['kmh', 'mph'] as SpeedUnit[]).map((u) => ({
+                    value: u,
+                    label: u === 'kmh' ? 'km/h (Metric)' : 'mph (Imperial)',
+                  }))}
+                  value={settings.speedUnit}
+                  onChange={(speedUnit) => patchSettings({ speedUnit })}
+                  btnClass="min-h-[40px] py-1.5 rounded-lg text-[12px] uppercase"
+                />
+              </div>
+
+              <ToggleSwitch
+                title="Smart TV / Couch Mode"
+                subtitle="Applies 4% safe overscan margin & comfortable living-room sizing"
+                checked={settings.tvMode}
+                onChange={(tvMode) => patchSettings({ tvMode })}
+                rowClass="min-h-[44px] pt-1"
+              />
+
+              {pwaControls && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-900/10">
+                  <button
+                    type="button"
+                    onClick={() => void pwaControls.toggleFullscreen()}
+                    className={`${CHIP_BTN_CLS} bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a]`}
+                  >
+                    {pwaControls.isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                  </button>
+                  {!pwaControls.isInstalled && pwaControls.isInstallable && (
                     <button
                       type="button"
-                      onClick={() => void pwaControls.toggleFullscreen()}
+                      onClick={() => void pwaControls.installApp()}
+                      className={`${CHIP_BTN_CLS} bg-[#0f172a] text-white font-semibold`}
+                    >
+                      Install App
+                    </button>
+                  )}
+                  {!pwaControls.isInstalled && !pwaControls.isInstallable && pwaControls.isIOS && (
+                    <button
+                      type="button"
+                      onClick={() => setIosGuideOpen((v) => !v)}
                       className={`${CHIP_BTN_CLS} bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a]`}
                     >
-                      {pwaControls.isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                      iOS Install Steps
                     </button>
-                    {!pwaControls.isInstalled && pwaControls.isInstallable && (
-                      <button
-                        type="button"
-                        onClick={() => void pwaControls.installApp()}
-                        className={`${CHIP_BTN_CLS} bg-[#0f172a] text-white font-semibold`}
-                      >
-                        Install App
-                      </button>
-                    )}
-                    {!pwaControls.isInstalled && !pwaControls.isInstallable && pwaControls.isIOS && (
-                      <button
-                        type="button"
-                        onClick={() => setIosGuideOpen((v) => !v)}
-                        className={`${CHIP_BTN_CLS} bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a]`}
-                      >
-                        iOS Install Steps
-                      </button>
-                    )}
-                    {pwaControls.updateReady && (
-                      <button
-                        type="button"
-                        onClick={pwaControls.applySwUpdate}
-                        className={`${CHIP_BTN_CLS} bg-emerald-600 text-white font-semibold`}
-                      >
-                        Reload New Version
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {iosGuideOpen && (
-                  <div className="text-[11.5px] text-[#334155] bg-slate-900/[0.06] rounded-lg px-3 py-2 border border-slate-900/10">
-                    On iOS Safari: tap the Share icon and choose <strong>Add to Home Screen</strong> to install Jack Race offline.
-                  </div>
-                )}
-              </CardPanel>
-            </div>
-
-            {/* Profile Export / Import + Scoped IndexedDB/Cache Clear */}
-            <CardPanel className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[14px] font-semibold">Profile Backup &amp; Storage</h3>
-                  <p className="text-[11.5px] text-[#475569]">
-                    Personal bests &amp; telemetry traces persist locally in IndexedDB with localStorage metadata fallback.
-                  </p>
+                  )}
+                  {pwaControls.updateReady && (
+                    <button
+                      type="button"
+                      onClick={pwaControls.applySwUpdate}
+                      className={`${CHIP_BTN_CLS} bg-emerald-600 text-white font-semibold`}
+                    >
+                      Reload New Version
+                    </button>
+                  )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleExportProfile}
-                    className="px-3.5 min-h-[40px] rounded-lg bg-[#0f172a] text-white text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-slate-800"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Export Profile JSON</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 min-h-[40px] rounded-lg bg-white/80 border border-slate-900/12 text-[#0f172a] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer hover:bg-white"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Import Profile JSON</span>
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="application/json,.json"
-                    onChange={handleImportFile}
-                    className="hidden"
-                  />
-                </div>
-              </div>
+              )}
 
-              <div className="flex flex-wrap gap-2 pt-1">
-                {(
-                  [
-                    ['records', 'Lap records', 'Clear Lap Records'],
-                    ['trackCache', 'Track geometry/elevation cache', 'Clear Track Cache'],
-                  ] as const
-                ).map(([scope, msg, label]) => (
-                  <button
-                    key={scope}
-                    type="button"
-                    onClick={() => void handleClearScope(scope, msg)}
-                    className={`${CHIP_BTN_CLS} bg-white/75 hover:bg-white border border-slate-900/10 text-[#334155] hover:text-[#0f172a] inline-flex items-center gap-1.5`}
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-
-              {storageNotice && (
-                <div className="text-[12px] text-[#0f172a] bg-slate-900/[0.06] border border-slate-900/12 rounded-lg px-3 py-1.5">
-                  {storageNotice}
+              {iosGuideOpen && (
+                <div className="text-[11.5px] text-[#334155] bg-slate-900/[0.06] rounded-lg px-3 py-2 border border-slate-900/10">
+                  On iOS Safari: tap the Share icon and choose <strong>Add to Home Screen</strong> to install Jack Race offline.
                 </div>
               )}
             </CardPanel>
@@ -1354,16 +863,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() =>
-              onUpdateSettings(
-                tab === 'tuning'
-                  ? { ...settings, carSetup: { ...DEFAULT_CAR_SETUP } }
-                  : structuredClone(DEFAULT_SETTINGS)
-              )
-            }
+            onClick={() => onUpdateSettings(structuredClone(DEFAULT_SETTINGS))}
             className="px-3.5 min-h-[42px] rounded-xl bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12.5px] font-medium transition-colors cursor-pointer"
           >
-            {tab === 'tuning' ? 'Reset Car Setup' : 'Reset Defaults'}
+            Reset Defaults
           </button>
           {(controllerBrand !== 'keyboard' || settings.tvMode) && (
             <div className="hidden md:block">

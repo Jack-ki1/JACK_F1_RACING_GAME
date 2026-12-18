@@ -153,13 +153,13 @@ export class RendererHost {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1.04;
-    this.renderer.setPixelRatio(getRecommendedPixelRatio('Auto', this.isSoftwareGl, device));
+    this.renderer.setPixelRatio(getRecommendedPixelRatio('High', this.isSoftwareGl, device));
     this.viewportWidth = container.clientWidth || window.innerWidth;
     this.viewportHeight = Math.max(1, container.clientHeight || window.innerHeight);
     this.renderer.setSize(this.viewportWidth, this.viewportHeight);
-    this.renderer.shadowMap.enabled = shouldEnableShadows('Auto', this.isSoftwareGl, device);
-    this.renderer.shadowMap.type = device.isMobileOrTablet
-      ? THREE.BasicShadowMap
+    this.renderer.shadowMap.enabled = shouldEnableShadows('High', this.isSoftwareGl, device);
+    this.renderer.shadowMap.type = device.isMobilePhone
+      ? THREE.PCFShadowMap
       : THREE.PCFSoftShadowMap;
 
     const canvas = this.renderer.domElement;
@@ -175,14 +175,14 @@ export class RendererHost {
     this.scene = new THREE.Scene();
 
     const aspect = this.viewportWidth / this.viewportHeight;
-    const camNear = device.isMobilePhone ? 0.24 : 0.15;
+    const camNear = device.isMobilePhone ? 0.2 : 0.14;
     this.camera = new THREE.PerspectiveCamera(62, aspect, camNear, 7500);
     this.mirrorCamera = new THREE.PerspectiveCamera(58, 3.2, 0.2, 1200);
     this.planarReflection = new PlanarReflectionSystem(this.isSoftwareGl);
 
     if (!this.isSoftwareGl && !device.isMobilePhone) {
       this.composer = new EffectComposer(this.renderer);
-      this.composer.setPixelRatio(getRecommendedPixelRatio('Auto', this.isSoftwareGl, device));
+      this.composer.setPixelRatio(getRecommendedPixelRatio('High', this.isSoftwareGl, device));
       this.composer.setSize(this.viewportWidth, this.viewportHeight);
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.bloomPass = new UnrealBloomPass(
@@ -252,21 +252,21 @@ export class RendererHost {
     this.onContextLostCb(false);
   };
 
-  public applyGraphicsSettings(settings: GameSettings, device: DeviceProfile): void {
+  public applyGraphicsSettings(_settings: GameSettings, device: DeviceProfile): void {
     if (this.isSoftwareGl) return;
-    const pr = getRecommendedPixelRatio(settings.graphicsQuality, this.isSoftwareGl, device);
+    const pr = getRecommendedPixelRatio('High', this.isSoftwareGl, device);
     this.renderer.setPixelRatio(pr);
     this.composer?.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = shouldEnableShadows(
-      settings.graphicsQuality,
+      'High',
       this.isSoftwareGl,
       device
     );
   }
 
-  public resize(settings: GameSettings, device: DeviceProfile): boolean {
+  public resize(_settings: GameSettings, device: DeviceProfile): boolean {
     if (!this.isSoftwareGl) {
-      const pr = getRecommendedPixelRatio(settings.graphicsQuality, this.isSoftwareGl, device);
+      const pr = getRecommendedPixelRatio('High', this.isSoftwareGl, device);
       this.renderer.setPixelRatio(pr);
       this.composer?.setPixelRatio(pr);
     }
@@ -352,7 +352,6 @@ export class RendererHost {
     const useComposer =
       Boolean(this.composer) &&
       !this.isSoftwareGl &&
-      settings.graphicsQuality !== 'Performance' &&
       !device.isMobilePhone &&
       !settings.reducedMotion;
     if (useComposer && this.composer) {

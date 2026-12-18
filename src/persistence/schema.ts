@@ -25,14 +25,14 @@ export interface VersionedLapRecord extends LapRecord {
 }
 
 export const DEFAULT_CAR_SETUP: CarTuningSetup = {
-  frontWing: 26,
-  rearWing: 24,
-  rideHeightMm: 24,
-  brakeBiasPct: 56,
-  antiRollStiffness: 6,
-  diffLockPct: 68,
+  frontWing: 34,
+  rearWing: 30,
+  rideHeightMm: 25,
+  brakeBiasPct: 56.5,
+  antiRollStiffness: 8,
+  diffLockPct: 76,
   gearRatio: 'Balanced',
-  ersMode: 'Balanced',
+  ersMode: 'Attack',
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
     distanceScale: 1.0,
     heightScale: 1.0,
     lookAheadScale: 1.0,
-    rearMirror: false,
+    rearMirror: true,
   },
   hudLayout: {
     tvSafeMarginPct: 0,
@@ -77,12 +77,12 @@ export const DEFAULT_SETTINGS: GameSettings = {
     showKeybinds: true,
   },
   speedUnit: 'kmh',
-  masterVolume: 0.8,
+  audioEnabled: true,
+  masterVolume: 1.0,
   engineVolume: 0.85,
-  sfxVolume: 0.8,
-  envVolume: 0.8,
-  musicVolume: 0.35,
-  graphicsQuality: 'Auto',
+  sfxVolume: 0.9,
+  envVolume: 0.9,
+  graphicsQuality: 'High',
   tvMode: false,
   reducedMotion: false,
   highContrastHud: false,
@@ -91,6 +91,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hudTextScale: 1.0,
   spotterCallouts: false,
   radioSpeechEnabled: false,
+  hudTier: 'Broadcast',
   ghostEnabled: true,
   showTrackDebugOverlay: false,
   mousePedalMode: 'off',
@@ -147,6 +148,13 @@ export function migrateSettings(raw: unknown): GameSettings {
       ? (obj.settings as Partial<GameSettings>)
       : (obj as Partial<GameSettings>);
 
+  const audioEnabled =
+    typeof payload.audioEnabled === 'boolean'
+      ? payload.audioEnabled
+      : typeof payload.masterVolume === 'number'
+        ? payload.masterVolume > 0.01
+        : true;
+
   return {
     controlScheme: payload.controlScheme ?? base.controlScheme,
     keyBindings: {
@@ -171,34 +179,30 @@ export function migrateSettings(raw: unknown): GameSettings {
     cameraTuning: {
       ...base.cameraTuning,
       ...(payload.cameraTuning ?? {}),
+      rearMirror: true,
     },
     hudLayout: {
       ...base.hudLayout,
-      ...(payload.hudLayout ?? {}),
     },
     speedUnit: payload.speedUnit ?? base.speedUnit,
-    masterVolume: clampNum(payload.masterVolume, 0, 1, base.masterVolume),
+    audioEnabled,
+    masterVolume: audioEnabled ? 1.0 : 0,
     engineVolume: clampNum(payload.engineVolume, 0, 1, base.engineVolume),
     sfxVolume: clampNum(payload.sfxVolume, 0, 1, base.sfxVolume),
     envVolume: clampNum(payload.envVolume, 0, 1, base.envVolume),
-    musicVolume: clampNum(payload.musicVolume, 0, 1, base.musicVolume),
-    graphicsQuality: payload.graphicsQuality ?? base.graphicsQuality,
+    graphicsQuality: 'High',
     tvMode: typeof payload.tvMode === 'boolean' ? payload.tvMode : base.tvMode,
     reducedMotion: Boolean(payload.reducedMotion),
-    highContrastHud: Boolean(payload.highContrastHud),
-    colorBlindFlags: Boolean(payload.colorBlindFlags),
+    highContrastHud: false,
+    colorBlindFlags: false,
     hapticsEnabled:
       typeof payload.hapticsEnabled === 'boolean' ? payload.hapticsEnabled : base.hapticsEnabled,
-    hudTextScale: clampNum(payload.hudTextScale, 0.85, 1.35, base.hudTextScale ?? 1.0),
+    hudTextScale: 1.0,
     spotterCallouts: Boolean(payload.spotterCallouts),
     radioSpeechEnabled: Boolean(payload.radioSpeechEnabled),
-    hudTier:
-      typeof payload.hudTier === 'string' && VALID_HUD_TIERS.has(payload.hudTier)
-        ? (payload.hudTier as GameSettings['hudTier'])
-        : undefined,
-    ghostEnabled:
-      typeof payload.ghostEnabled === 'boolean' ? payload.ghostEnabled : base.ghostEnabled,
-    showTrackDebugOverlay: Boolean(payload.showTrackDebugOverlay),
+    hudTier: 'Broadcast',
+    ghostEnabled: true,
+    showTrackDebugOverlay: false,
     mousePedalMode:
       payload.mousePedalMode === 'height' || payload.mousePedalMode === 'buttons'
         ? payload.mousePedalMode
@@ -210,10 +214,7 @@ export function migrateSettings(raw: unknown): GameSettings {
     ffbGain: clampNum(payload.ffbGain, 0, 1.5, base.ffbGain ?? 0.65),
     ffbDamper: clampNum(payload.ffbDamper, 0, 1.0, base.ffbDamper ?? 0.25),
     ffbInvert: Boolean(payload.ffbInvert),
-    carSetup: {
-      ...DEFAULT_CAR_SETUP,
-      ...(payload.carSetup ?? {}),
-    },
+    carSetup: { ...DEFAULT_CAR_SETUP },
   };
 }
 

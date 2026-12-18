@@ -18,12 +18,12 @@ export class PlanarReflectionSystem {
     this.isSoftwareGl = isSoftwareGl;
   }
 
-  private getResolutionScale(quality: GraphicsQuality): number {
-    if (this.isSoftwareGl || quality === 'Performance') return 0;
+  private getResolutionScale(_quality: GraphicsQuality): number {
+    if (this.isSoftwareGl) return 0;
     const dev = getDeviceProfile();
     if (dev.isMobilePhone) return 0;
-    if (dev.isTablet) return quality === 'High' ? 0.38 : 0;
-    return quality === 'High' ? 0.56 : 0.38;
+    if (dev.isTablet) return 0.42;
+    return 0.65;
   }
 
   public isEnabled(quality: GraphicsQuality): boolean {
@@ -118,7 +118,7 @@ export class PlanarReflectionSystem {
       renderer.localClippingEnabled = prevLocalClipping;
     }
 
-    const strength = Math.min(1, wetness * (quality === 'High' ? 1.05 : 0.92) + 0.06);
+    const strength = Math.min(1, wetness * 1.05 + 0.06);
     return { texture: this.rt.texture, vpMatrix: this.vpMatrix, strength };
   }
 

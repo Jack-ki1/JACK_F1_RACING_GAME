@@ -32,7 +32,7 @@ interface RaceSetupPanelProps {
   onOpenGarage: () => void;
 }
 
-const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
+const CAMERA_OPTIONS: CameraMode[] = ['Chase', 'Nose', 'Deep', 'In-Vehicle'];
 const MODE_OPTIONS: { id: GameMode; label: string }[] = [
   { id: 'grandprix', label: 'Grand Prix' },
   { id: 'timetrial', label: 'Time Trial' },

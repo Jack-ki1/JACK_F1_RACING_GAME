@@ -24,6 +24,8 @@ export interface F1CarRig {
   brakeDiscMats: THREE.MeshStandardMaterial[];
   ersLightMat: THREE.MeshStandardMaterial;
   steeringWheelGroup: THREE.Group;
+  cockpitEyeOffset?: { x: number; y: number; z: number };
+  setCockpitViewActive?: (active: boolean) => void;
   setLivery: (livery: LiveryOption) => void;
   setTireCompound: (compound: TireCompound) => void;
   updateVisuals: (
@@ -990,15 +992,16 @@ export function createF1Car(
   helmet.position.set(0, 0.59, 0.12);
   bodyTiltGroup.add(helmet);
 
+  let visorMesh: THREE.Mesh | null = null;
   if (!isGhost) {
     const visorGeo = trackGeo(new THREE.CylinderGeometry(0.143, 0.143, 0.062, 20, 1, true, -0.82, 1.64));
     const visorMat = makePbrMat(
       { color: 0x0f172a, metalness: 0.9, roughness: 0.1, side: THREE.DoubleSide },
       { metalness: 0.92, roughness: 0.06, iridescence: 0.9 }
     );
-    const visor = new THREE.Mesh(visorGeo, visorMat);
-    visor.position.set(0, 0.6, 0.12);
-    bodyTiltGroup.add(visor);
+    visorMesh = new THREE.Mesh(visorGeo, visorMat);
+    visorMesh.position.set(0, 0.6, 0.12);
+    bodyTiltGroup.add(visorMesh);
   }
 
   if (spec.hasHalo) {
@@ -1732,7 +1735,8 @@ export function createF1Car(
   }
 
   // Merge all static sub-meshes on bodyTiltGroup grouped by material (~80 draw calls -> ~6-7!)
-  const dynamicBodySet = new Set<THREE.Object3D>([rwDrs, steeringWheelGroup]);
+  const dynamicBodySet = new Set<THREE.Object3D>([rwDrs, steeringWheelGroup, helmet]);
+  if (visorMesh) dynamicBodySet.add(visorMesh);
   for (const sp of suspPivots) dynamicBodySet.add(sp.pivot);
   if (spec.hasActiveFrontWing) dynamicBodySet.add(fwTopFlap);
   if (ersGlowSprite) dynamicBodySet.add(ersGlowSprite);
@@ -1763,6 +1767,11 @@ export function createF1Car(
     brakeDiscMats,
     ersLightMat,
     steeringWheelGroup,
+    cockpitEyeOffset: { x: 0, y: 0.72, z: 0.14 },
+    setCockpitViewActive: (active: boolean) => {
+      helmet.visible = !active;
+      if (visorMesh) visorMesh.visible = !active;
+    },
     setLivery: (livery: LiveryOption) => {
       if (isGhost) return;
       currentLivery = livery;

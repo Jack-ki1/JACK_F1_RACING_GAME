@@ -3,7 +3,6 @@ import {
   Camera,
   Eye,
   Gauge,
-  MoreHorizontal,
   Pause,
   Play,
   RotateCcw,
@@ -11,7 +10,6 @@ import {
   Volume2,
   VolumeX,
   Wrench,
-  X,
 } from 'lucide-react';
 import { resolveWeatherProfile } from '../domain/weather';
 import { formatKeyCode } from '../persistence/settingsStore';
@@ -35,7 +33,6 @@ import {
   FlagBannerWidget,
   resolveEffectiveHudTier,
   TimingTowerWidget,
-  TireErsMiniStrip,
 } from '../ui/hud/BroadcastWidgets';
 import { useHudSelector } from '../ui/hudStore';
 import { useDeviceProfile } from '../ui/useDeviceProfile';
@@ -162,7 +159,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   const device = useDeviceProfile();
   const hudTier = resolveEffectiveHudTier(settings.hudTier, device.isMobilePhone);
   const [activePanel, setActivePanel] = useState<MeasurePanelId | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [visibleBannerSeq, setVisibleBannerSeq] = useState<number>(0);
 
   // Per-control pointerId refs so multi-touch thumbs never cancel each other on slight drift
@@ -218,7 +214,6 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   }, [telemetry.paused, telemetry.hudHidden, onAnalogInput, onTouchInput]);
 
   const togglePanel = (id: MeasurePanelId) => {
-    setMoreOpen(false);
     setActivePanel((prev) => (prev === id ? null : id));
   };
 
@@ -446,7 +441,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
       </div>
     ) : null;
 
-  const isOnboardCam = cameraMode === 'Nose';
+  const isOnboardCam = cameraMode === 'Nose' || cameraMode === 'In-Vehicle';
   const wpHud = resolveWeatherProfile(telemetry.activeWeather ?? weather);
   const showSpeedVignette = !settings.reducedMotion && !telemetry.paused && telemetry.speedKmh > 265;
   const speedVignetteAlpha = showSpeedVignette
@@ -638,6 +633,21 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                   <div className="flex items-start gap-1 shrink-0 pointer-events-auto">
                     {flashbackBtn}
                     {pitBtn}
+                    {iconBtn(
+                      onCycleCamera,
+                      `Camera: ${cameraMode}`,
+                      `Camera: ${cameraMode}`,
+                      false,
+                      <Camera className="w-4 h-4" />
+                    )}
+                    {iconBtn(
+                      onToggleMute,
+                      telemetry.muted ? 'Unmute Audio' : 'Mute Audio',
+                      telemetry.muted ? 'Turn Audio ON' : 'Turn Audio OFF',
+                      telemetry.muted,
+                      muteIcon,
+                      telemetry.muted
+                    )}
                     {iconBtn(onTogglePause, 'Pause Race', undefined, telemetry.paused, pauseIcon, telemetry.paused)}
                   </div>
                 </div>
@@ -674,6 +684,39 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     {pitCompoundStrip}
                     {flashbackBtn}
                     {pitBtn}
+                    {showTeleBtn &&
+                      iconBtn(
+                        () => togglePanel('telemetry'),
+                        'Toggle Telemetry Panel',
+                        'Telemetry & Sector Splits',
+                        activePanel === 'telemetry',
+                        <Gauge className="w-4 h-4" />,
+                        activePanel === 'telemetry'
+                      )}
+                    {showGridBtn &&
+                      iconBtn(
+                        () => togglePanel('standings'),
+                        'Toggle Race Classification',
+                        'Race Classification',
+                        activePanel === 'standings',
+                        <Trophy className="w-4 h-4" />,
+                        activePanel === 'standings'
+                      )}
+                    {iconBtn(
+                      onCycleCamera,
+                      `Camera: ${cameraMode} (${formatKeyCode(kb.camera)})`,
+                      `Camera: ${cameraMode} (${formatKeyCode(kb.camera)})`,
+                      false,
+                      <Camera className="w-4 h-4" />
+                    )}
+                    {iconBtn(
+                      onToggleMute,
+                      telemetry.muted ? 'Turn Audio ON' : 'Turn Audio OFF',
+                      telemetry.muted ? 'Turn Audio ON' : 'Turn Audio OFF',
+                      telemetry.muted,
+                      muteIcon,
+                      telemetry.muted
+                    )}
                     {iconBtn(
                       onTogglePause,
                       'Pause Race',
@@ -684,7 +727,16 @@ export const RacingHud: React.FC<RacingHudProps> = ({
                     )}
                   </div>
 
-                  {null}
+                  {activePanel && (
+                    <RaceSecondaryPanels
+                      activePanel={activePanel}
+                      circuit={circuit}
+                      telemetry={telemetry}
+                      livery={livery}
+                      settings={settings}
+                      onClosePanel={() => setActivePanel(null)}
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -699,12 +751,20 @@ export const RacingHud: React.FC<RacingHudProps> = ({
             <RaceAlerts telemetry={telemetry} showLapBanner={showLapBanner} />
           </div>
 
-          {/* Left Broadcast Timing Tower + Right Team Radio Banner (never overlaps mobile thumb controls) */}
-          <div />
+          {/* Left Broadcast Timing Tower + Right Team Radio Banner (desktop only, never overlaps mobile thumb controls) */}
+          {!isCompactHud && hudTier === 'Broadcast' && (
+            <div className="flex items-start justify-between gap-3 px-0.5">
+              <TimingTowerWidget settings={settings} />
+              <div className="ml-auto">
+                <TeamRadioBanner
+                  message={telemetry.radioMessage ?? null}
+                  speechEnabled={Boolean(settings.radioSpeechEnabled)}
+                  muted={telemetry.muted}
+                />
+              </div>
+            </div>
+          )}
         </div>
-
-        {/* Bottom Desktop Keybind Legend */}
-        <div />
       </div>
 
       {/* Virtual Interactive F1 Steering Wheel */}

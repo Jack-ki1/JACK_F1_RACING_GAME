@@ -146,17 +146,21 @@ test('TireModel and WheelContact scale grip and wet-line behavior across Drizzle
   assert.ok(['wet_line', 'puddle', 'asphalt', 'groove'].includes(out.surface));
 });
 
-test('Settings schema preserves and clamps envVolume and musicVolume with safe defaults', () => {
+test('Settings schema preserves and clamps envVolume, handles audioEnabled, and locks High graphics', () => {
   const migrated = migrateSettings({
     envVolume: 2.5,
-    musicVolume: -0.4,
+    audioEnabled: false,
+    graphicsQuality: 'Low',
   });
   assert.equal(migrated.envVolume, 1);
-  assert.equal(migrated.musicVolume, 0);
+  assert.equal(migrated.audioEnabled, false);
+  assert.equal(migrated.masterVolume, 0);
+  assert.equal(migrated.graphicsQuality, 'High');
 
   const defaults = migrateSettings({});
   assert.equal(defaults.envVolume, DEFAULT_SETTINGS.envVolume);
-  assert.equal(defaults.musicVolume, DEFAULT_SETTINGS.musicVolume);
+  assert.equal(defaults.audioEnabled, true);
+  assert.equal(defaults.graphicsQuality, 'High');
 
   const cfg = migrateRaceConfig({ weather: 'Clear' });
   assert.equal(cfg.weather, 'Dry');

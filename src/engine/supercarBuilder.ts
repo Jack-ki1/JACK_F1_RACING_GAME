@@ -784,6 +784,15 @@ export function createSupercarRig(
     );
   };
 
+  const cockpitEyeOffset =
+    eraId === 'lmdh'
+      ? { x: 0.24, y: 0.84, z: 0.02 }
+      : eraId === 'valkyrie'
+        ? { x: 0.0, y: 0.84, z: 0.04 }
+        : eraId === 'fwd-touring'
+          ? { x: 0.34, y: 1.04, z: -0.04 }
+          : { x: 0.32, y: 0.88, z: -0.02 };
+
   return {
     group,
     eraId,
@@ -794,6 +803,10 @@ export function createSupercarRig(
     brakeDiscMats,
     ersLightMat,
     steeringWheelGroup,
+    cockpitEyeOffset,
+    setCockpitViewActive: (active: boolean) => {
+      cabinMesh.visible = !active;
+    },
     setLivery,
     setTireCompound,
     updateVisuals: (

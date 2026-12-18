@@ -10,6 +10,7 @@ interface LaunchBarProps {
   raceConfig: RaceConfig;
   trackLoading: boolean;
   trackUnavailable: boolean;
+  hideTrackDetails?: boolean;
   onStartRace: () => void;
 }
 
@@ -18,6 +19,7 @@ export const LaunchBar: React.FC<LaunchBarProps> = ({
   raceConfig,
   trackLoading,
   trackUnavailable,
+  hideTrackDetails = false,
   onStartRace,
 }) => {
   const device = useDeviceProfile();
@@ -52,7 +54,8 @@ export const LaunchBar: React.FC<LaunchBarProps> = ({
           </div>
         )}
         <div className="font-display text-[14.5px] sm:text-[16.5px] font-semibold text-[#0f172a] truncate">
-          {selectedCircuit.name} · {activeCar.code} {activeVariant.name} #{activeVariant.number}
+          {hideTrackDetails ? '' : `${selectedCircuit.name} · `}
+          {activeCar.code} {activeVariant.name} #{activeVariant.number}
           {ruleset.isGameFiction && !compactBar ? ' · Game Spec' : ''}
         </div>
         <div className="text-[11.5px] sm:text-[12px] text-[#475569] tabular-nums truncate">

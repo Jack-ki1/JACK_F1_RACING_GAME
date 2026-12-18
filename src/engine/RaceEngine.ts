@@ -29,7 +29,7 @@ import { SceneService } from './services/SceneService';
 import { RaceSession } from './services/RaceSession';
 import { getCircuitVenueProfile } from './terrainBuilder';
 
-const CAMERA_MODES: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
+const CAMERA_MODES: CameraMode[] = ['Chase', 'Nose', 'Deep', 'In-Vehicle'];
 
 export interface RaceEngineCallbacks {
   onTelemetry: (t: HudTelemetry) => void;
@@ -154,7 +154,7 @@ export class RaceEngine {
         this.initialCircuitTimer = null;
       }
       void this.selectCircuit(monza).then(() => {
-        if (!this.disposed) {
+        if (!this.disposed && !this.device.isMobileOrTablet) {
           preloadVisibleGarageCars(this.raceConfig.carEra);
         }
       });
@@ -165,8 +165,11 @@ export class RaceEngine {
       const initSpec = getCarEraSpec(this.raceConfig.carEra);
       const initVariant =
         initSpec.variants.find((v) => v.id === this.raceConfig.carVariantId) ?? initSpec.variants[0];
-      // Prioritize hero car GLB before heavy circuit mesh + PBR textures so the showcase car appears immediately
-      this.initialCircuitTimer = window.setTimeout(startInitialCircuit, 350);
+      // Prioritize hero car GLB before circuit mesh + PBR textures so the showcase car appears cleanly (longer window on mobile networks)
+      this.initialCircuitTimer = window.setTimeout(
+        startInitialCircuit,
+        this.device.isMobileOrTablet ? 900 : 350
+      );
       void this.sceneService
         .loadGlbPlayerCar(
           this.raceConfig.carEra,
@@ -212,17 +215,18 @@ export class RaceEngine {
 
   public applySettings(next: GameSettings): void {
     this.settings = next;
-    this.session.physics.ghostEnabled = next.ghostEnabled ?? true;
+    this.session.physics.ghostEnabled = true;
+    const audioOn = next.audioEnabled !== false;
     this.audioService.setVolumes(
-      next.masterVolume,
+      audioOn ? 1 : 0,
       next.engineVolume,
       next.sfxVolume,
-      next.envVolume,
-      next.musicVolume
+      next.envVolume
     );
+    this.audioService.setMuted(!audioOn);
     this.rendererHost.applyGraphicsSettings(next, this.device);
-    this.sceneService.skyRig.setShadowQuality(next.graphicsQuality);
-    this.sceneService.trackHandle?.setTrackDebugVisible(Boolean(next.showTrackDebugOverlay));
+    this.sceneService.skyRig.setShadowQuality('High');
+    this.sceneService.trackHandle?.setTrackDebugVisible(false);
     if (this.phase === 'menu') this.wakeMenuBackdrop();
   }
 
@@ -436,10 +440,12 @@ export class RaceEngine {
       const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
       void this.selectCircuit(monza);
     }
-    this.sceneService.rivalField.ensureGlbRivalsLoaded(
-      this.sceneService.textures,
-      this.rendererHost.renderer.capabilities.getMaxAnisotropy()
-    );
+    if (this.raceConfig.mode === 'grandprix') {
+      this.sceneService.rivalField.ensureGlbRivalsLoaded(
+        this.sceneService.textures,
+        this.rendererHost.renderer.capabilities.getMaxAnisotropy()
+      );
+    }
     this.phase = 'racing';
     this.paused = false;
     this.gridIntroElapsedSec = 0;
@@ -457,10 +463,6 @@ export class RaceEngine {
       const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
       void this.selectCircuit(monza);
     }
-    this.sceneService.rivalField.ensureGlbRivalsLoaded(
-      this.sceneService.textures,
-      this.rendererHost.renderer.capabilities.getMaxAnisotropy()
-    );
     this.phase = 'menu';
     this.paused = false;
     this.inputService.clearInputs();
@@ -627,6 +629,7 @@ export class RaceEngine {
       timeSec,
       terrainHeightSampler: this.sceneService.trackHandle?.sampleTerrainHeight,
       bodyStyle: getCarEraSpec(this.raceConfig.carEra).bodyStyle,
+      cockpitEyeOffset: this.sceneService.playerCar.cockpitEyeOffset,
       reducedMotion: Boolean(this.settings.reducedMotion),
       directorMode:
         this.tvDirectorEnabled

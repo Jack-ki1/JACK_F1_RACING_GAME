@@ -1,12 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FastForward, Flag, Pause, Play, Rewind } from 'lucide-react';
-import {
-  exportLapTraceCsv,
-  exportProfileBundle,
-  exportReplayBundle,
-  triggerCsvDownload,
-  triggerJsonDownload,
-} from '../persistence/exportImport';
+import { FastForward, Flag, Pause, Play, Rewind } from 'lucide-react';
 import { formatLapTime } from '../persistence/lapStore';
 import {
   ReplayBookmark,
@@ -1172,48 +1165,7 @@ export const RaceResultsModal: React.FC<RaceResultsModalProps> = ({
           </div>
         )}
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              primaryTrace.length >= 2
-                ? {
-                    label: 'Export CSV',
-                    onClick: () =>
-                      triggerCsvDownload(
-                        `jack-race-telemetry-${circuit.id}.csv`,
-                        exportLapTraceCsv(circuit.id, carEra, primaryTrace)
-                      ),
-                  }
-                : null,
-              replayFrames.length > 0 && replayMetadata
-                ? {
-                    label: 'Export Replay',
-                    onClick: () =>
-                      triggerJsonDownload(
-                        `jack-race-replay-${circuit.id}.json`,
-                        exportReplayBundle(replayMetadata, replayIncidents, replayFrames)
-                      ),
-                  }
-                : null,
-              {
-                label: 'Export Profile',
-                onClick: () => triggerJsonDownload('jack-race-profile.json', exportProfileBundle()),
-              },
-            ]
-              .filter((b): b is { label: string; onClick: () => void } => Boolean(b))
-              .map((b) => (
-                <button
-                  key={b.label}
-                  type="button"
-                  onClick={b.onClick}
-                  className="px-4 min-h-[42px] rounded-xl bg-white/80 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>{b.label}</span>
-                </button>
-              ))}
-          </div>
-
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"

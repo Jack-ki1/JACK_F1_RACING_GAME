@@ -424,6 +424,19 @@ function MainGameApp() {
         }
         if (patch.phase !== undefined) setPhase(patch.phase);
         if (patch.paused !== undefined) setSettingsOpen(patch.paused);
+        if (patch.muted !== undefined) {
+          setSettings((prev) => {
+            const nextEnabled = !patch.muted;
+            if (prev.audioEnabled === nextEnabled) return prev;
+            const next: GameSettings = {
+              ...prev,
+              audioEnabled: nextEnabled,
+              masterVolume: nextEnabled ? 1 : 0,
+            };
+            saveSettings(next);
+            return next;
+          });
+        }
       },
       onContextLost: (lost) => setContextLost(lost),
     });
@@ -729,15 +742,6 @@ function MainGameApp() {
     engineRef.current?.applyRaceConfig(cfg);
   }, []);
 
-  const handleApplyImportedBundle = useCallback((nextSettings: GameSettings, nextRaceCfg: RaceConfig) => {
-    setSettings(nextSettings);
-    setRaceConfig(nextRaceCfg);
-    saveSettings(nextSettings);
-    saveRaceConfig(nextRaceCfg);
-    engineRef.current?.applySettings(nextSettings);
-    engineRef.current?.applyRaceConfig(nextRaceCfg);
-  }, []);
-
   const handleChangeSteering = useCallback((s: SteeringSensitivity) => {
     setSteeringSensitivity(s);
     engineRef.current?.setSteeringSensitivity(s);
@@ -749,7 +753,7 @@ function MainGameApp() {
   }, []);
 
   const handleCycleCamera = useCallback(() => {
-    const order: CameraMode[] = ['Chase', 'Nose', 'Deep', 'Overhead'];
+    const order: CameraMode[] = ['Chase', 'Nose', 'Deep', 'In-Vehicle'];
     const next = order[(order.indexOf(cameraMode) + 1) % order.length];
     handleChangeCamera(next);
   }, [cameraMode, handleChangeCamera]);
@@ -895,11 +899,6 @@ function MainGameApp() {
               const next: GameSettings = {
                 ...settings,
                 tvMode: true,
-                hudLayout: {
-                  ...settings.hudLayout,
-                  tvSafeMarginPct: Math.max(4, settings.hudLayout.tvSafeMarginPct),
-                  hudScale: 1.1,
-                },
               };
               handleUpdateSettings(next);
               setTvBannerDismissed(true);
@@ -1032,14 +1031,12 @@ function MainGameApp() {
             cameraMode={cameraMode}
             steeringSensitivity={steeringSensitivity}
             inRace={phase === 'racing'}
-            performanceMode={getHudSnapshot().performanceMode ?? telemetryRef.current.performanceMode}
             pwaControls={pwaControls}
             padRoomCode={padRoomCode}
             padStatus={padStatus}
             onStartPadHost={handleStartPadHost}
             onStopPadHost={handleStopPadHost}
             onUpdateSettings={handleUpdateSettings}
-            onApplyImportedBundle={handleApplyImportedBundle}
             onChangeCamera={handleChangeCamera}
             onChangeSteering={handleChangeSteering}
             onRestartRace={handleRestartRace}

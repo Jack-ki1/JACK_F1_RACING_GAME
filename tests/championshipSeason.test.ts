@@ -7,7 +7,6 @@ import {
   recordChampionshipRound,
   simulateQualifyingGrid,
 } from '../src/domain/championship';
-import { exportProfileBundle, importProfileBundle } from '../src/persistence/exportImport';
 import { PERSISTENCE_SCHEMA_VERSION } from '../src/persistence/schema';
 import {
   clearActiveSeasonMemoryCache,
@@ -48,7 +47,7 @@ test('P2-4 F1 points table, penalty classification, and qualifying grid ordering
   assert.equal(slowQuali.playerGridSlot, 10);
 });
 
-test('P2-4 full 3-round championship season persists mid-season, applies penalties/DNFs, and export/imports', () => {
+test('P2-4 full 3-round championship season persists mid-season and applies penalties/DNFs', () => {
   assert.ok(PERSISTENCE_SCHEMA_VERSION >= 4);
 
   let season = createChampionshipSeason({
@@ -114,18 +113,16 @@ test('P2-4 full 3-round championship season persists mid-season, applies penalti
   assert.equal(season.history[0].playerFinishPosition, 3);
   assert.equal(season.history[0].playerPoints, 15);
 
-  // Mid-season save + export/import + cache wipe simulation
+  // Mid-season save + cache reload + schema migration verification
   saveActiveSeason(season);
-  const exported = exportProfileBundle();
-  assert.equal(exported.activeSeason?.id, season.id);
-  clearActiveSeasonMemoryCache();
+  const cachedResumed = loadActiveSeason();
+  assert.ok(cachedResumed);
+  assert.equal(cachedResumed.currentRoundIndex, 1);
 
-  // JSON export/import round-trip must restore season cleanly
-  const imported = importProfileBundle(JSON.stringify(exported));
-  assert.equal(imported.ok, true);
-  assert.equal(imported.activeSeason?.currentRoundIndex, 1);
-  const resumed = loadActiveSeason();
+  clearActiveSeasonMemoryCache();
+  const resumed = migrateSeason(JSON.parse(JSON.stringify(season)));
   assert.ok(resumed);
+  assert.equal(resumed.currentRoundIndex, 1);
   assert.equal(resumed.history.length, 1);
 
   // Round 2: player DNF -> 0 pts

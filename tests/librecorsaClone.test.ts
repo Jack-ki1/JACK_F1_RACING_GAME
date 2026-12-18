@@ -7,10 +7,6 @@ import { CAR_ERAS } from '../src/data/cars';
 import { getEraRuleset } from '../src/domain/rulesets';
 import { hasGlbAssetForEra } from '../src/engine/glbCarRig';
 import { computeSteeringFeedbackTorqueNm } from '../src/input/webHidFfb';
-import {
-  parseCarSetupJson,
-  serializeCarSetupJson,
-} from '../src/persistence/carSetupPresets';
 import { DEFAULT_CAR_SETUP } from '../src/persistence/settingsStore';
 import { evaluateAero } from '../src/simulation/AeroModel';
 import { computeAquaplaningNorm, evaluateTirePatch } from '../src/simulation/TireModel';
@@ -219,30 +215,9 @@ test('stepVehicleDynamics routes drive slip to front axle on FWD Touring Cup', a
   assert.ok(Math.abs(car.wheels[2].slipRatio) < 0.005, 'FWD rear wheel should carry near-zero drive slip');
 });
 
-test('serializeCarSetupJson and parseCarSetupJson round-trip cleanly and clamp out-of-range fields', () => {
-  const custom = {
-    ...DEFAULT_CAR_SETUP,
-    frontWing: 37,
-    rearWing: 19,
-    rideHeightMm: 22,
-    brakeBiasPct: 57.5,
-    gearRatio: 'Tall' as const,
-  };
-  const json = serializeCarSetupJson(custom);
-  const parsed = parseCarSetupJson(json);
-  assert.equal(parsed.ok, true);
-  if (parsed.ok) {
-    assert.deepEqual(parsed.setup, custom);
-  }
-
-  const clamped = parseCarSetupJson(
-    JSON.stringify({ frontWing: 999, rearWing: -5, rideHeightMm: 9, brakeBiasPct: 90 })
-  );
-  assert.equal(clamped.ok, true);
-  if (clamped.ok) {
-    assert.equal(clamped.setup.frontWing, 50);
-    assert.equal(clamped.setup.rearWing, 1);
-    assert.equal(clamped.setup.rideHeightMm, 18);
-    assert.equal(clamped.setup.brakeBiasPct, 62);
-  }
+test('DEFAULT_CAR_SETUP locks peak race configuration without manual tuning sliders', () => {
+  assert.equal(DEFAULT_CAR_SETUP.frontWing, 34);
+  assert.equal(DEFAULT_CAR_SETUP.rearWing, 30);
+  assert.equal(DEFAULT_CAR_SETUP.rideHeightMm, 25);
+  assert.equal(DEFAULT_CAR_SETUP.ersMode, 'Attack');
 });

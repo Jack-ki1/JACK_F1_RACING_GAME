@@ -1713,10 +1713,56 @@ export async function createGlbF1CarRig(
           : null;
   const steerNode = steerNodeName ? findNode(modelRoot, steerNodeName) : null;
   const rearLightNodeProtect = isF1 && f1Rig.nodes.rearLight ? findNode(modelRoot, f1Rig.nodes.rearLight) : null;
+  const cockpitHideNodes: THREE.Object3D[] = [];
+  const cockpitGlassStates: {
+    mat: THREE.MeshStandardMaterial;
+    origTransparent: boolean;
+    origOpacity: number;
+    origDepthWrite: boolean;
+    origSide: THREE.Side;
+  }[] = [];
+  const seenGlassMats = new Set<THREE.Material>();
+
+  modelRoot.traverse((obj) => {
+    if (!obj.visible) return;
+    const low = obj.name.toLowerCase();
+    if (
+      /driver_helmet|drv_driver|drv_helmet|drv_geo_driver|helmet|visor|defrost_lines|windows_stickers|sunstrip|windshield_sticker/i.test(
+        low
+      )
+    ) {
+      cockpitHideNodes.push(obj);
+    }
+    if ((obj as THREE.Mesh).isMesh) {
+      const m = obj as THREE.Mesh;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        const mLow = mat.name.toLowerCase();
+        if (/windows_stickers|defrost_lines|sunstrip/i.test(mLow) && !cockpitHideNodes.includes(m)) {
+          cockpitHideNodes.push(m);
+        }
+        if (isGlassMaterialName(eraId, mat.name) && !seenGlassMats.has(mat)) {
+          seenGlassMats.add(mat);
+          const std = mat as THREE.MeshStandardMaterial;
+          cockpitGlassStates.push({
+            mat: std,
+            origTransparent: std.transparent,
+            origOpacity: std.opacity,
+            origDepthWrite: std.depthWrite,
+            origSide: std.side,
+          });
+        }
+      }
+    }
+  });
+
   const isProtectedFromMerge = (obj: THREE.Object3D): boolean => {
     let cur: THREE.Object3D | null = obj;
     while (cur && cur !== modelRoot) {
-      if (cur === steerNode || cur === rearLightNodeProtect) return true;
+      if (cur === steerNode || cur === rearLightNodeProtect || cockpitHideNodes.includes(cur)) {
+        return true;
+      }
       cur = cur.parent;
     }
     return false;
@@ -2140,6 +2186,70 @@ export async function createGlbF1CarRig(
 
   const baseBodyY = bodyTiltGroup.position.y;
 
+  let cockpitEyeOffset = { x: 0.34, y: 0.9, z: -0.04 };
+  if (isF1) {
+    const camNode = findNode(modelRoot, 'COCKPIT_CAM');
+    if (camNode) {
+      camNode.getWorldPosition(_tmpVec);
+      bodyTiltGroup.worldToLocal(_tmpVec);
+      cockpitEyeOffset = {
+        x: THREE.MathUtils.clamp(_tmpVec.x, -0.05, 0.05),
+        y: THREE.MathUtils.clamp(_tmpVec.y + 0.02, 0.68, 0.82),
+        z: THREE.MathUtils.clamp(_tmpVec.z + 0.02, -0.05, 0.28),
+      };
+    } else {
+      cockpitEyeOffset = { x: 0, y: 0.74, z: 0.16 };
+    }
+  } else if (eraId === 'f1-2007') {
+    cockpitEyeOffset = steerNode
+      ? {
+          x: steeringWheelGroup.position.x,
+          y: THREE.MathUtils.clamp(steeringWheelGroup.position.y + 0.18, 0.66, 0.80),
+          z: steeringWheelGroup.position.z - 0.36,
+        }
+      : { x: 0, y: 0.70, z: 0.10 };
+  } else if (steerNode) {
+    cockpitEyeOffset = {
+      x: steeringWheelGroup.position.x,
+      y: THREE.MathUtils.clamp(
+        steeringWheelGroup.position.y + (eraId === 'lmdh' ? 0.15 : 0.19),
+        0.70,
+        1.12
+      ),
+      z: steeringWheelGroup.position.z - (eraId === 'lmdh' ? 0.30 : 0.36),
+    };
+  } else if (eraId === 'porsche') {
+    cockpitEyeOffset = { x: 0.33, y: 0.90, z: -0.06 };
+  } else if (eraId === 'mclaren') {
+    cockpitEyeOffset = { x: 0.34, y: 0.85, z: -0.04 };
+  } else if (eraId === 'bmw') {
+    cockpitEyeOffset = { x: 0.34, y: 1.03, z: -0.06 };
+  }
+
+  let lastCockpitActive = false;
+  const setCockpitViewActive = (active: boolean) => {
+    if (active === lastCockpitActive) return;
+    lastCockpitActive = active;
+    for (let i = 0; i < cockpitHideNodes.length; i++) {
+      cockpitHideNodes[i].visible = !active;
+    }
+    for (let i = 0; i < cockpitGlassStates.length; i++) {
+      const s = cockpitGlassStates[i];
+      if (active) {
+        s.mat.transparent = true;
+        s.mat.opacity = 0.08;
+        s.mat.depthWrite = false;
+        s.mat.side = THREE.FrontSide;
+      } else {
+        s.mat.transparent = s.origTransparent;
+        s.mat.opacity = s.origOpacity;
+        s.mat.depthWrite = s.origDepthWrite;
+        s.mat.side = s.origSide;
+      }
+      s.mat.needsUpdate = true;
+    }
+  };
+
   return {
     group,
     eraId,
@@ -2150,6 +2260,8 @@ export async function createGlbF1CarRig(
     brakeDiscMats,
     ersLightMat,
     steeringWheelGroup,
+    cockpitEyeOffset,
+    setCockpitViewActive,
     setLivery,
     setTireCompound,
     updateVisuals: (

@@ -35,7 +35,7 @@ test('ProceduralAudioEngine preserves public API surface and safe headless fallb
   // Headless instantiation and full lifecycle calls must not throw without AudioContext
   const engine = new ProceduralAudioEngine();
   engine.setVoice('v6_hybrid');
-  engine.setVolumes(0.8, 0.9, 0.7, 0.6, 0.4);
+  engine.setVolumes(0.8, 0.9, 0.7, 0.6);
   engine.unlock();
   assert.equal(engine.isMuted(), false);
   assert.equal(engine.toggleMute(), true);

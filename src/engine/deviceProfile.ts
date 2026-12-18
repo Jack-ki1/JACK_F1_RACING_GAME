@@ -163,25 +163,15 @@ export function subscribeDeviceProfile(listener: (p: DeviceProfile) => void): ()
 }
 
 export function getRecommendedPixelRatio(
-  quality: GraphicsQuality,
+  _quality: GraphicsQuality,
   isSoftwareGl: boolean,
   profile = getDeviceProfile()
 ): number {
   if (isSoftwareGl) return 1;
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-
-  if (quality === 'Performance') {
-    return profile.isMobilePhone ? Math.min(dpr, 0.9) : 1;
-  }
-  if (quality === 'High') {
-    if (profile.isMobilePhone) return Math.min(dpr, 1.45);
-    if (profile.isTablet) return Math.min(dpr, 1.65);
-    return Math.min(dpr, 2);
-  }
-  // Auto
-  if (profile.isMobilePhone) return Math.min(dpr, 1);
-  if (profile.isTablet) return Math.min(dpr, 1.35);
-  return Math.min(dpr, 1.75);
+  if (profile.isMobilePhone) return Math.min(dpr, 1.55);
+  if (profile.isTablet) return Math.min(dpr, 1.85);
+  return Math.min(dpr, 2);
 }
 
 export function shouldUseAntialias(
@@ -197,13 +187,11 @@ export function shouldUseAntialias(
 }
 
 export function shouldEnableShadows(
-  quality: GraphicsQuality,
+  _quality: GraphicsQuality,
   isSoftwareGl: boolean,
   profile = getDeviceProfile()
 ): boolean {
-  if (isSoftwareGl || quality === 'Performance') return false;
-  if (quality === 'High') return true;
-  // Auto: tight player-only shadow frustum on mobile, fuller shadows on tablet/desktop
+  if (isSoftwareGl) return false;
   return Boolean(profile);
 }
 
@@ -211,7 +199,7 @@ export function getRecommendedAnisotropy(
   maxSupported: number,
   profile = getDeviceProfile()
 ): number {
-  if (profile.isMobilePhone) return Math.min(maxSupported, 2);
-  if (profile.isTablet) return Math.min(maxSupported, 4);
-  return Math.min(maxSupported, 8);
+  if (profile.isMobilePhone) return Math.min(maxSupported, 4);
+  if (profile.isTablet) return Math.min(maxSupported, 8);
+  return Math.min(maxSupported, 16);
 }

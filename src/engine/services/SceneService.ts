@@ -416,6 +416,7 @@ export class SceneService {
     const zxFlapOpen =
       physics.drsOpen ||
       (physics.carEra === '2026' && physics.activeAeroMode === 'X');
+    this.playerCar.setCockpitViewActive?.(cameraMode === 'In-Vehicle' && phase === 'racing');
     this.playerCar.updateVisuals(
       physics.wheelSpinAngle,
       physics.steerAngle,
@@ -431,7 +432,7 @@ export class SceneService {
       rideHeightDeltaM,
       pWheels ? _playerWheelSlips : undefined
     );
-    if (cameraMode === 'Nose' || phase === 'home') {
+    if (cameraMode === 'Nose' || cameraMode === 'In-Vehicle' || phase === 'home') {
       this.playerCar.updateCockpitDisplay(
         Math.abs(physics.speedMs) * 3.6,
         physics.gear,

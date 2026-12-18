@@ -1,9 +1,6 @@
 import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Flag, MapPin, Radio, Sliders, Wrench } from 'lucide-react';
-import { CIRCUITS } from '../data/circuits';
 import { getCarEraSpec, getCarVariantSpec } from '../data/cars';
-import { getVisibleCircuits } from '../domain/featureFlags';
-import { loadLapRecord } from '../persistence/lapStore';
 import {
   CameraMode,
   CircuitMeta,
@@ -12,7 +9,6 @@ import {
   TrackData,
 } from '../types/racing';
 import { LaunchBar } from '../ui/LaunchBar';
-import { RaceBriefPanel } from '../ui/RaceBriefPanel';
 import { RaceSetupPanel } from '../ui/RaceSetupPanel';
 import {
   ControllerPromptBar,
@@ -81,7 +77,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
 }) => {
   const device = useDeviceProfile();
   const isStackedCompact = device.viewportWidth < 1024 || device.isCompactHeight;
-  const [activeTab, setActiveTab] = useState<PaddockTab>(isStackedCompact ? 'circuits' : 'setup');
+  const [activeTab, setActiveTab] = useState<PaddockTab>('setup');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controllerBrand = useControllerBrand();
 
@@ -99,17 +95,12 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
     };
   }, [activeTab, onGarageOpenChange]);
 
-  const personalBestMs = useMemo(() => {
-    return loadLapRecord(selectedCircuit.id).bestLapMs;
-  }, [selectedCircuit.id]);
-
   const activeCar = useMemo(() => getCarEraSpec(raceConfig.carEra), [raceConfig.carEra]);
   const activeVariant = useMemo(
     () => getCarVariantSpec(raceConfig.carEra, raceConfig.carVariantId),
     [raceConfig.carEra, raceConfig.carVariantId]
   );
 
-  const visibleCircuitCount = useMemo(() => getVisibleCircuits(CIRCUITS).length, []);
   const trackUnavailable = Boolean(trackError) && loadedTrack?.circuit.id !== selectedCircuit.id;
 
   const navTabs = [
@@ -194,7 +185,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                 className="min-h-[40px] px-3.5 rounded-lg bg-white/75 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Sliders className="w-3.5 h-3.5 text-[#0284c7]" />
-                <span className="hidden sm:inline">Controls &amp; Setup</span>
+                <span className="hidden sm:inline">Controls &amp; Audio</span>
                 <span className="sm:hidden">Controls</span>
               </button>
             ) : (
@@ -216,21 +207,13 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 pb-1 border-b border-slate-900/10 shrink-0">
                 <div>
                   <div className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#475569]">
-                    Race Setup · {visibleCircuitCount} Grand Prix Circuits Ready
+                    Race Setup
                   </div>
                   <h1 className="font-display text-[18px] sm:text-[21px] font-semibold tracking-[-0.02em] text-[#0f172a]">
                     {activeCar.name} · #{activeVariant.number} ({activeVariant.name})
                   </h1>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('circuits')}
-                    className="min-h-[38px] px-3 rounded-lg bg-white/75 hover:bg-white border border-slate-900/12 text-[#0f172a] text-[12px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                  >
-                    <MapPin className="w-3.5 h-3.5 text-[#0284c7]" />
-                    <span>All {visibleCircuitCount} Circuits</span>
-                  </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('garage')}
@@ -241,14 +224,6 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
                   </button>
                 </div>
               </div>
-
-              <RaceBriefPanel
-                selectedCircuit={selectedCircuit}
-                loadedTrack={loadedTrack}
-                personalBestMs={personalBestMs}
-                weather={raceConfig.weather}
-                onSwitchCircuit={() => setActiveTab('circuits')}
-              />
 
               <RaceSetupPanel
                 raceConfig={raceConfig}
@@ -314,6 +289,7 @@ export const MenuOverlay: React.FC<MenuOverlayProps> = ({
           raceConfig={raceConfig}
           trackLoading={trackLoading}
           trackUnavailable={trackUnavailable}
+          hideTrackDetails={activeTab === 'setup'}
           onStartRace={onStartRace}
         />
       </div>

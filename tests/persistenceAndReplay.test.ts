@@ -8,7 +8,6 @@ import {
   repairCarPart,
   simulateCarWearForDiagnostic,
 } from '../src/persistence/garageStore';
-import { exportProfileBundle, importProfileBundle } from '../src/persistence/exportImport';
 import {
   DEFAULT_SETTINGS,
   migrateLapRecord,
@@ -77,27 +76,30 @@ test('Schema migration upgrades legacy qualifying/eras, clamps out-of-range fiel
   assert.ok(PERSISTENCE_SCHEMA_VERSION >= 3);
 
   const migratedSettings = migrateSettings({
-    masterVolume: 4.5,
+    audioEnabled: false,
     steeringDeadzone: -1,
     hudTextScale: 9.9,
     colorBlindFlags: true,
     hapticsEnabled: false,
     spotterCallouts: false,
     radioSpeechEnabled: true,
-    hudTier: 'Standard',
+    hudTier: 'Minimal',
     ghostEnabled: false,
-    hudLayout: { showKeybinds: false },
+    graphicsQuality: 'Low',
+    hudLayout: { showKeybinds: false, showTiming: false },
   });
-  assert.equal(migratedSettings.masterVolume, 1);
+  assert.equal(migratedSettings.audioEnabled, false);
+  assert.equal(migratedSettings.masterVolume, 0);
   assert.equal(migratedSettings.steeringDeadzone, 0);
-  assert.equal(migratedSettings.hudTextScale, 1.35);
-  assert.equal(migratedSettings.colorBlindFlags, true);
+  assert.equal(migratedSettings.hudTextScale, 1.0);
+  assert.equal(migratedSettings.colorBlindFlags, false);
   assert.equal(migratedSettings.hapticsEnabled, false);
   assert.equal(migratedSettings.spotterCallouts, false);
   assert.equal(migratedSettings.radioSpeechEnabled, true);
-  assert.equal(migratedSettings.hudTier, 'Standard');
-  assert.equal(migratedSettings.ghostEnabled, false);
-  assert.equal(migratedSettings.hudLayout.showKeybinds, false);
+  assert.equal(migratedSettings.hudTier, 'Broadcast');
+  assert.equal(migratedSettings.ghostEnabled, true);
+  assert.equal(migratedSettings.graphicsQuality, 'High');
+  assert.equal(migratedSettings.hudLayout.showKeybinds, true);
   assert.equal(migratedSettings.hudLayout.showTiming, DEFAULT_SETTINGS.hudLayout.showTiming);
 
   const migratedLap = migrateLapRecord('it-1922', {
@@ -108,14 +110,6 @@ test('Schema migration upgrades legacy qualifying/eras, clamps out-of-range fiel
   assert.equal(migratedLap.schemaVersion, PERSISTENCE_SCHEMA_VERSION);
   assert.deepEqual(migratedLap.bestSectorsMs, [25000, null, 27000]);
   assert.equal(migratedLap.ghostFrames?.length, 1);
-
-  const invalidImport = importProfileBundle('{ not valid json');
-  assert.equal(invalidImport.ok, false);
-  assert.ok(typeof invalidImport.error === 'string');
-
-  const bundle = exportProfileBundle();
-  assert.equal(bundle.format, 'jackrace-profile-v2');
-  assert.equal(bundle.schemaVersion, PERSISTENCE_SCHEMA_VERSION);
 });
 
 test('Garage store tracks part wear and supports repairing individual or all parts cleanly', () => {

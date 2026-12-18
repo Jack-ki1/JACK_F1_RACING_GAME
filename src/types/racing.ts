@@ -13,7 +13,7 @@ export type TimePreset =
   | 'Sunset'
   | 'Dusk'
   | 'Night';
-export type CameraMode = 'Chase' | 'Nose' | 'Deep' | 'Overhead';
+export type CameraMode = 'Chase' | 'Nose' | 'Deep' | 'In-Vehicle';
 export type GamePhase = 'home' | 'menu' | 'racing' | 'results';
 export type GameMode = 'grandprix' | 'timetrial' | 'free';
 export type WeatherMode =
@@ -388,11 +388,11 @@ export interface GameSettings {
   cameraTuning: CameraTuning;
   hudLayout: HudLayoutSettings;
   speedUnit: SpeedUnit;
+  audioEnabled?: boolean;
   masterVolume: number;
   engineVolume: number;
   sfxVolume: number;
   envVolume: number;
-  musicVolume: number;
   graphicsQuality: GraphicsQuality;
   tvMode: boolean;
   reducedMotion?: boolean;
