@@ -438,37 +438,6 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
           </select>
         </SetupField>
 
-        <SetupField label="Starting Compound" cols="grid-cols-3">
-          {TIRE_OPTIONS.map((comp) => (
-            <button
-              key={comp}
-              type="button"
-              aria-pressed={raceConfig.tireCompound === comp}
-              onClick={() => onChangeRaceConfig({ ...raceConfig, tireCompound: comp })}
-              title={
-                comp === 'Soft'
-                  ? 'Highest grip, wears fast, loses the most in the wet'
-                  : comp === 'Medium'
-                    ? 'Balanced grip and life'
-                    : 'Lowest peak grip, lasts longest, steadier in the wet'
-              }
-              className={segBtnCls(
-                raceConfig.tireCompound === comp,
-                'min-h-[38px] py-1 text-[11.5px] rounded-lg flex items-center justify-center gap-1.5'
-              )}
-            >
-              <span
-                className="w-2.5 h-2.5 rounded-full border border-slate-900/35 shrink-0"
-                style={{
-                  backgroundColor:
-                    comp === 'Soft' ? '#ef4444' : comp === 'Medium' ? '#eab308' : '#f8fafc',
-                }}
-              />
-              <span>{comp}</span>
-            </button>
-          ))}
-        </SetupField>
-
         <SetupField label="Cockpit &amp; Chase Camera" cols="grid-cols-2 sm:grid-cols-4 lg:grid-cols-2">
           {CAMERA_OPTIONS.map((mode) => (
             <button

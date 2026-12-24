@@ -3,11 +3,13 @@ import { GraphicsQuality } from '../types/racing';
 import { getDeviceProfile } from './deviceProfile';
 import { TrackSceneHandle } from './trackMeshBuilder';
 
+const _clipNormal = new THREE.Vector3(0, 1, 0);
+
 export class PlanarReflectionSystem {
   private rt: THREE.WebGLRenderTarget | null = null;
   private reflectCam = new THREE.PerspectiveCamera();
   private vpMatrix = new THREE.Matrix4();
-  private clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private clipPlane = new THREE.Plane(_clipNormal, 0);
   private forwardScratch = new THREE.Vector3();
   private targetScratch = new THREE.Vector3();
   private currentW = 0;
@@ -22,8 +24,8 @@ export class PlanarReflectionSystem {
     if (this.isSoftwareGl) return 0;
     const dev = getDeviceProfile();
     if (dev.isMobilePhone) return 0;
-    if (dev.isTablet) return 0.42;
-    return 0.65;
+    if (dev.isTablet) return 0.45;
+    return 0.78;
   }
 
   public isEnabled(quality: GraphicsQuality): boolean {
@@ -54,7 +56,7 @@ export class PlanarReflectionSystem {
     } = params;
 
     const scale = this.getResolutionScale(quality);
-    if (scale <= 0 || wetness <= 0.04 || !trackHandle) {
+    if (scale <= 0 || wetness <= 0.08 || !trackHandle) {
       return { texture: null, vpMatrix: this.vpMatrix, strength: 0 };
     }
 
@@ -100,7 +102,7 @@ export class PlanarReflectionSystem {
     const prevClipPlanes = renderer.clippingPlanes;
     const prevLocalClipping = renderer.localClippingEnabled;
 
-    this.clipPlane.set(new THREE.Vector3(0, 1, 0), -planeY + 0.25);
+    this.clipPlane.set(_clipNormal, -planeY + 0.25);
 
     try {
       trackHandle.setReflectionPassActive?.(true);
@@ -118,7 +120,7 @@ export class PlanarReflectionSystem {
       renderer.localClippingEnabled = prevLocalClipping;
     }
 
-    const strength = Math.min(1, wetness * 1.05 + 0.06);
+    const strength = Math.min(1, wetness * 1.12 + 0.08);
     return { texture: this.rt.texture, vpMatrix: this.vpMatrix, strength };
   }
 

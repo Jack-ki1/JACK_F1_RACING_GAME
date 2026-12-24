@@ -1,0 +1,5841 @@
+{
+  "schemaVersion": 1,
+  "section": "Section 5 — Existing Geometry Audit of All 32 Circuits",
+  "generatedBy": "scripts/audit-circuit-geometry.ts",
+  "summary": {
+    "totalCircuits": 32,
+    "customCircuitsExcluded": [
+      "custom-skyhelix",
+      "custom-caldera",
+      "custom-abyss",
+      "custom-glacier",
+      "custom-mobius"
+    ],
+    "severityCounts": {
+      "P0": 5,
+      "P1": 23,
+      "P2": 4,
+      "P3": 0
+    },
+    "systemicFindings": {
+      "derivedCurvatureSignInvertedCount": 18,
+      "rawWindingReversedIds": [
+        "sg-2008",
+        "es-valencia"
+      ],
+      "elevSquashedIds": [
+        "ca-1978",
+        "us-2023",
+        "gb-goodwood"
+      ],
+      "bridgeMaskTriggeredIds": [
+        "hu-1986:17",
+        "it-1953:15",
+        "br-1940:103",
+        "mc-1929:393",
+        "at-1969:49",
+        "be-1925:2",
+        "jp-1962:86",
+        "es-2026:15",
+        "lc-rise:2"
+      ],
+      "bridgeMaskFalsePositiveCount": 8,
+      "overlappingCarriagewayIds": [
+        "az-2016"
+      ],
+      "tunnelGeomPresentIds": [
+        "mc-1929"
+      ],
+      "missingExpectedTunnelIds": [
+        "ae-2009",
+        "es-2026"
+      ],
+      "wrongSplineScaleIds": [
+        "es-valencia",
+        "gb-goodwood"
+      ],
+      "fallbackPitCount": 18,
+      "authoredBlueprintCount": 14,
+      "landformProfileCount": 25,
+      "landmarkBranchCount": 12,
+      "flagshipGlbCount": 3,
+      "avgCentroidOffsetM": 178.1,
+      "maxCentroidOffsetM": 782.8,
+      "avgCriticScore": 92.5,
+      "authoredCornerDriftIds": [
+        "ca-1978",
+        "br-1940",
+        "mc-1929",
+        "it-1922",
+        "at-1969",
+        "gb-1948",
+        "be-1925",
+        "jp-1962",
+        "sg-2008",
+        "ae-2009",
+        "us-2012",
+        "az-2016",
+        "nl-1948"
+      ],
+      "deadLegacyIdsInTrackDesign": [
+        "bh-2004",
+        "qa-2021"
+      ],
+      "bankingMismatchCount": 32
+    },
+    "coordinateTransformSpec": {
+      "forward": {
+        "x": "(lon - meanLon) * 111320 * Math.cos(meanLat * PI / 180) * scaleFactor",
+        "y": "(elev - minRawElev) * elevScaleApplied + 0.08",
+        "z": "-(lat - meanLat) * 110540 * scaleFactor",
+        "note": "Right-handed Y-up: +x = East, +y = Up, -z = North (+z = South). If raw winding disagrees with CircuitMeta.direction, TrackWorker reverses coordinates [1..n-1] around index 0 before spline fitting."
+      },
+      "inverse": {
+        "lon": "meanLon + x / (111320 * Math.cos(meanLat * PI / 180) * scaleFactor)",
+        "lat": "meanLat - z / (110540 * scaleFactor)",
+        "elev": "minRawElev + (y - 0.08) / elevScaleApplied"
+      }
+    }
+  },
+  "circuits": [
+    {
+      "id": "au-1953",
+      "name": "Albert Park",
+      "country": "Australia",
+      "city": "Melbourne",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2022+ Albert Park GP (14 turns)",
+        "metaLengthKm": 5.278,
+        "officialLengthKm": 5.278,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          144.97,
+          -37.846
+        ],
+        "meanLonLat": [
+          144.97037,
+          -37.84591
+        ],
+        "centroidOffsetM": 34.1,
+        "cosLat": 0.789664,
+        "scaleFactor": 1.0009,
+        "rawMinElevM": 2.7,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 315,
+        "spanXM": 1450.2,
+        "spanZM": 1765.6
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 145,
+          "avgPointSpacingM": 36.4,
+          "rawPerimeterKm": 5.273,
+          "runtimeLengthKm": 5.264,
+          "scaleFactor": 1.0009,
+          "seamGapM": 3.77,
+          "silhouetteNote": "Authentic lakeside loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.69,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 19.1,
+          "detectedOrAuthoredCorners": 20,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 2.7,
+          "rawMaxM": 6.9,
+          "rawDeltaM": 4.2,
+          "metaDeltaM": 5,
+          "officialDeltaM": 5,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 4.3,
+          "runtimeDeltaM": 4.2,
+          "maxGradePct": 2.1,
+          "maxGradeAtT": 0.203
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat park road camber"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 4921.9,
+          "boxS": 5185.1,
+          "exitS": 236.9,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.854,
+            "tB": 0.894,
+            "distM": 131.4,
+            "dyM": 0.4,
+            "sumWidthM": 14.9,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "es-1991",
+      "name": "Barcelona-Catalunya",
+      "country": "Spain",
+      "city": "Barcelona",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2023+ layout (no final chicane)",
+        "metaLengthKm": 4.655,
+        "officialLengthKm": 4.657,
+        "metaVsOfficialDeltaM": -2,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          2.259,
+          41.569
+        ],
+        "meanLonLat": [
+          2.25735,
+          41.569
+        ],
+        "centroidOffsetM": 137.5,
+        "cosLat": 0.748157,
+        "scaleFactor": 0.998,
+        "rawMinElevM": 116.3,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 212.4,
+        "spanXM": 960.7,
+        "spanZM": 1168
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 149,
+          "avgPointSpacingM": 31.3,
+          "rawPerimeterKm": 4.664,
+          "runtimeLengthKm": 4.644,
+          "scaleFactor": 0.998,
+          "seamGapM": 4.08,
+          "silhouetteNote": "Authentic Montmeló layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.83,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 29.1,
+          "detectedOrAuthoredCorners": 13,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 116.3,
+          "rawMaxM": 146.9,
+          "rawDeltaM": 30.6,
+          "metaDeltaM": 31,
+          "officialDeltaM": 31,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 30.7,
+          "runtimeDeltaM": 30.6,
+          "maxGradePct": 11.4,
+          "maxGradeAtT": 0.205
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mild natural banking"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 4342.1,
+          "boxS": 4574.3,
+          "exitS": 209,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.18,
+            "tB": 0.448,
+            "distM": 70.2,
+            "dyM": 6.5,
+            "sumWidthM": 15.1,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "ca-1978",
+      "name": "Gilles-Villeneuve",
+      "country": "Canada",
+      "city": "Montreal",
+      "severity": "P0",
+      "defects": [
+        "P0_ELEVATION_SQUASHED",
+        "P2_SPAWN_BLOCKED",
+        "P2_AUTHORED_CORNER_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (14 turns)",
+        "metaLengthKm": 4.361,
+        "officialLengthKm": 4.361,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -73.525,
+          45.506
+        ],
+        "meanLonLat": [
+          -73.52645,
+          45.50441
+        ],
+        "centroidOffsetM": 209.9,
+        "cosLat": 0.700854,
+        "scaleFactor": 0.9991,
+        "rawMinElevM": 5.8,
+        "elevScaleApplied": 0.4251,
+        "sfBearingDeg": 168,
+        "spanXM": 623.8,
+        "spanZM": 1910.3
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 101,
+          "avgPointSpacingM": 43.2,
+          "rawPerimeterKm": 4.365,
+          "runtimeLengthKm": 4.343,
+          "scaleFactor": 0.9991,
+          "seamGapM": 4.41,
+          "silhouetteNote": "Authentic Île Notre-Dame hairpin loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14,
+          "maxWidthM": 16.1,
+          "avgWidthM": 14.58,
+          "minLegalCorridorM": 15.7
+        },
+        "cornerRadii": {
+          "minRadiusM": 17.4,
+          "detectedOrAuthoredCorners": 5,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 3,
+          "authoredTotal": 5,
+          "authoredIssues": [
+            {
+              "id": "T3_4_CHICANE",
+              "name": "Turn 3–4 Chicane",
+              "specDirection": 1,
+              "specStartT": 0.22,
+              "specApexT": 0.25,
+              "specEndT": 0.285,
+              "peakT": 0.226,
+              "trueDirection": -1,
+              "peakCurvature": 0.0296,
+              "peakRadiusM": 33.8,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T6_7_CHICANE",
+              "name": "Turn 6–7",
+              "specDirection": -1,
+              "specStartT": 0.36,
+              "specApexT": 0.39,
+              "specEndT": 0.425,
+              "peakT": 0.36,
+              "trueDirection": 1,
+              "peakCurvature": -0.0128,
+              "peakRadiusM": 77.8,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 5.8,
+          "rawMaxM": 15.2,
+          "rawDeltaM": 9.4,
+          "metaDeltaM": 4,
+          "officialDeltaM": 4,
+          "elevScaleApplied": 0.4251,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 4.1,
+          "runtimeDeltaM": 4,
+          "maxGradePct": 3.3,
+          "maxGradeAtT": 0.518
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.28,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat island road camber"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "concrete_wall",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.6,
+          "minBarrierClearM": 1.72,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 3960.8,
+          "boxS": 4277.9,
+          "exitS": 251.9,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.638,
+            "tB": 0.692,
+            "distM": 27.3,
+            "dyM": 0.8,
+            "sumWidthM": 14.5,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": [
+            "SPAWN_BLOCKED"
+          ]
+        }
+      }
+    },
+    {
+      "id": "hu-1986",
+      "name": "Hungaroring",
+      "country": "Hungary",
+      "city": "Budapest",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P1_FALSE_BRIDGE_MASK",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (14 turns)",
+        "metaLengthKm": 4.381,
+        "officialLengthKm": 4.381,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          19.25,
+          47.583
+        ],
+        "meanLonLat": [
+          19.25085,
+          47.58275
+        ],
+        "centroidOffsetM": 70,
+        "cosLat": 0.674525,
+        "scaleFactor": 1.0011,
+        "rawMinElevM": 210.1,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 308.3,
+        "spanXM": 1075.6,
+        "spanZM": 1208.6
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 140,
+          "avgPointSpacingM": 31.3,
+          "rawPerimeterKm": 4.376,
+          "runtimeLengthKm": 4.369,
+          "scaleFactor": 1.0011,
+          "seamGapM": 3.6,
+          "silhouetteNote": "Authentic Mogyoród bowl"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.8,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 22.4,
+          "detectedOrAuthoredCorners": 16,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 210.1,
+          "rawMaxM": 234.3,
+          "rawDeltaM": 24.2,
+          "metaDeltaM": 35,
+          "officialDeltaM": 34.3,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 24.3,
+          "runtimeDeltaM": 24.2,
+          "maxGradePct": 12.1,
+          "maxGradeAtT": 0.08
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Natural hillside cambers"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 4084.6,
+          "boxS": 4303,
+          "exitS": 196.6,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 17,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.756,
+            "tB": 0.852,
+            "distM": 70.4,
+            "dyM": 1.9,
+            "sumWidthM": 15.1,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "it-1953",
+      "name": "Imola",
+      "country": "Italy",
+      "city": "Imola",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P1_FALSE_BRIDGE_MASK",
+        "P2_SPARSE_SPLINE",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2025 configuration (19 turns)",
+        "metaLengthKm": 4.909,
+        "officialLengthKm": 4.909,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          11.713,
+          44.341
+        ],
+        "meanLonLat": [
+          11.7126,
+          44.34085
+        ],
+        "centroidOffsetM": 35.6,
+        "cosLat": 0.715195,
+        "scaleFactor": 1.0022,
+        "rawMinElevM": 36.4,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 273.5,
+        "spanXM": 1844.6,
+        "spanZM": 946.6
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 83,
+          "avgPointSpacingM": 59,
+          "rawPerimeterKm": 4.898,
+          "runtimeLengthKm": 4.888,
+          "scaleFactor": 1.0022,
+          "seamGapM": 3.49,
+          "silhouetteNote": "Authentic Santerno valley layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.63,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 17.6,
+          "detectedOrAuthoredCorners": 17,
+          "officialCorners": 19,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 36.4,
+          "rawMaxM": 68.7,
+          "rawDeltaM": 32.2,
+          "metaDeltaM": 34,
+          "officialDeltaM": 34,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 32.2,
+          "runtimeDeltaM": 32.2,
+          "maxGradePct": 19.5,
+          "maxGradeAtT": 0.844
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Natural valley cambers"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 4570.3,
+          "boxS": 4814.7,
+          "exitS": 220,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 15,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.328,
+            "tB": 0.368,
+            "distM": 94,
+            "dyM": 8.7,
+            "sumWidthM": 14.4,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "br-1940",
+      "name": "Interlagos",
+      "country": "Brazil",
+      "city": "São Paulo",
+      "severity": "P1",
+      "defects": [
+        "P1_FALSE_BRIDGE_MASK",
+        "P2_AUTHORED_CORNER_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (15 turns)",
+        "metaLengthKm": 4.309,
+        "officialLengthKm": 4.309,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -46.698,
+          -23.702
+        ],
+        "meanLonLat": [
+          -46.69803,
+          -23.70094
+        ],
+        "centroidOffsetM": 118.3,
+        "cosLat": 0.915656,
+        "scaleFactor": 1.0026,
+        "rawMinElevM": 743,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 165.8,
+        "spanXM": 666,
+        "spanZM": 1047
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 170,
+          "avgPointSpacingM": 25.3,
+          "rawPerimeterKm": 4.298,
+          "runtimeLengthKm": 4.301,
+          "scaleFactor": 1.0026,
+          "seamGapM": 5.25,
+          "silhouetteNote": "Authentic Interlagos bowl"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.6,
+          "maxWidthM": 16.7,
+          "avgWidthM": 15.18,
+          "minLegalCorridorM": 16.3
+        },
+        "cornerRadii": {
+          "minRadiusM": 20.6,
+          "detectedOrAuthoredCorners": 6,
+          "officialCorners": 15,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 2,
+          "authoredTotal": 6,
+          "authoredIssues": [
+            {
+              "id": "T1_2_SENNA_S",
+              "name": "Senna S",
+              "specDirection": -1,
+              "specStartT": 0.045,
+              "specApexT": 0.072,
+              "specEndT": 0.105,
+              "peakT": 0.097,
+              "trueDirection": 1,
+              "peakCurvature": -0.0315,
+              "peakRadiusM": 31.8,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T4_DESCIDA_LAGO",
+              "name": "Descida do Lago",
+              "specDirection": -1,
+              "specStartT": 0.24,
+              "specApexT": 0.268,
+              "specEndT": 0.3,
+              "peakT": 0.248,
+              "trueDirection": 0,
+              "peakCurvature": -0.0002,
+              "peakRadiusM": 6471.9,
+              "status": "FLAT"
+            },
+            {
+              "id": "T6_FERRADURA",
+              "name": "Ferradura",
+              "specDirection": 1,
+              "specStartT": 0.37,
+              "specApexT": 0.405,
+              "specEndT": 0.44,
+              "peakT": 0.373,
+              "trueDirection": -1,
+              "peakCurvature": 0.0081,
+              "peakRadiusM": 123,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T8_PINHEIRINHO",
+              "name": "Pinheirinho",
+              "specDirection": -1,
+              "specStartT": 0.51,
+              "specApexT": 0.54,
+              "specEndT": 0.575,
+              "peakT": 0.536,
+              "trueDirection": 1,
+              "peakCurvature": -0.0401,
+              "peakRadiusM": 24.9,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 743,
+          "rawMaxM": 783,
+          "rawDeltaM": 40,
+          "metaDeltaM": 43,
+          "officialDeltaM": 43,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 40,
+          "runtimeDeltaM": 39.9,
+          "maxGradePct": 13.5,
+          "maxGradeAtT": 0.674
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Notable banking at Curva do Sol / Subida dos Boxes"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.4,
+          "minBarrierClearM": 1.42,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 3922.7,
+          "boxS": 4236.7,
+          "exitS": 249.5,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 103,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.63,
+            "tB": 0.86,
+            "distM": 43.6,
+            "dyM": 6,
+            "sumWidthM": 14.6,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "mc-1929",
+      "name": "Monaco",
+      "country": "Monaco",
+      "city": "Monte Carlo",
+      "severity": "P1",
+      "defects": [
+        "P1_FALSE_BRIDGE_MASK",
+        "P2_TUNNEL_SHORT_BOX",
+        "P1_EXCESSIVE_GRADE",
+        "P2_SPAWN_BLOCKED",
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_CENTROID_OFFSET_HIGH"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (19 turns)",
+        "metaLengthKm": 3.337,
+        "officialLengthKm": 3.337,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          7.429,
+          43.737
+        ],
+        "meanLonLat": [
+          7.42529,
+          43.73714
+        ],
+        "centroidOffsetM": 298.5,
+        "cosLat": 0.722519,
+        "scaleFactor": 1.0038,
+        "rawMinElevM": 3.3,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 344,
+        "spanXM": 739.5,
+        "spanZM": 972.5
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 159,
+          "avgPointSpacingM": 20.9,
+          "rawPerimeterKm": 3.324,
+          "runtimeLengthKm": 3.318,
+          "scaleFactor": 1.0038,
+          "seamGapM": 3.23,
+          "silhouetteNote": "Authentic Monte Carlo harbour loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "street_circuit",
+          "minWidthM": 11.5,
+          "maxWidthM": 12.9,
+          "avgWidthM": 11.95,
+          "minLegalCorridorM": 13.3
+        },
+        "cornerRadii": {
+          "minRadiusM": 10.7,
+          "detectedOrAuthoredCorners": 10,
+          "officialCorners": 19,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 5,
+          "authoredTotal": 10,
+          "authoredIssues": [
+            {
+              "id": "T3_MASSENET",
+              "name": "Massenet",
+              "specDirection": -1,
+              "specStartT": 0.215,
+              "specApexT": 0.242,
+              "specEndT": 0.27,
+              "peakT": 0.27,
+              "trueDirection": 1,
+              "peakCurvature": -0.0054,
+              "peakRadiusM": 185.2,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T8_PORTIER",
+              "name": "Portier",
+              "specDirection": 1,
+              "specStartT": 0.488,
+              "specApexT": 0.512,
+              "specEndT": 0.538,
+              "peakT": 0.492,
+              "trueDirection": -1,
+              "peakCurvature": 0.0374,
+              "peakRadiusM": 26.7,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T10_NOUVELLE_CHICANE",
+              "name": "Nouvelle Chicane",
+              "specDirection": -1,
+              "specStartT": 0.625,
+              "specApexT": 0.65,
+              "specEndT": 0.678,
+              "peakT": 0.636,
+              "trueDirection": 1,
+              "peakCurvature": -0.0565,
+              "peakRadiusM": 17.7,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T12_TABAC",
+              "name": "Tabac",
+              "specDirection": -1,
+              "specStartT": 0.72,
+              "specApexT": 0.742,
+              "specEndT": 0.766,
+              "peakT": 0.766,
+              "trueDirection": 1,
+              "peakCurvature": -0.005,
+              "peakRadiusM": 200.2,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T17_RASCASSE",
+              "name": "La Rascasse",
+              "specDirection": 1,
+              "specStartT": 0.888,
+              "specApexT": 0.916,
+              "specEndT": 0.946,
+              "peakT": 0.942,
+              "trueDirection": -1,
+              "peakCurvature": 0.0125,
+              "peakRadiusM": 79.7,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 3.3,
+          "rawMaxM": 51.6,
+          "rawDeltaM": 48.3,
+          "metaDeltaM": 42,
+          "officialDeltaM": 42,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 48.4,
+          "runtimeDeltaM": 48.3,
+          "maxGradePct": 25,
+          "maxGradeAtT": 0.444
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.42,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Street crown / slight cambers"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "street_apron"
+          ],
+          "barrierTypes": [
+            "armco",
+            "concrete_wall",
+            "tecpro"
+          ],
+          "minRunoffM": 1.97,
+          "maxRunoffM": 6.2,
+          "minBarrierClearM": 1.3,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 3145.9,
+          "boxS": 3291.9,
+          "exitS": 146,
+          "speedLimitKmh": 60
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 393,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.086,
+            "tB": 0.134,
+            "distM": 13.7,
+            "dyM": 14.8,
+            "sumWidthM": 11.9,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": true,
+          "present": true,
+          "cornerId": "T9_TUNNEL",
+          "startT": 0.548,
+          "endT": 0.612,
+          "lengthM": 212.4,
+          "yStartM": 0.8,
+          "yEndM": 2.6
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 86,
+          "validationValid": true,
+          "validationIssues": [
+            "EXCESSIVE_GRADE",
+            "SPAWN_BLOCKED"
+          ]
+        }
+      }
+    },
+    {
+      "id": "it-1922",
+      "name": "Monza",
+      "country": "Italy",
+      "city": "Monza",
+      "severity": "P2",
+      "defects": [
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_CENTROID_OFFSET_HIGH"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Modern GP (11 turns, separate from historic banking)",
+        "metaLengthKm": 5.793,
+        "officialLengthKm": 5.793,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": true
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          9.29,
+          45.621
+        ],
+        "meanLonLat": [
+          9.28659,
+          45.62342
+        ],
+        "centroidOffsetM": 378,
+        "cosLat": 0.699371,
+        "scaleFactor": 1.0011,
+        "rawMinElevM": 181.5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 5.8,
+        "spanXM": 1262.8,
+        "spanZM": 2165.2
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 124,
+          "avgPointSpacingM": 46.7,
+          "rawPerimeterKm": 5.786,
+          "runtimeLengthKm": 5.786,
+          "scaleFactor": 1.0011,
+          "seamGapM": 7.19,
+          "silhouetteNote": "Authentic Parco di Monza layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "permanent_high_speed",
+          "minWidthM": 14.9,
+          "maxWidthM": 17,
+          "avgWidthM": 15.79,
+          "minLegalCorridorM": 16.6
+        },
+        "cornerRadii": {
+          "minRadiusM": 19.4,
+          "detectedOrAuthoredCorners": 7,
+          "officialCorners": 11,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 4,
+          "authoredTotal": 7,
+          "authoredIssues": [
+            {
+              "id": "T4_5_ROGGIA",
+              "name": "Variante della Roggia",
+              "specDirection": -1,
+              "specStartT": 0.34,
+              "specApexT": 0.365,
+              "specEndT": 0.395,
+              "peakT": 0.395,
+              "trueDirection": 1,
+              "peakCurvature": -0.015,
+              "peakRadiusM": 66.7,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T7_LESMO_2",
+              "name": "Curva di Lesmo 2",
+              "specDirection": 1,
+              "specStartT": 0.488,
+              "specApexT": 0.512,
+              "specEndT": 0.538,
+              "peakT": 0.509,
+              "trueDirection": -1,
+              "peakCurvature": 0.0022,
+              "peakRadiusM": 464.6,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T8_10_ASCARI",
+              "name": "Variante Ascari",
+              "specDirection": -1,
+              "specStartT": 0.68,
+              "specApexT": 0.71,
+              "specEndT": 0.75,
+              "peakT": 0.686,
+              "trueDirection": 0,
+              "peakCurvature": 0.0002,
+              "peakRadiusM": 6594.5,
+              "status": "FLAT"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 181.5,
+          "rawMaxM": 197.3,
+          "rawDeltaM": 15.8,
+          "metaDeltaM": 21,
+          "officialDeltaM": 21,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 15.9,
+          "runtimeDeltaM": 15.8,
+          "maxGradePct": 9.4,
+          "maxGradeAtT": 0.63
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Modern track flat; historic oval banking is separate"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 8.4,
+          "minBarrierClearM": 1.57,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5276.5,
+          "boxS": 5698.8,
+          "exitS": 335.6,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.824,
+            "tB": 0.864,
+            "distM": 173.5,
+            "dyM": 2.2,
+            "sumWidthM": 15.2,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": true,
+          "hasFlagshipGlb": true,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "at-1969",
+      "name": "Red Bull Ring",
+      "country": "Austria",
+      "city": "Spielberg",
+      "severity": "P1",
+      "defects": [
+        "P1_FALSE_BRIDGE_MASK",
+        "P1_EXCESSIVE_GRADE",
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_SPARSE_SPLINE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "at-1969 Red Bull Ring GP (10 turns)",
+        "metaLengthKm": 4.318,
+        "officialLengthKm": 4.318,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          14.761,
+          47.223
+        ],
+        "meanLonLat": [
+          14.762,
+          47.22341
+        ],
+        "centroidOffsetM": 88.8,
+        "cosLat": 0.679141,
+        "scaleFactor": 1.0037,
+        "rawMinElevM": 684.5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 255,
+        "spanXM": 1257.5,
+        "spanZM": 787.1
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 80,
+          "avgPointSpacingM": 53.8,
+          "rawPerimeterKm": 4.302,
+          "runtimeLengthKm": 4.306,
+          "scaleFactor": 1.0037,
+          "seamGapM": 3.49,
+          "silhouetteNote": "Authentic Spielberg footprint (sparse 80 pts)"
+        },
+        "roadWidth": {
+          "venueArchetype": "permanent_high_speed",
+          "minWidthM": 15,
+          "maxWidthM": 17.1,
+          "avgWidthM": 15.8,
+          "minLegalCorridorM": 16.7
+        },
+        "cornerRadii": {
+          "minRadiusM": 14.1,
+          "detectedOrAuthoredCorners": 5,
+          "officialCorners": 10,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 4,
+          "authoredTotal": 5,
+          "authoredIssues": [
+            {
+              "id": "T4_SCHLOSSGOLD",
+              "name": "Schlossgold",
+              "specDirection": 1,
+              "specStartT": 0.37,
+              "specApexT": 0.398,
+              "specEndT": 0.43,
+              "peakT": 0.404,
+              "trueDirection": 0,
+              "peakCurvature": 0.0008,
+              "peakRadiusM": 1271.5,
+              "status": "FLAT"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 684.5,
+          "rawMaxM": 743,
+          "rawDeltaM": 58.5,
+          "metaDeltaM": 65,
+          "officialDeltaM": 65,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 58.6,
+          "runtimeDeltaM": 58.5,
+          "maxGradePct": 36,
+          "maxGradeAtT": 0.293
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.42,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Natural alpine cambers"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.8,
+          "minBarrierClearM": 1.52,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 3927.4,
+          "boxS": 4241.7,
+          "exitS": 249.8,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 49,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.274,
+            "tB": 0.314,
+            "distM": 86.1,
+            "dyM": 14.4,
+            "sumWidthM": 16.4,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 93,
+          "validationValid": true,
+          "validationIssues": [
+            "EXCESSIVE_GRADE"
+          ]
+        }
+      }
+    },
+    {
+      "id": "gb-1948",
+      "name": "Silverstone",
+      "country": "United Kingdom",
+      "city": "Silverstone",
+      "severity": "P2",
+      "defects": [
+        "P2_AUTHORED_CORNER_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Arena GP (2011+ Wing pit)",
+        "metaLengthKm": 5.891,
+        "officialLengthKm": 5.891,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": true
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -1.017,
+          52.072
+        ],
+        "meanLonLat": [
+          -1.01636,
+          52.07177
+        ],
+        "centroidOffsetM": 50.7,
+        "cosLat": 0.614674,
+        "scaleFactor": 1.0023,
+        "rawMinElevM": 145.8,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 85,
+        "spanXM": 1031.7,
+        "spanZM": 1710.1
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 134,
+          "avgPointSpacingM": 43.9,
+          "rawPerimeterKm": 5.878,
+          "runtimeLengthKm": 5.865,
+          "scaleFactor": 1.0023,
+          "seamGapM": 5.73,
+          "silhouetteNote": "Authentic Silverstone Arena layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "permanent_high_speed",
+          "minWidthM": 15.2,
+          "maxWidthM": 17.3,
+          "avgWidthM": 15.81,
+          "minLegalCorridorM": 16.9
+        },
+        "cornerRadii": {
+          "minRadiusM": 24.7,
+          "detectedOrAuthoredCorners": 7,
+          "officialCorners": 18,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 4,
+          "authoredTotal": 7,
+          "authoredIssues": [
+            {
+              "id": "T6_BROOKLANDS_LUFFIELD",
+              "name": "Brooklands & Luffield",
+              "specDirection": -1,
+              "specStartT": 0.32,
+              "specApexT": 0.365,
+              "specEndT": 0.42,
+              "peakT": 0.375,
+              "trueDirection": 1,
+              "peakCurvature": -0.0131,
+              "peakRadiusM": 76.3,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T10_14_MAGGOTTS_BECKETTS",
+              "name": "Maggotts – Becketts – Chapel",
+              "specDirection": -1,
+              "specStartT": 0.545,
+              "specApexT": 0.59,
+              "specEndT": 0.64,
+              "peakT": 0.588,
+              "trueDirection": 1,
+              "peakCurvature": -0.014,
+              "peakRadiusM": 71.4,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T15_STOWE",
+              "name": "Stowe",
+              "specDirection": 1,
+              "specStartT": 0.72,
+              "specApexT": 0.75,
+              "specEndT": 0.785,
+              "peakT": 0.73,
+              "trueDirection": -1,
+              "peakCurvature": 0.0168,
+              "peakRadiusM": 59.4,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 145.8,
+          "rawMaxM": 154.9,
+          "rawDeltaM": 9,
+          "metaDeltaM": 15,
+          "officialDeltaM": 15,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 9.1,
+          "runtimeDeltaM": 9,
+          "maxGradePct": 3.1,
+          "maxGradeAtT": 0.499
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mostly flat airfield; subtle drainage crown"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 8.6,
+          "minBarrierClearM": 1.42,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5349,
+          "boxS": 5777.2,
+          "exitS": 340.2,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.862,
+            "tB": 0.922,
+            "distM": 80.2,
+            "dyM": 0.2,
+            "sumWidthM": 15.7,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": true,
+          "hasFlagshipGlb": true,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "be-1925",
+      "name": "Spa-Francorchamps",
+      "country": "Belgium",
+      "city": "Spa-Francorchamps",
+      "severity": "P1",
+      "defects": [
+        "P1_FALSE_BRIDGE_MASK",
+        "P2_SPAWN_BLOCKED",
+        "P2_AUTHORED_CORNER_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Modern GP (19 turns)",
+        "metaLengthKm": 7.004,
+        "officialLengthKm": 7.004,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": true
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          5.971,
+          50.436
+        ],
+        "meanLonLat": [
+          5.96867,
+          50.43466
+        ],
+        "centroidOffsetM": 222.6,
+        "cosLat": 0.636958,
+        "scaleFactor": 1.0037,
+        "rawMinElevM": 6.1,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 330.1,
+        "spanXM": 1280.9,
+        "spanZM": 2062
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 152,
+          "avgPointSpacingM": 45.9,
+          "rawPerimeterKm": 6.978,
+          "runtimeLengthKm": 6.985,
+          "scaleFactor": 1.0037,
+          "seamGapM": 6.79,
+          "silhouetteNote": "Authentic Spa-Francorchamps loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "permanent_high_speed",
+          "minWidthM": 14.8,
+          "maxWidthM": 16.9,
+          "avgWidthM": 15.42,
+          "minLegalCorridorM": 16.5
+        },
+        "cornerRadii": {
+          "minRadiusM": 18.8,
+          "detectedOrAuthoredCorners": 9,
+          "officialCorners": 19,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 7,
+          "authoredTotal": 9,
+          "authoredIssues": [
+            {
+              "id": "T5_7_LES_COMBES",
+              "name": "Les Combes",
+              "specDirection": 1,
+              "specStartT": 0.225,
+              "specApexT": 0.252,
+              "specEndT": 0.282,
+              "peakT": 0.225,
+              "trueDirection": 0,
+              "peakCurvature": 0.0001,
+              "peakRadiusM": 9999,
+              "status": "FLAT"
+            },
+            {
+              "id": "T18_BUS_STOP",
+              "name": "Bus Stop Chicane",
+              "specDirection": 1,
+              "specStartT": 0.912,
+              "specApexT": 0.94,
+              "specEndT": 0.968,
+              "peakT": 0.952,
+              "trueDirection": -1,
+              "peakCurvature": 0.0471,
+              "peakRadiusM": 21.2,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 6.1,
+          "rawMaxM": 78.2,
+          "rawDeltaM": 72.1,
+          "metaDeltaM": 102,
+          "officialDeltaM": 102,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 72.2,
+          "runtimeDeltaM": 72.1,
+          "maxGradePct": 15,
+          "maxGradeAtT": 0.952
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.39,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Natural Ardennes elevation camber"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 8.4,
+          "minBarrierClearM": 1.62,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 6321.1,
+          "boxS": 6858.9,
+          "exitS": 475,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 2,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.39,
+            "tB": 0.442,
+            "distM": 94.6,
+            "dyM": 11.1,
+            "sumWidthM": 15,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": true,
+          "hasFlagshipGlb": true,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": [
+            "SPAWN_BLOCKED"
+          ]
+        }
+      }
+    },
+    {
+      "id": "jp-1962",
+      "name": "Suzuka",
+      "country": "Japan",
+      "city": "Suzuka",
+      "severity": "P1",
+      "defects": [
+        "P1_OVERPASS_CLEARANCE_EXAGGERATED",
+        "P2_AUTHORED_CORNER_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP Figure-8 (18 turns)",
+        "metaLengthKm": 5.807,
+        "officialLengthKm": 5.807,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          136.534,
+          34.844
+        ],
+        "meanLonLat": [
+          136.53278,
+          34.84459
+        ],
+        "centroidOffsetM": 129.4,
+        "cosLat": 0.820705,
+        "scaleFactor": 0.9992,
+        "rawMinElevM": 2.4,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 140.3,
+        "spanXM": 1965.1,
+        "spanZM": 1041.4
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 171,
+          "avgPointSpacingM": 34,
+          "rawPerimeterKm": 5.812,
+          "runtimeLengthKm": 5.786,
+          "scaleFactor": 0.9992,
+          "seamGapM": 5.4,
+          "silhouetteNote": "Authentic figure-8 crossing (22.5 m clearance exaggerated ~3x)"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.4,
+          "maxWidthM": 16.5,
+          "avgWidthM": 14.94,
+          "minLegalCorridorM": 16.1
+        },
+        "cornerRadii": {
+          "minRadiusM": 21.6,
+          "detectedOrAuthoredCorners": 7,
+          "officialCorners": 18,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 6,
+          "authoredTotal": 7,
+          "authoredIssues": [
+            {
+              "id": "T11_HAIRPIN",
+              "name": "Suzuka Hairpin",
+              "specDirection": -1,
+              "specStartT": 0.475,
+              "specApexT": 0.505,
+              "specEndT": 0.538,
+              "peakT": 0.509,
+              "trueDirection": 1,
+              "peakCurvature": -0.0079,
+              "peakRadiusM": 126.2,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 2.4,
+          "rawMaxM": 30.7,
+          "rawDeltaM": 28.3,
+          "metaDeltaM": 40,
+          "officialDeltaM": 40,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 28.4,
+          "runtimeDeltaM": 28.3,
+          "maxGradePct": 9.6,
+          "maxGradeAtT": 0.465
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.24,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mild corner cambers"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 8.4,
+          "minBarrierClearM": 1.52,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 5277.2,
+          "boxS": 5699.6,
+          "exitS": 335.6,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": true,
+          "xzCrossings": [
+            {
+              "tA": 0.396,
+              "tB": 0.804,
+              "yA": 28.38,
+              "yB": 5.84,
+              "clearanceM": 22.54
+            }
+          ],
+          "bridgeMaskTriggeredSamples": 86,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.398,
+            "tB": 0.808,
+            "distM": 7.7,
+            "dyM": 22.5,
+            "sumWidthM": 14.4,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "bh-2002",
+      "name": "Bahrain",
+      "country": "Bahrain",
+      "city": "Sakhir",
+      "severity": "P2",
+      "defects": [
+        "P2_CENTROID_OFFSET_HIGH",
+        "P2_SPARSE_SPLINE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Grand Prix layout (15 turns)",
+        "metaLengthKm": 5.412,
+        "officialLengthKm": 5.412,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          50.512,
+          26.031
+        ],
+        "meanLonLat": [
+          50.51416,
+          26.03223
+        ],
+        "centroidOffsetM": 255.1,
+        "cosLat": 0.898547,
+        "scaleFactor": 0.9988,
+        "rawMinElevM": 9.1,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 2.6,
+        "spanXM": 811.3,
+        "spanZM": 1194.3
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 93,
+          "avgPointSpacingM": 58.3,
+          "rawPerimeterKm": 5.418,
+          "runtimeLengthKm": 5.386,
+          "scaleFactor": 0.9988,
+          "seamGapM": 5.51,
+          "silhouetteNote": "Authentic Sakhir GP layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "desert_modern",
+          "minWidthM": 15.5,
+          "maxWidthM": 17.6,
+          "avgWidthM": 16.3,
+          "minLegalCorridorM": 17.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 15,
+          "detectedOrAuthoredCorners": 5,
+          "officialCorners": 15,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 5,
+          "authoredTotal": 5,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 9.1,
+          "rawMaxM": 24.5,
+          "rawDeltaM": 15.5,
+          "metaDeltaM": 18,
+          "officialDeltaM": 18,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 15.5,
+          "runtimeDeltaM": 15.4,
+          "maxGradePct": 13.8,
+          "maxGradeAtT": 0.881
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.42,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Standard FIA ~1.5–3° camber"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 8.2,
+          "minBarrierClearM": 0.97,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 4912.4,
+          "boxS": 5305.6,
+          "exitS": 312.4,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.398,
+            "tB": 0.548,
+            "distM": 65.2,
+            "dyM": 0.4,
+            "sumWidthM": 16.6,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "cn-2004",
+      "name": "Shanghai",
+      "country": "China",
+      "city": "Shanghai",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (16 turns)",
+        "metaLengthKm": 5.451,
+        "officialLengthKm": 5.451,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          121.221,
+          31.34
+        ],
+        "meanLonLat": [
+          121.2193,
+          31.3402
+        ],
+        "centroidOffsetM": 163.1,
+        "cosLat": 0.854094,
+        "scaleFactor": 1.0006,
+        "rawMinElevM": 3.1,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 256.5,
+        "spanXM": 1228.5,
+        "spanZM": 1069.2
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 140,
+          "avgPointSpacingM": 38.9,
+          "rawPerimeterKm": 5.448,
+          "runtimeLengthKm": 5.422,
+          "scaleFactor": 1.0006,
+          "seamGapM": 3.43,
+          "silhouetteNote": "Authentic Shanghai Shang-character layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.79,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 15.6,
+          "detectedOrAuthoredCorners": 12,
+          "officialCorners": 16,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 3.1,
+          "rawMaxM": 9.3,
+          "rawDeltaM": 6.2,
+          "metaDeltaM": 9,
+          "officialDeltaM": 9,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 6.3,
+          "runtimeDeltaM": 6.2,
+          "maxGradePct": 3.5,
+          "maxGradeAtT": 0.075
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mild spiral banking on T1–T2"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5069.4,
+          "boxS": 5340.5,
+          "exitS": 244,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.014,
+            "tB": 0.096,
+            "distM": 49.9,
+            "dyM": 0.8,
+            "sumWidthM": 15.2,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "sg-2008",
+      "name": "Marina Bay",
+      "country": "Singapore",
+      "city": "Singapore",
+      "severity": "P1",
+      "defects": [
+        "P1_RAW_WINDING_REVERSED",
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_META_LENGTH_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2026 19-turn layout (no Bay Grandstand chicane)",
+        "metaLengthKm": 4.94,
+        "officialLengthKm": 4.927,
+        "metaVsOfficialDeltaM": 13,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          103.859,
+          1.291
+        ],
+        "meanLonLat": [
+          103.85796,
+          1.29067
+        ],
+        "centroidOffsetM": 121.5,
+        "cosLat": 0.999746,
+        "scaleFactor": 0.9995,
+        "rawMinElevM": 5.6,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 352.5,
+        "spanXM": 1431.5,
+        "spanZM": 921.7
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 115,
+          "avgPointSpacingM": 43,
+          "rawPerimeterKm": 4.943,
+          "runtimeLengthKm": 4.911,
+          "scaleFactor": 0.9995,
+          "seamGapM": 4.4,
+          "silhouetteNote": "Authentic 19-turn silhouette (raw JSON wound backwards)"
+        },
+        "roadWidth": {
+          "venueArchetype": "street_circuit",
+          "minWidthM": 12.2,
+          "maxWidthM": 13.3,
+          "avgWidthM": 12.51,
+          "minLegalCorridorM": 13.9
+        },
+        "cornerRadii": {
+          "minRadiusM": 15.6,
+          "detectedOrAuthoredCorners": 5,
+          "officialCorners": 19,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": true,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 1,
+          "authoredTotal": 5,
+          "authoredIssues": [
+            {
+              "id": "T7_MEMORIAL",
+              "name": "Memorial",
+              "specDirection": -1,
+              "specStartT": 0.245,
+              "specApexT": 0.275,
+              "specEndT": 0.305,
+              "peakT": 0.263,
+              "trueDirection": 1,
+              "peakCurvature": -0.0061,
+              "peakRadiusM": 163.4,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T10_SLING",
+              "name": "Singapore Sling",
+              "specDirection": 1,
+              "specStartT": 0.39,
+              "specApexT": 0.425,
+              "specEndT": 0.46,
+              "peakT": 0.423,
+              "trueDirection": -1,
+              "peakCurvature": 0.0303,
+              "peakRadiusM": 33,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T13_ANDERSON_BRIDGE",
+              "name": "Anderson Hairpin",
+              "specDirection": -1,
+              "specStartT": 0.54,
+              "specApexT": 0.57,
+              "specEndT": 0.605,
+              "peakT": 0.54,
+              "trueDirection": 1,
+              "peakCurvature": -0.0553,
+              "peakRadiusM": 18.1,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T16_17_PROMENADE",
+              "name": "Promenade Complex",
+              "specDirection": 1,
+              "specStartT": 0.72,
+              "specApexT": 0.76,
+              "specEndT": 0.8,
+              "peakT": 0.757,
+              "trueDirection": -1,
+              "peakCurvature": 0.0103,
+              "peakRadiusM": 96.9,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 5.6,
+          "rawMaxM": 14.8,
+          "rawDeltaM": 9.2,
+          "metaDeltaM": 7,
+          "officialDeltaM": 7,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 9.3,
+          "runtimeDeltaM": 9.2,
+          "maxGradePct": 15.1,
+          "maxGradeAtT": 0.382
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 4.87,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat urban street camber"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "street_apron"
+          ],
+          "barrierTypes": [
+            "concrete_wall",
+            "tecpro"
+          ],
+          "minRunoffM": 1.97,
+          "maxRunoffM": 6.2,
+          "minBarrierClearM": 1.22,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 4478.8,
+          "boxS": 4837.3,
+          "exitS": 284.8,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.382,
+            "tB": 0.706,
+            "distM": 38.7,
+            "dyM": 0,
+            "sumWidthM": 12.2,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "ae-2009",
+      "name": "Yas Marina",
+      "country": "United Arab Emirates",
+      "city": "Abu Dhabi",
+      "severity": "P1",
+      "defects": [
+        "P1_MISSING_TUNNEL_GEOM",
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_CENTROID_OFFSET_HIGH"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2021+ revised layout (16 turns)",
+        "metaLengthKm": 5.281,
+        "officialLengthKm": 5.281,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          54.601,
+          24.471
+        ],
+        "meanLonLat": [
+          54.60559,
+          24.46935
+        ],
+        "centroidOffsetM": 499.5,
+        "cosLat": 0.910183,
+        "scaleFactor": 0.9978,
+        "rawMinElevM": 2.6,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 82.1,
+        "spanXM": 808.5,
+        "spanZM": 1711.8
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 132,
+          "avgPointSpacingM": 40.1,
+          "rawPerimeterKm": 5.293,
+          "runtimeLengthKm": 5.264,
+          "scaleFactor": 0.9978,
+          "seamGapM": 4.85,
+          "silhouetteNote": "Authentic Yas Marina 2021+ layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "desert_modern",
+          "minWidthM": 15,
+          "maxWidthM": 17.1,
+          "avgWidthM": 15.5,
+          "minLegalCorridorM": 16.7
+        },
+        "cornerRadii": {
+          "minRadiusM": 16.6,
+          "detectedOrAuthoredCorners": 5,
+          "officialCorners": 16,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 4,
+          "authoredTotal": 5,
+          "authoredIssues": [
+            {
+              "id": "T5_HAIRPIN",
+              "name": "North Hairpin",
+              "specDirection": -1,
+              "specStartT": 0.28,
+              "specApexT": 0.312,
+              "specEndT": 0.345,
+              "peakT": 0.286,
+              "trueDirection": 0,
+              "peakCurvature": -0.0005,
+              "peakRadiusM": 1983.9,
+              "status": "FLAT"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 2.6,
+          "rawMaxM": 12.4,
+          "rawDeltaM": 9.8,
+          "metaDeltaM": 10,
+          "officialDeltaM": 10,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 9.8,
+          "runtimeDeltaM": 9.7,
+          "maxGradePct": 4.5,
+          "maxGradeAtT": 0.096
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mild Marsa/T9 sweep camber (pit exit has tunnel)"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel",
+            "street_apron"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.8,
+          "minBarrierClearM": 1.22,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 4800.4,
+          "boxS": 5184.7,
+          "exitS": 305.3,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.588,
+            "tB": 0.776,
+            "distM": 62.1,
+            "dyM": 1.2,
+            "sumWidthM": 16.1,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": true,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "us-2012",
+      "name": "Circuit of the Americas",
+      "country": "United States",
+      "city": "Austin",
+      "severity": "P2",
+      "defects": [
+        "P2_AUTHORED_CORNER_DRIFT"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (20 turns)",
+        "metaLengthKm": 5.513,
+        "officialLengthKm": 5.513,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -97.633,
+          30.135
+        ],
+        "meanLonLat": [
+          -97.63474,
+          30.13521
+        ],
+        "centroidOffsetM": 169.3,
+        "cosLat": 0.864843,
+        "scaleFactor": 0.9988,
+        "rawMinElevM": 154.3,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 128.1,
+        "spanXM": 1828.6,
+        "spanZM": 1040.9
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 170,
+          "avgPointSpacingM": 32.5,
+          "rawPerimeterKm": 5.52,
+          "runtimeLengthKm": 5.498,
+          "scaleFactor": 0.9988,
+          "seamGapM": 4.85,
+          "silhouetteNote": "Authentic COTA layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 15.2,
+          "maxWidthM": 17.4,
+          "avgWidthM": 15.76,
+          "minLegalCorridorM": 16.9
+        },
+        "cornerRadii": {
+          "minRadiusM": 15.4,
+          "detectedOrAuthoredCorners": 6,
+          "officialCorners": 20,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 3,
+          "authoredTotal": 6,
+          "authoredIssues": [
+            {
+              "id": "T3_6_ESSES",
+              "name": "Maggotts-Style Esses",
+              "specDirection": 1,
+              "specStartT": 0.13,
+              "specApexT": 0.21,
+              "specEndT": 0.3,
+              "peakT": 0.254,
+              "trueDirection": -1,
+              "peakCurvature": 0.0284,
+              "peakRadiusM": 35.3,
+              "status": "DIR_FLIP"
+            },
+            {
+              "id": "T12_HAIRPIN",
+              "name": "T12 Heavy Braking",
+              "specDirection": -1,
+              "specStartT": 0.555,
+              "specApexT": 0.585,
+              "specEndT": 0.618,
+              "peakT": 0.555,
+              "trueDirection": 0,
+              "peakCurvature": -0.0003,
+              "peakRadiusM": 3168.8,
+              "status": "FLAT"
+            },
+            {
+              "id": "T16_18_CAROUSEL",
+              "name": "Multi-Apex Carousel",
+              "specDirection": 1,
+              "specStartT": 0.72,
+              "specApexT": 0.775,
+              "specEndT": 0.83,
+              "peakT": 0.722,
+              "trueDirection": -1,
+              "peakCurvature": 0.0597,
+              "peakRadiusM": 16.7,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 154.3,
+          "rawMaxM": 168.5,
+          "rawDeltaM": 14.1,
+          "metaDeltaM": 41,
+          "officialDeltaM": 41,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 14.2,
+          "runtimeDeltaM": 14.1,
+          "maxGradePct": 14.7,
+          "maxGradeAtT": 0.916
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.39,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Natural rolling camber"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 8,
+          "minBarrierClearM": 1.12,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5014.2,
+          "boxS": 5415.5,
+          "exitS": 318.9,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.69,
+            "tB": 0.748,
+            "distM": 69.1,
+            "dyM": 3.5,
+            "sumWidthM": 15.2,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 93,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "mx-1962",
+      "name": "Hermanos Rodríguez",
+      "country": "Mexico",
+      "city": "Mexico City",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP with Estadio GNP Seguros (17 turns)",
+        "metaLengthKm": 4.304,
+        "officialLengthKm": 4.304,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -99.091,
+          19.402
+        ],
+        "meanLonLat": [
+          -99.08972,
+          19.40272
+        ],
+        "centroidOffsetM": 156.3,
+        "cosLat": 0.943207,
+        "scaleFactor": 1.0004,
+        "rawMinElevM": 2228.6,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 98.1,
+        "spanXM": 1445.4,
+        "spanZM": 1035.9
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 100,
+          "avgPointSpacingM": 43,
+          "rawPerimeterKm": 4.302,
+          "runtimeLengthKm": 4.289,
+          "scaleFactor": 1.0004,
+          "seamGapM": 4.84,
+          "silhouetteNote": "Authentic Hermanos Rodríguez layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.68,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 14.3,
+          "detectedOrAuthoredCorners": 17,
+          "officialCorners": 17,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 2228.6,
+          "rawMaxM": 2232.8,
+          "rawDeltaM": 4.3,
+          "metaDeltaM": 5,
+          "officialDeltaM": 5,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 4.3,
+          "runtimeDeltaM": 4.2,
+          "maxGradePct": 2.7,
+          "maxGradeAtT": 0.895
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat high-altitude parkland"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 4009.8,
+          "boxS": 4224.3,
+          "exitS": 193,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.464,
+            "tB": 0.55,
+            "distM": 63,
+            "dyM": 0.4,
+            "sumWidthM": 15.1,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "az-2016",
+      "name": "Baku City Circuit",
+      "country": "Azerbaijan",
+      "city": "Baku",
+      "severity": "P0",
+      "defects": [
+        "P0_CARRIAGEWAY_OVERLAP",
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_SPARSE_SPLINE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (20 turns)",
+        "metaLengthKm": 6.003,
+        "officialLengthKm": 6.003,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          49.842,
+          40.369
+        ],
+        "meanLonLat": [
+          49.84076,
+          40.36894
+        ],
+        "centroidOffsetM": 105.6,
+        "cosLat": 0.76189,
+        "scaleFactor": 1.0028,
+        "rawMinElevM": -22.2,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 67.1,
+        "spanXM": 2062.6,
+        "spanZM": 1505.7
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 85,
+          "avgPointSpacingM": 70.4,
+          "rawPerimeterKm": 5.986,
+          "runtimeLengthKm": 5.958,
+          "scaleFactor": 1.0028,
+          "seamGapM": 5.78,
+          "silhouetteNote": "Authentic Baku layout (opposing straight clips at 10.3 m)"
+        },
+        "roadWidth": {
+          "venueArchetype": "street_circuit",
+          "minWidthM": 9.7,
+          "maxWidthM": 13.5,
+          "avgWidthM": 12.58,
+          "minLegalCorridorM": 11.5
+        },
+        "cornerRadii": {
+          "minRadiusM": 20.7,
+          "detectedOrAuthoredCorners": 5,
+          "officialCorners": 20,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 3,
+          "authoredTotal": 5,
+          "authoredIssues": [
+            {
+              "id": "T3_NINETY",
+              "name": "Turn 3",
+              "specDirection": -1,
+              "specStartT": 0.165,
+              "specApexT": 0.19,
+              "specEndT": 0.22,
+              "peakT": 0.218,
+              "trueDirection": 0,
+              "peakCurvature": 0.0006,
+              "peakRadiusM": 1663.4,
+              "status": "FLAT"
+            },
+            {
+              "id": "T16_STRAIGHT_ENTRY",
+              "name": "Turn 16 Flat-Out Launch",
+              "specDirection": -1,
+              "specStartT": 0.74,
+              "specApexT": 0.77,
+              "specEndT": 0.8,
+              "peakT": 0.761,
+              "trueDirection": 1,
+              "peakCurvature": -0.0152,
+              "peakRadiusM": 65.8,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": -22.2,
+          "rawMaxM": 5.2,
+          "rawDeltaM": 27.4,
+          "metaDeltaM": 27,
+          "officialDeltaM": 27,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 27.5,
+          "runtimeDeltaM": 27.4,
+          "maxGradePct": 10.7,
+          "maxGradeAtT": 0.661
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 2.6,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat street crown; uphill castle climb"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "street_apron"
+          ],
+          "barrierTypes": [
+            "concrete_wall",
+            "tecpro"
+          ],
+          "minRunoffM": 1.97,
+          "maxRunoffM": 6.2,
+          "minBarrierClearM": 1.1,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 5433.3,
+          "boxS": 5868.2,
+          "exitS": 345.5,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.35,
+            "tB": 0.81,
+            "distM": 10.3,
+            "dyM": 0.7,
+            "sumWidthM": 12.4,
+            "overlaps": true
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 93,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "sa-2021",
+      "name": "Jeddah Corniche",
+      "country": "Saudi Arabia",
+      "city": "Jeddah",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_CENTROID_OFFSET_HIGH",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (27 turns)",
+        "metaLengthKm": 6.174,
+        "officialLengthKm": 6.174,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          39.104,
+          21.632
+        ],
+        "meanLonLat": [
+          39.10273,
+          21.63894
+        ],
+        "centroidOffsetM": 782.8,
+        "cosLat": 0.929526,
+        "scaleFactor": 0.9964,
+        "rawMinElevM": 1.4,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 341.2,
+        "spanXM": 588.6,
+        "spanZM": 2735.1
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 151,
+          "avgPointSpacingM": 41,
+          "rawPerimeterKm": 6.196,
+          "runtimeLengthKm": 6.14,
+          "scaleFactor": 0.9964,
+          "seamGapM": 7.48,
+          "silhouetteNote": "Authentic Corniche ribbon"
+        },
+        "roadWidth": {
+          "venueArchetype": "desert_modern",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.77,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 24.8,
+          "detectedOrAuthoredCorners": 21,
+          "officialCorners": 27,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 1.4,
+          "rawMaxM": 3.6,
+          "rawDeltaM": 2.1,
+          "metaDeltaM": 4,
+          "officialDeltaM": 4,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 2.2,
+          "runtimeDeltaM": 2.1,
+          "maxGradePct": 1.3,
+          "maxGradeAtT": 0.073
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "12° banked Turn 13 hairpin missing"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 5741.2,
+          "boxS": 6048.2,
+          "exitS": 276.3,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.088,
+            "tB": 0.68,
+            "distM": 33.9,
+            "dyM": 0,
+            "sumWidthM": 14.9,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": true,
+          "sharedLandmarkBranch": true,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "qa-2004",
+      "name": "Lusail",
+      "country": "Qatar",
+      "city": "Lusail",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_SPARSE_SPLINE",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (16 turns)",
+        "metaLengthKm": 5.419,
+        "officialLengthKm": 5.419,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          51.454,
+          25.49
+        ],
+        "meanLonLat": [
+          51.4543,
+          25.49177
+        ],
+        "centroidOffsetM": 199.2,
+        "cosLat": 0.902647,
+        "scaleFactor": 0.9997,
+        "rawMinElevM": 10.3,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 331,
+        "spanXM": 1253.1,
+        "spanZM": 1468.4
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 106,
+          "avgPointSpacingM": 51.1,
+          "rawPerimeterKm": 5.421,
+          "runtimeLengthKm": 5.391,
+          "scaleFactor": 0.9997,
+          "seamGapM": 4.35,
+          "silhouetteNote": "Authentic Lusail layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "desert_modern",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.77,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 29.6,
+          "detectedOrAuthoredCorners": 14,
+          "officialCorners": 16,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 10.3,
+          "rawMaxM": 14.1,
+          "rawDeltaM": 3.8,
+          "metaDeltaM": 6,
+          "officialDeltaM": 6,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 3.9,
+          "runtimeDeltaM": 3.8,
+          "maxGradePct": 1.8,
+          "maxGradeAtT": 0.354
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Standard flat desert camber"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5040.2,
+          "boxS": 5309.7,
+          "exitS": 242.6,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.338,
+            "tB": 0.378,
+            "distM": 87.7,
+            "dyM": 1.3,
+            "sumWidthM": 14.3,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "nl-1948",
+      "name": "Zandvoort",
+      "country": "Netherlands",
+      "city": "Zandvoort",
+      "severity": "P1",
+      "defects": [
+        "P2_AUTHORED_CORNER_DRIFT",
+        "P2_CENTROID_OFFSET_HIGH",
+        "P1_REAL_BANKING_MISSING"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2020+ banked GP (14 turns)",
+        "metaLengthKm": 4.259,
+        "officialLengthKm": 4.259,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          4.541,
+          52.389
+        ],
+        "meanLonLat": [
+          4.54555,
+          52.38768
+        ],
+        "centroidOffsetM": 341.6,
+        "cosLat": 0.610316,
+        "scaleFactor": 1.0008,
+        "rawMinElevM": 3.8,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 22.7,
+        "spanXM": 973.6,
+        "spanZM": 824
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 118,
+          "avgPointSpacingM": 36.1,
+          "rawPerimeterKm": 4.255,
+          "runtimeLengthKm": 4.227,
+          "scaleFactor": 1.0008,
+          "seamGapM": 5.51,
+          "silhouetteNote": "Authentic Zandvoort dune loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 13.7,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.04,
+          "minLegalCorridorM": 15.4
+        },
+        "cornerRadii": {
+          "minRadiusM": 19.5,
+          "detectedOrAuthoredCorners": 6,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": false,
+          "authoredMatches": 5,
+          "authoredTotal": 6,
+          "authoredIssues": [
+            {
+              "id": "T11_12_CHICANE",
+              "name": "Hans Ernst Chicane",
+              "specDirection": -1,
+              "specStartT": 0.69,
+              "specApexT": 0.725,
+              "specEndT": 0.76,
+              "peakT": 0.744,
+              "trueDirection": 1,
+              "peakCurvature": -0.0513,
+              "peakRadiusM": 19.5,
+              "status": "DIR_FLIP"
+            }
+          ]
+        },
+        "elevation": {
+          "rawMinM": 3.8,
+          "rawMaxM": 9.2,
+          "rawDeltaM": 5.4,
+          "metaDeltaM": 18,
+          "officialDeltaM": 18,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 5.5,
+          "runtimeDeltaM": 5.4,
+          "maxGradePct": 2.9,
+          "maxGradeAtT": 0.116
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.92,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "CRITICAL: 18° Hugenholtzbocht & 18–19° Arie Luyendykbocht missing (capped at 5.44°)"
+        },
+        "roadEdge": {
+          "designSource": "authored",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": false
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "combo",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": false
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "safer",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 1.87,
+          "invertedGravelSide": false
+        },
+        "pitLanes": {
+          "isFallbackPit": false,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 3855.3,
+          "boxS": 4163.9,
+          "exitS": 245.2,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.31,
+            "tB": 0.678,
+            "distM": 37.9,
+            "dyM": 0.1,
+            "sumWidthM": 13.7,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": true,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 100,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "us-2022",
+      "name": "Miami",
+      "country": "United States",
+      "city": "Miami",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_SPARSE_SPLINE",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (19 turns)",
+        "metaLengthKm": 5.412,
+        "officialLengthKm": 5.412,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -80.239,
+          25.958
+        ],
+        "meanLonLat": [
+          -80.23775,
+          25.95762
+        ],
+        "centroidOffsetM": 131.8,
+        "cosLat": 0.899118,
+        "scaleFactor": 0.9994,
+        "rawMinElevM": 0.3,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 121.7,
+        "spanXM": 1498,
+        "spanZM": 590.3
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 102,
+          "avgPointSpacingM": 53.1,
+          "rawPerimeterKm": 5.415,
+          "runtimeLengthKm": 5.367,
+          "scaleFactor": 0.9994,
+          "seamGapM": 5.27,
+          "silhouetteNote": "Authentic Hard Rock Stadium loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.76,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 19.3,
+          "detectedOrAuthoredCorners": 15,
+          "officialCorners": 19,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 0.3,
+          "rawMaxM": 3.1,
+          "rawDeltaM": 2.8,
+          "metaDeltaM": 4,
+          "officialDeltaM": 4,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 2.9,
+          "runtimeDeltaM": 2.8,
+          "maxGradePct": 0.7,
+          "maxGradeAtT": 0.554
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat parking-lot street crown"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5017.7,
+          "boxS": 5286.1,
+          "exitS": 241.5,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.822,
+            "tB": 0.948,
+            "distM": 29.1,
+            "dyM": 0.8,
+            "sumWidthM": 14.6,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "us-2023",
+      "name": "Las Vegas Strip",
+      "country": "United States",
+      "city": "Las Vegas",
+      "severity": "P0",
+      "defects": [
+        "P0_ELEVATION_SQUASHED",
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_SPARSE_SPLINE",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Current GP (17 turns)",
+        "metaLengthKm": 6.201,
+        "officialLengthKm": 6.201,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -115.168,
+          36.116
+        ],
+        "meanLonLat": [
+          -115.16576,
+          36.1165
+        ],
+        "centroidOffsetM": 208.9,
+        "cosLat": 0.80782,
+        "scaleFactor": 0.9968,
+        "rawMinElevM": 629.1,
+        "elevScaleApplied": 0.4499,
+        "sfBearingDeg": 41.8,
+        "spanXM": 1173.2,
+        "spanZM": 1942.6
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 99,
+          "avgPointSpacingM": 62.8,
+          "rawPerimeterKm": 6.221,
+          "runtimeLengthKm": 6.165,
+          "scaleFactor": 0.9968,
+          "seamGapM": 4.77,
+          "silhouetteNote": "Authentic Las Vegas Strip loop"
+        },
+        "roadWidth": {
+          "venueArchetype": "street_circuit",
+          "minWidthM": 11.8,
+          "maxWidthM": 12.5,
+          "avgWidthM": 11.95,
+          "minLegalCorridorM": 13.7
+        },
+        "cornerRadii": {
+          "minRadiusM": 23.6,
+          "detectedOrAuthoredCorners": 13,
+          "officialCorners": 17,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 629.1,
+          "rawMaxM": 646.9,
+          "rawDeltaM": 17.8,
+          "metaDeltaM": 8,
+          "officialDeltaM": 8,
+          "elevScaleApplied": 0.4499,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 8.1,
+          "runtimeDeltaM": 8,
+          "maxGradePct": 3.4,
+          "maxGradeAtT": 0.96
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat urban boulevard camber"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "street_apron"
+          ],
+          "barrierTypes": [
+            "concrete_wall",
+            "tecpro"
+          ],
+          "minRunoffM": 1.97,
+          "maxRunoffM": 2.4,
+          "minBarrierClearM": 1.97,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 5764.7,
+          "boxS": 6073,
+          "exitS": 277.4,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.006,
+            "tB": 0.046,
+            "distM": 114.8,
+            "dyM": 0.7,
+            "sumWidthM": 11.9,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 82,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "es-2026",
+      "name": "Madring",
+      "country": "Spain",
+      "city": "Madrid",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P1_FALSE_BRIDGE_MASK",
+        "P1_MISSING_TUNNEL_GEOM",
+        "P2_META_LENGTH_DRIFT",
+        "P1_REAL_BANKING_MISSING",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "2026 Madring official design (22 turns)",
+        "metaLengthKm": 5.474,
+        "officialLengthKm": 5.414,
+        "metaVsOfficialDeltaM": 60,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -3.62,
+          40.471
+        ],
+        "meanLonLat": [
+          -3.62147,
+          40.47283
+        ],
+        "centroidOffsetM": 238.2,
+        "cosLat": 0.760714,
+        "scaleFactor": 1.008,
+        "rawMinElevM": 674.2,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 260,
+        "spanXM": 1140.5,
+        "spanZM": 1824.5
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 115,
+          "avgPointSpacingM": 47.2,
+          "rawPerimeterKm": 5.43,
+          "runtimeLengthKm": 5.406,
+          "scaleFactor": 1.008,
+          "seamGapM": 4.31,
+          "silhouetteNote": "Authentic Madring IFEMA/Valdebebas shape"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.86,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 18.8,
+          "detectedOrAuthoredCorners": 26,
+          "officialCorners": 22,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 674.2,
+          "rawMaxM": 694.3,
+          "rawDeltaM": 20.1,
+          "metaDeltaM": 16,
+          "officialDeltaM": 16,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 20.2,
+          "runtimeDeltaM": 20.1,
+          "maxGradePct": 10.8,
+          "maxGradeAtT": 0.239
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "CRITICAL: ~13.5° La Monumental banking missing (capped at 5.44°)"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5054.7,
+          "boxS": 5325,
+          "exitS": 243.3,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 15,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.348,
+            "tB": 0.562,
+            "distM": 61.3,
+            "dyM": 6.9,
+            "sumWidthM": 15.2,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": true,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": true,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "lc-rise",
+      "name": "RISE Motordrome",
+      "country": "Rwanda",
+      "city": "Bugesera",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P1_FALSE_BRIDGE_MASK",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Preserved RISE Motordrome game layout",
+        "metaLengthKm": 5.895,
+        "officialLengthKm": 5.895,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          30.221,
+          -2.1712
+        ],
+        "meanLonLat": [
+          30.2199,
+          -2.17148
+        ],
+        "centroidOffsetM": 125.9,
+        "cosLat": 0.999282,
+        "scaleFactor": 1.0029,
+        "rawMinElevM": 8.4,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 282.8,
+        "spanXM": 1774,
+        "spanZM": 1053.8
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 180,
+          "avgPointSpacingM": 32.7,
+          "rawPerimeterKm": 5.878,
+          "runtimeLengthKm": 5.841,
+          "scaleFactor": 1.0029,
+          "seamGapM": 5.71,
+          "silhouetteNote": "Authentic preserved game layout"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.77,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 25.3,
+          "detectedOrAuthoredCorners": 17,
+          "officialCorners": null,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 8.4,
+          "rawMaxM": 85.9,
+          "rawDeltaM": 77.5,
+          "metaDeltaM": 78,
+          "officialDeltaM": 78,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.2,
+          "runtimeMaxM": 77.4,
+          "runtimeDeltaM": 77.2,
+          "maxGradePct": 17.4,
+          "maxGradeAtT": 0.938
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Game-authored / procedural banking (no real layout)"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 5461.2,
+          "boxS": 5753.3,
+          "exitS": 262.8,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 2,
+          "bridgeMaskFalsePositive": true,
+          "closestNonAdjacentPass": {
+            "tA": 0.47,
+            "tB": 0.51,
+            "distM": 82.2,
+            "dyM": 4.5,
+            "sumWidthM": 14.3,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "us-watkins",
+      "name": "Watkins Glen International",
+      "country": "United States",
+      "city": "Watkins Glen",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_META_LENGTH_DRIFT",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Full Grand Prix Boot (11 turns)",
+        "metaLengthKm": 5.43,
+        "officialLengthKm": 5.42,
+        "metaVsOfficialDeltaM": 10,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -76.927,
+          42.337
+        ],
+        "meanLonLat": [
+          -76.92732,
+          42.33643
+        ],
+        "centroidOffsetM": 68.7,
+        "cosLat": 0.739203,
+        "scaleFactor": 0.9921,
+        "rawMinElevM": 5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 4.9,
+        "spanXM": 701.2,
+        "spanZM": 1745.8
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 180,
+          "avgPointSpacingM": 30.4,
+          "rawPerimeterKm": 5.473,
+          "runtimeLengthKm": 5.397,
+          "scaleFactor": 0.9921,
+          "seamGapM": 5.28,
+          "silhouetteNote": "Authentic Watkins Glen Boot silhouette"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.77,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 41.6,
+          "detectedOrAuthoredCorners": 14,
+          "officialCorners": 11,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 5,
+          "rawMaxM": 49.5,
+          "rawDeltaM": 44.5,
+          "metaDeltaM": 42,
+          "officialDeltaM": 42,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.2,
+          "runtimeMaxM": 44.6,
+          "runtimeDeltaM": 44.4,
+          "maxGradePct": 10.4,
+          "maxGradeAtT": 0.159
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mild Finger Lakes cambers"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 5046.1,
+          "boxS": 5315.9,
+          "exitS": 242.9,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.51,
+            "tB": 0.788,
+            "distM": 111.7,
+            "dyM": 7.7,
+            "sumWidthM": 15.8,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "de-norisring",
+      "name": "Norisring",
+      "country": "Germany",
+      "city": "Nuremberg",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_TIGHT_RADIUS",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "DTM / Street configuration (4–8 segments)",
+        "metaLengthKm": 2.3,
+        "officialLengthKm": 2.3,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          11.124,
+          49.431
+        ],
+        "meanLonLat": [
+          11.12392,
+          49.43085
+        ],
+        "centroidOffsetM": 17.4,
+        "cosLat": 0.650365,
+        "scaleFactor": 1.0726,
+        "rawMinElevM": 5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 90.4,
+        "spanXM": 1050.6,
+        "spanZM": 213.3
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 80,
+          "avgPointSpacingM": 26.8,
+          "rawPerimeterKm": 2.144,
+          "runtimeLengthKm": 2.264,
+          "scaleFactor": 1.0726,
+          "seamGapM": 2.21,
+          "silhouetteNote": "Authentic Dutzendteich street rectangle (stretched +7.3%)"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.65,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 9.2,
+          "detectedOrAuthoredCorners": 8,
+          "officialCorners": 4,
+          "tightRadiusWarning": true
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": false,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 5,
+          "rawMaxM": 5.5,
+          "rawDeltaM": 0.5,
+          "metaDeltaM": 8,
+          "officialDeltaM": 8,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 0.6,
+          "runtimeDeltaM": 0.5,
+          "maxGradePct": 0.6,
+          "maxGradeAtT": 0.07
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat urban street road"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 2116.9,
+          "boxS": 2230.1,
+          "exitS": 101.9,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.058,
+            "tB": 0.392,
+            "distM": 22.1,
+            "dyM": 0,
+            "sumWidthM": 14.7,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": [
+            "TIGHT_RADIUS"
+          ]
+        }
+      }
+    },
+    {
+      "id": "us-roadamerica",
+      "name": "Road America",
+      "country": "United States",
+      "city": "Elkhart Lake",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Full Road Course (14 turns)",
+        "metaLengthKm": 6.515,
+        "officialLengthKm": 6.515,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -87.992,
+          43.798
+        ],
+        "meanLonLat": [
+          -87.991,
+          43.79815
+        ],
+        "centroidOffsetM": 82.1,
+        "cosLat": 0.721783,
+        "scaleFactor": 1.0104,
+        "rawMinElevM": 5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 180.4,
+        "spanXM": 1074.4,
+        "spanZM": 1536.6
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 180,
+          "avgPointSpacingM": 35.8,
+          "rawPerimeterKm": 6.448,
+          "runtimeLengthKm": 6.473,
+          "scaleFactor": 1.0104,
+          "seamGapM": 6.35,
+          "silhouetteNote": "Authentic Elkhart Lake silhouette"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.64,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 39.6,
+          "detectedOrAuthoredCorners": 12,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 5,
+          "rawMaxM": 58.6,
+          "rawDeltaM": 53.6,
+          "metaDeltaM": 53,
+          "officialDeltaM": 53,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 53.7,
+          "runtimeDeltaM": 53.6,
+          "maxGradePct": 11.6,
+          "maxGradeAtT": 0.946
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Natural moraine cambers"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "left",
+          "nodeCount": 5,
+          "entryS": 6052.3,
+          "boxS": 6375.9,
+          "exitS": 291.3,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.338,
+            "tB": 0.378,
+            "distM": 182.8,
+            "dyM": 1.7,
+            "sumWidthM": 14.3,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "es-valencia",
+      "name": "Valencia Ricardo Tormo",
+      "country": "Spain",
+      "city": "Cheste",
+      "severity": "P0",
+      "defects": [
+        "P0_WRONG_SPLINE_SCALE",
+        "P0_FLAT_ELEVATION",
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P1_RAW_WINDING_REVERSED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "Circuit Ricardo Tormo GP (14 turns)",
+        "metaLengthKm": 4.005,
+        "officialLengthKm": 4.005,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Counter-clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -0.629,
+          39.486
+        ],
+        "meanLonLat": [
+          -0.62905,
+          39.48585
+        ],
+        "centroidOffsetM": 16.7,
+        "cosLat": 0.771782,
+        "scaleFactor": 0.7456,
+        "rawMinElevM": 5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 152.6,
+        "spanXM": 1413.4,
+        "spanZM": 674.8
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 180,
+          "avgPointSpacingM": 29.8,
+          "rawPerimeterKm": 5.372,
+          "runtimeLengthKm": 3.948,
+          "scaleFactor": 0.7456,
+          "seamGapM": 4.03,
+          "silhouetteNote": "CRITICAL: WRONG/MANGLED SPLINE (5.372 km raw vs 4.005 km, 27 corners, 0 m flat, reversed)"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.86,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 14.1,
+          "detectedOrAuthoredCorners": 27,
+          "officialCorners": 14,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": false,
+          "wasReversedByWorker": true,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 5,
+          "rawMaxM": 5,
+          "rawDeltaM": 0,
+          "metaDeltaM": 24,
+          "officialDeltaM": 24,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 0.1,
+          "runtimeDeltaM": 0,
+          "maxGradePct": 0,
+          "maxGradeAtT": 0
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Mild stadium bowl cambers"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 3691.7,
+          "boxS": 3889.1,
+          "exitS": 177.7,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.102,
+            "tB": 0.34,
+            "distM": 45.6,
+            "dyM": 0,
+            "sumWidthM": 15,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "fr-lemans82",
+      "name": "Circuit de la Sarthe '82",
+      "country": "France",
+      "city": "Le Mans",
+      "severity": "P1",
+      "defects": [
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_META_LENGTH_DRIFT",
+        "P2_SPARSE_SPLINE",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "1982 historical (no Mulsanne chicanes)",
+        "metaLengthKm": 13.6,
+        "officialLengthKm": 13.626,
+        "metaVsOfficialDeltaM": -26,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          0.208,
+          47.937
+        ],
+        "meanLonLat": [
+          0.20721,
+          47.93583
+        ],
+        "centroidOffsetM": 142.7,
+        "cosLat": 0.669962,
+        "scaleFactor": 0.997,
+        "rawMinElevM": 5,
+        "elevScaleApplied": 1,
+        "sfBearingDeg": 358.9,
+        "spanXM": 2748.2,
+        "spanZM": 5406.4
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 180,
+          "avgPointSpacingM": 75.8,
+          "rawPerimeterKm": 13.641,
+          "runtimeLengthKm": 13.5,
+          "scaleFactor": 0.997,
+          "seamGapM": 13.48,
+          "silhouetteNote": "Authentic 1982 unbroken Mulsanne silhouette (sparse 75.8 m/pt)"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.45,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 49.4,
+          "detectedOrAuthoredCorners": 13,
+          "officialCorners": 38,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 5,
+          "rawMaxM": 43.1,
+          "rawDeltaM": 38.1,
+          "metaDeltaM": 36,
+          "officialDeltaM": 36,
+          "elevScaleApplied": 1,
+          "runtimeMinM": 0.3,
+          "runtimeMaxM": 37.9,
+          "runtimeDeltaM": 37.6,
+          "maxGradePct": 6.3,
+          "maxGradeAtT": 0.088
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.23,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Crown public highway roads"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 12622.7,
+          "boxS": 13297.7,
+          "exitS": 607.5,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.552,
+            "tB": 0.592,
+            "distM": 345.9,
+            "dyM": 0.1,
+            "sumWidthM": 14.3,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": []
+        }
+      }
+    },
+    {
+      "id": "gb-goodwood",
+      "name": "Goodwood Circuit",
+      "country": "United Kingdom",
+      "city": "Chichester",
+      "severity": "P0",
+      "defects": [
+        "P0_WRONG_SPLINE_SCALE",
+        "P0_ELEVATION_SQUASHED",
+        "P1_DERIVED_CURVATURE_SIGN_INVERTED",
+        "P2_SPAWN_BLOCKED",
+        "P2_FALLBACK_PIT_LANE"
+      ],
+      "versionValidation": {
+        "selectedVersion": "1948–66 historic airfield (with 1952 Chicane)",
+        "metaLengthKm": 3.809,
+        "officialLengthKm": 3.809,
+        "metaVsOfficialDeltaM": 0,
+        "metaDirection": "Clockwise",
+        "flagshipCoordsMatchRaw": null
+      },
+      "spatialAlignment": {
+        "centerLonLat": [
+          -0.758,
+          50.859
+        ],
+        "meanLonLat": [
+          -0.75789,
+          50.8581
+        ],
+        "centroidOffsetM": 100.9,
+        "cosLat": 0.631243,
+        "scaleFactor": 0.776,
+        "rawMinElevM": 5,
+        "elevScaleApplied": 0.1219,
+        "sfBearingDeg": 278.6,
+        "spanXM": 406.4,
+        "spanZM": 1488.4
+      },
+      "inspection13": {
+        "centreline": {
+          "rawPoints": 164,
+          "avgPointSpacingM": 29.9,
+          "rawPerimeterKm": 4.908,
+          "runtimeLengthKm": 3.78,
+          "scaleFactor": 0.776,
+          "seamGapM": 3.68,
+          "silhouetteNote": "CRITICAL: WRONG/MANGLED SPLINE (4.908 km raw vs 3.809 km, 406x1488 m skinny, 98.5 m hill)"
+        },
+        "roadWidth": {
+          "venueArchetype": "technical_parkland",
+          "minWidthM": 14.3,
+          "maxWidthM": 15.8,
+          "avgWidthM": 14.75,
+          "minLegalCorridorM": 16.2
+        },
+        "cornerRadii": {
+          "minRadiusM": 11,
+          "detectedOrAuthoredCorners": 18,
+          "officialCorners": 7,
+          "tightRadiusWarning": false
+        },
+        "cornerDirection": {
+          "rawWindingIsCW": true,
+          "metaDirectionIsCW": true,
+          "wasReversedByWorker": false,
+          "derivedCurbSignInverted": true,
+          "authoredMatches": 0,
+          "authoredTotal": 0,
+          "authoredIssues": []
+        },
+        "elevation": {
+          "rawMinM": 5,
+          "rawMaxM": 103.5,
+          "rawDeltaM": 98.5,
+          "metaDeltaM": 12,
+          "officialDeltaM": 12,
+          "elevScaleApplied": 0.1219,
+          "runtimeMinM": 0.1,
+          "runtimeMaxM": 12.1,
+          "runtimeDeltaM": 12,
+          "maxGradePct": 1.7,
+          "maxGradeAtT": 0.296
+        },
+        "banking": {
+          "maxSampleRightYBankDeg": 5.44,
+          "maxDesignCamberDeg": 0.69,
+          "sampleVsDesignMismatch": true,
+          "realBankingNote": "Flat WW2 perimeter airfield track"
+        },
+        "roadEdge": {
+          "designSource": "derived-curvature",
+          "usesSharedRibbonBuilder": true,
+          "invertedCurbRunoffSides": true
+        },
+        "kerbGeometry": {
+          "curbTypes": [
+            "bevelled",
+            "negative_exit",
+            "none",
+            "painted",
+            "positive_apex",
+            "sausage"
+          ],
+          "invertedLeftRight": true
+        },
+        "runoffAreas": {
+          "runoffTypes": [
+            "asphalt",
+            "gravel"
+          ],
+          "barrierTypes": [
+            "armco",
+            "tecpro"
+          ],
+          "minRunoffM": 2.62,
+          "maxRunoffM": 7.2,
+          "minBarrierClearM": 2.62,
+          "invertedGravelSide": true
+        },
+        "pitLanes": {
+          "isFallbackPit": true,
+          "pitSide": "right",
+          "nodeCount": 5,
+          "entryS": 3533.9,
+          "boxS": 3722.9,
+          "exitS": 170.1,
+          "speedLimitKmh": 80
+        },
+        "overpasses": {
+          "expectsOverpass": false,
+          "xzCrossings": [],
+          "bridgeMaskTriggeredSamples": 0,
+          "bridgeMaskFalsePositive": false,
+          "closestNonAdjacentPass": {
+            "tA": 0.866,
+            "tB": 0.906,
+            "distM": 70.4,
+            "dyM": 1,
+            "sumWidthM": 14.5,
+            "overlaps": false
+          }
+        },
+        "tunnels": {
+          "expectsTunnel": false,
+          "present": false,
+          "cornerId": null,
+          "startT": null,
+          "endT": null,
+          "lengthM": 0,
+          "yStartM": null,
+          "yEndM": null
+        },
+        "tracksideStructures": {
+          "hasAuthoredBlueprint": false,
+          "hasLandformProfile": false,
+          "hasLandmarkBranch": false,
+          "sharedLandmarkBranch": false,
+          "hasFlagshipTrackJson": false,
+          "hasFlagshipGlb": false,
+          "hasResearchDossier": true,
+          "criticScore": 89,
+          "validationValid": true,
+          "validationIssues": [
+            "SPAWN_BLOCKED"
+          ]
+        }
+      }
+    }
+  ]
+}

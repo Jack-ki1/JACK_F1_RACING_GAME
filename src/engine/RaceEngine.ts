@@ -87,6 +87,7 @@ export class RaceEngine {
   private initialCircuitTimer: number | null = null;
   private ffbMod: typeof import('../input/webHidFfb') | null = null;
   private prevFfbSteerRad = 0;
+  private readonly camForwardScratch = new THREE.Vector3();
 
   constructor(container: HTMLElement, callbacks: RaceEngineCallbacks) {
     this.callbacks = callbacks;
@@ -145,7 +146,7 @@ export class RaceEngine {
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     window.addEventListener('jackrace-ffb-connected', this.handleFfbConnected);
 
-    const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
+    const initialCircuit = CIRCUITS.find((c) => c.id === 'at-1969') ?? CIRCUITS[0];
     const startInitialCircuit = () => {
       if (this.disposed || this.initialCircuitStarted) return;
       this.initialCircuitStarted = true;
@@ -153,7 +154,7 @@ export class RaceEngine {
         clearTimeout(this.initialCircuitTimer);
         this.initialCircuitTimer = null;
       }
-      void this.selectCircuit(monza).then(() => {
+      void this.selectCircuit(initialCircuit).then(() => {
         if (!this.disposed && !this.device.isMobileOrTablet) {
           preloadVisibleGarageCars(this.raceConfig.carEra);
         }
@@ -225,7 +226,7 @@ export class RaceEngine {
     );
     this.audioService.setMuted(!audioOn);
     this.rendererHost.applyGraphicsSettings(next, this.device);
-    this.sceneService.skyRig.setShadowQuality('High');
+    this.sceneService.skyRig.setShadowQuality(next.graphicsQuality);
     this.sceneService.trackHandle?.setTrackDebugVisible(false);
     if (this.phase === 'menu') this.wakeMenuBackdrop();
   }
@@ -437,8 +438,8 @@ export class RaceEngine {
   public startRace(): void {
     this.audioService.unlock();
     if (!this.initialCircuitStarted) {
-      const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
-      void this.selectCircuit(monza);
+      const initialCircuit = CIRCUITS.find((c) => c.id === 'at-1969') ?? CIRCUITS[0];
+      void this.selectCircuit(initialCircuit);
     }
     if (this.raceConfig.mode === 'grandprix') {
       this.sceneService.rivalField.ensureGlbRivalsLoaded(
@@ -460,8 +461,8 @@ export class RaceEngine {
   public openMenu(): void {
     this.session.recordGarageWearFromSession(this.phase, this.raceConfig);
     if (!this.initialCircuitStarted) {
-      const monza = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
-      void this.selectCircuit(monza);
+      const initialCircuit = CIRCUITS.find((c) => c.id === 'at-1969') ?? CIRCUITS[0];
+      void this.selectCircuit(initialCircuit);
     }
     this.phase = 'menu';
     this.paused = false;
@@ -759,8 +760,10 @@ export class RaceEngine {
       }
 
       if (this.session.physics.barrierImpactStrength > 0.1) {
+        const wallLat = this.session.physics.vehicle?.lateralOffsetM ?? 0;
+        const wallSideBias = wallLat === 0 ? 0 : Math.sign(wallLat) * 0.72;
         this.cameraRig.addShake(this.session.physics.barrierImpactStrength * 0.45);
-        this.audioService.playImpact(this.session.physics.barrierImpactStrength);
+        this.audioService.playImpact(this.session.physics.barrierImpactStrength, wallSideBias);
         this.inputService.triggerRumble(
           Math.min(1, this.session.physics.barrierImpactStrength),
           Math.min(1, this.session.physics.barrierImpactStrength * 0.85),
@@ -822,6 +825,7 @@ export class RaceEngine {
 
       this.updateCamera(Math.min(dt, 0.05), timeSec);
 
+      this.rendererHost.camera.getWorldDirection(this.camForwardScratch);
       const audioLive = this.phase === 'racing' && !this.paused;
       this.audioService.syncFrame({
         nowMs: now,
@@ -846,6 +850,7 @@ export class RaceEngine {
         rivalsVisible: this.sceneService.rivalField.group.visible,
         rivalVehicles: this.sceneService.rivalField.getVehicles(),
         camPos: this.rendererHost.camera.position,
+        camForward: this.camForwardScratch,
         playerPos: this.session.physics.position,
         playerForward: this.session.physics.forward,
         particles: this.sceneService.particles,
@@ -874,6 +879,7 @@ export class RaceEngine {
     this.rendererHost.renderFrame({
       trackHandle: this.sceneService.trackHandle,
       wetness: wpRender.wetness,
+      rainIntensity: wpRender.rainIntensity,
       nightFactor: this.sceneService.skyRig.nightFactor,
       heatHaze,
       speedMs: this.session.physics.speedMs,

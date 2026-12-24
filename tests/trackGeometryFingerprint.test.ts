@@ -14,6 +14,7 @@ function createHeadlessTexturePack(): ProceduralTexturePack {
     asphaltMap: ct,
     asphaltNormalMap: ct,
     asphaltRoughnessMap: ct,
+    asphaltAoMap: ct,
     curbMap: ct,
     curbNormalMap: ct,
     curbRoughnessMap: ct,
@@ -23,6 +24,7 @@ function createHeadlessTexturePack(): ProceduralTexturePack {
     barrierMap: ct,
     barrierNormalMap: ct,
     tecproMap: ct,
+    tecproNormalMap: ct,
     catchFenceMap: ct,
     chevronMap: ct,
     paintedRunoffMap: ct,
@@ -44,6 +46,8 @@ function createHeadlessTexturePack(): ProceduralTexturePack {
     leafCardMap: ct,
     palmFrondMap: ct,
     carbonMap: ct,
+    carbonNormalMap: ct,
+    carbonRoughnessMap: ct,
     wheelSpokeMap: ct,
     wheelCoverMap: ct,
     brakeDiscMap: ct,
@@ -103,22 +107,22 @@ function summarizeScene(root: THREE.Group) {
   };
 }
 
-// Baseline updated after flat paved corners: grass starts outside the runoff, banking is a drainage crown.
+// Updated for Modules 03 (sausage kerbs/apex bollards) and 11-13 (stepped grandstand seats/handrails, outward-slanted Race Control tower + beacon, braced pit portals, upgraded Spa landmark).
 const EXPECTED_MONZA = {
-  meshCount: 801,
-  totalVertices: 503757,
-  boxMin: [-5079.62, -9.73, -5050],
-  boxMax: [5421.67, 60.11, 5451.3],
+  meshCount: 516,
+  totalVertices: 436737,
+  boxMin: [-5079.62, -10.54, -5050],
+  boxMax: [5421.67, 310.16, 5451.3],
   firstThreeMeshes: [
-    { verts: 32761, min: [-1096.58, -6.9, -1066.96], max: [1438.63, 15.64, 1468.26] },
-    { verts: 5310, min: [-2156.58, -9.73, -2126.96], max: [2498.63, 33.73, 2528.26] },
-    { verts: 3190, min: [-5079.62, -9.53, -5050], max: [5421.67, 60.11, 5451.3] },
+    { verts: 32761, min: [-1096.58, -6.25, -1066.96], max: [1438.63, 34.56, 1468.26] },
+    { verts: 5310, min: [-2156.58, -6.6, -2126.96], max: [2498.63, 150.82, 2528.26] },
+    { verts: 3190, min: [-5079.62, -10.54, -5050], max: [5421.67, 310.16, 5451.3] },
   ],
 };
 
 const EXPECTED_SPA = {
-  meshCount: 1182,
-  totalVertices: 632938,
+  meshCount: 754,
+  totalVertices: 504883,
   boxMin: [-5006.78, -39.54, -5254.98],
   boxMax: [4993.73, 830.08, 4745.53],
   firstThreeMeshes: [

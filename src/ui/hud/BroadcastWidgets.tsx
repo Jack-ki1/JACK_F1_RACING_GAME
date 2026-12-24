@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flag, Flame, ShieldAlert, Zap } from 'lucide-react';
+import { Flag, Flame, Zap } from 'lucide-react';
 import { formatLapTime } from '../../persistence/lapStore';
 import {
   DriverStanding,
@@ -36,14 +36,29 @@ function sectorColorCls(delta: SectorDeltaColor): string {
 export function CompoundBadge({
   compound,
   colorBlind = false,
+  size = 'sm',
 }: {
   compound: TireCompound;
   colorBlind?: boolean;
+  size?: 'sm' | 'lg';
 }) {
   const color =
     compound === 'Soft' ? '#ef4444' : compound === 'Medium' ? '#eab308' : '#f8fafc';
   const letter = compound === 'Soft' ? 'S' : compound === 'Medium' ? 'M' : 'H';
   const shape = compound === 'Soft' ? 'rounded-full' : compound === 'Medium' ? 'rounded-xs' : 'rotate-45 rounded-none';
+  if (size === 'lg') {
+    return (
+      <span
+        className={`inline-flex items-center justify-center w-6 h-6 bg-[#0a0e16] font-mono-tabular text-[11px] font-bold shrink-0 ${
+          colorBlind ? shape : 'rounded-full'
+        }`}
+        style={{ border: `2.5px solid ${color}`, color }}
+        title={`Compound: ${compound}`}
+      >
+        <span className={colorBlind && compound === 'Hard' ? '-rotate-45' : ''}>{letter}</span>
+      </span>
+    );
+  }
   return (
     <span
       className="inline-flex items-center gap-1 font-mono-tabular text-[10px] font-bold"
@@ -79,9 +94,8 @@ export const BattleIndicatorWidget: React.FC = () => {
 export const FlagBannerWidget: React.FC<{ colorBlind?: boolean }> = ({ colorBlind = false }) => {
   const flagState = useHudSelector((t) => t.flagState);
   const pitOpen = useHudSelector((t) => t.pitLaneOpen ?? true);
-  const dtPending = useHudSelector((t) => t.driveThroughPending ?? false);
 
-  if (flagState === 'GREEN' && !dtPending && pitOpen) return null;
+  if (flagState === 'GREEN' && pitOpen) return null;
 
   const badgeText: Record<RaceFlagState, string> = {
     GREEN: 'GREEN TRACK',
@@ -102,12 +116,6 @@ export const FlagBannerWidget: React.FC<{ colorBlind?: boolean }> = ({ colorBlin
           {!pitOpen && <span className="ml-1 px-1.5 py-0.2 rounded bg-red-700 text-white text-[9.5px]">PIT CLOSED</span>}
         </span>
       )}
-      {dtPending && (
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red-700 text-white border border-red-300 text-[11px] font-bold tracking-wider shadow-lg">
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>DRIVE-THROUGH PENALTY — BOX</span>
-        </span>
-      )}
     </div>
   );
 };
@@ -126,27 +134,27 @@ export const DeltaBarWidget: React.FC<{ sectors: [SectorState, SectorState, Sect
 
   return (
     <div className="pointer-events-none flex flex-col items-center gap-1">
-      <div className="w-[168px] h-[5px] rounded-full bg-white/15 relative overflow-hidden">
+      <div className="w-[178px] h-[5px] rounded-full bg-[#0a0e16]/85 border border-white/12 relative overflow-hidden">
         <div
           className={`absolute top-0 bottom-0 transition-all duration-150 ${
-            deltaMs === null ? 'bg-white/35' : ahead ? 'bg-emerald-400' : 'bg-rose-500'
+            deltaMs === null ? 'bg-white/30' : ahead ? 'bg-emerald-400' : 'bg-rose-500'
           }`}
           style={{
             left: ahead ? `${50 - fillPct}%` : '50%',
             width: `${Math.max(2, fillPct)}%`,
           }}
         />
-        <span className="absolute left-1/2 top-0 bottom-0 w-px bg-white/60" />
+        <span className="absolute left-1/2 top-0 bottom-0 w-px bg-white/70" />
       </div>
       <div className="flex items-center gap-1">
         {sectors.map((sec, idx) => (
           <span
             key={idx}
-            className={`px-1.5 py-0.5 rounded border text-[9.5px] font-mono-tabular font-semibold ${sectorColorCls(
+            className={`min-w-[54px] text-center px-2 py-0.5 rounded-md border text-[9.5px] font-mono-tabular font-bold tracking-tight ${sectorColorCls(
               sec.delta
             )}`}
           >
-            S{idx + 1} {sec.timeMs ? (sec.timeMs / 1000).toFixed(1) : '–'}
+            S{idx + 1} {sec.timeMs ? (sec.timeMs / 1000).toFixed(2) : '–'}
           </span>
         ))}
       </div>
@@ -156,47 +164,46 @@ export const DeltaBarWidget: React.FC<{ sectors: [SectorState, SectorState, Sect
 
 export const TimingTowerWidget: React.FC<{
   settings: GameSettings;
-}> = ({ settings }) => {
+}> = () => {
   const standings: DriverStanding[] = useHudSelector((t) => t.standings);
   const raceMode = useHudSelector((t) => t.raceMode);
-  const playerCompound = useHudSelector((t) => t.tireCompound);
   const raceStarted = useHudSelector((t) => t.raceStarted);
 
   if (raceMode !== 'grandprix' || !raceStarted || standings.length === 0) return null;
 
   return (
-    <div className="pointer-events-none hidden lg:flex flex-col w-[212px] rounded-xl bg-[#090d16]/90 border border-white/14 p-2 text-white shadow-xl">
-      <div className="flex items-center justify-between px-1.5 pb-1 mb-1 border-b border-white/12 text-[9.5px] font-bold tracking-[0.14em] text-white/65 uppercase">
+    <div className="pointer-events-none hidden lg:flex flex-col w-[218px] rounded-xl overflow-hidden bg-[#080c14]/90 border border-white/14 border-t-amber-400/70 text-white shadow-2xl">
+      <div className="flex items-center justify-between px-2.5 py-1.5 bg-white/[0.04] border-b border-white/10 text-[9.5px] font-bold tracking-[0.16em] text-amber-400 uppercase">
         <span>TIMING TOWER</span>
-        <span>GAP</span>
+        <span className="text-white/55">GAP</span>
       </div>
-      <div className="space-y-0.5">
+      <div className="p-1.5 space-y-0.5">
         {standings.slice(0, 11).map((row) => (
           <div
             key={row.id}
-            className={`flex items-center justify-between px-1.5 py-0.5 rounded-md text-[11px] font-mono-tabular ${
-              row.isPlayer ? 'bg-white/18 font-bold text-white' : 'text-white/88'
+            className={`flex items-center justify-between px-1.5 py-[3px] rounded-md text-[11px] font-mono-tabular ${
+              row.isPlayer
+                ? 'bg-amber-400/18 border-l-2 border-l-amber-400 font-bold text-white'
+                : 'text-white/85'
             }`}
           >
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="w-4 text-right text-white/60">{row.position}</span>
-              <span className="w-1 h-3 rounded-xs shrink-0" style={{ backgroundColor: row.color }} />
-              <span className="truncate max-w-[78px]">{row.isPlayer ? 'YOU' : row.name.slice(0, 8).toUpperCase()}</span>
+              <span className={`w-4 text-right ${row.isPlayer ? 'text-amber-300' : 'text-white/55'}`}>
+                {row.position}
+              </span>
+              <span className="w-1 h-3 rounded-[1px] shrink-0" style={{ backgroundColor: row.color }} />
+              <span className="truncate max-w-[78px] tracking-wide">
+                {row.isPlayer ? 'YOU' : row.name.slice(0, 3).toUpperCase()}
+              </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              {row.isPlayer && (
-                <CompoundBadge
-                  compound={playerCompound}
-                  colorBlind={Boolean(settings.colorBlindFlags)}
-                />
-              )}
               {row.pitting ? (
-                <span className="px-1 rounded bg-amber-400 text-[#111827] text-[9px] font-bold">
+                <span className="px-1 rounded bg-amber-400 text-[#0a0e16] text-[9px] font-bold">
                   PIT
                 </span>
               ) : (
-                <span className="text-[10.5px] text-white/80">
-                  {row.position === 1 ? 'LDR' : `+${row.gapSeconds.toFixed(1)}`}
+                <span className={`min-w-[46px] text-right text-[10.5px] ${row.position === 1 ? 'text-amber-300 font-bold' : 'text-white/80'}`}>
+                  {row.position === 1 ? 'LDR' : `+${row.gapSeconds.toFixed(2)}`}
                 </span>
               )}
             </div>

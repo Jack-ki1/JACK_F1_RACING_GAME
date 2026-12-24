@@ -63,7 +63,7 @@ test('P2-8 severe collision deploys Safety Car, closes pit briefly, opens pit, a
   assert.equal(s0.flagState, 'SC');
   assert.equal(s0.newPenaltySec, 5);
   assert.equal(director.pitLaneOpen, false);
-  assert.ok(s0.radioFired !== null);
+  assert.equal(s0.radioFired, null);
 
   // Advance 3 seconds -> pit lane reopens
   for (let i = 1; i <= Math.ceil(3.0 / FIXED_DT); i++) {
@@ -101,8 +101,8 @@ test('P2-8 severe collision deploys Safety Car, closes pit briefly, opens pit, a
     weather: 'Dry',
     trackLengthM: track.totalLength,
   });
-  assert.equal(secondOffence.driveThroughIssued, true);
-  assert.equal(director.driveThroughPending, true);
+  assert.equal(secondOffence.driveThroughIssued, false);
+  assert.equal(director.driveThroughPending, false);
 
   // Advance until Safety Car timer expires -> clean restart to GREEN
   let restartedGreen = false;

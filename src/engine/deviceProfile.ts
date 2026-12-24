@@ -163,12 +163,22 @@ export function subscribeDeviceProfile(listener: (p: DeviceProfile) => void): ()
 }
 
 export function getRecommendedPixelRatio(
-  _quality: GraphicsQuality,
+  quality: GraphicsQuality,
   isSoftwareGl: boolean,
   profile = getDeviceProfile()
 ): number {
   if (isSoftwareGl) return 1;
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+  if (quality === 'Performance') {
+    if (profile.isMobilePhone) return Math.min(dpr, 1.0);
+    if (profile.isTablet) return Math.min(dpr, 1.15);
+    return Math.min(dpr, 1.25);
+  }
+  if (quality === 'Auto') {
+    if (profile.isMobilePhone) return Math.min(dpr, 1.35);
+    if (profile.isTablet) return Math.min(dpr, 1.65);
+    return Math.min(dpr, 1.75);
+  }
   if (profile.isMobilePhone) return Math.min(dpr, 1.55);
   if (profile.isTablet) return Math.min(dpr, 1.85);
   return Math.min(dpr, 2);
@@ -187,11 +197,12 @@ export function shouldUseAntialias(
 }
 
 export function shouldEnableShadows(
-  _quality: GraphicsQuality,
+  quality: GraphicsQuality,
   isSoftwareGl: boolean,
   profile = getDeviceProfile()
 ): boolean {
   if (isSoftwareGl) return false;
+  if (quality === 'Performance' && profile.isMobilePhone) return false;
   return Boolean(profile);
 }
 

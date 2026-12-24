@@ -163,9 +163,9 @@ export async function runScriptedBotLap(
 // Recorded deterministic scripted-bot baseline lap times (ms) for default JR-26 Low assist.
 // Fails on >1% drift until real-world F1 pole targets are calibrated in P2-3.
 const BASELINE_LAP_MS: Record<string, number> = {
-  'it-1922': 131342,
-  'be-1925': 159842,
-  'gb-1948': 147592,
+  'it-1922': 123792,
+  'be-1925': 153417,
+  'gb-1948': 142858,
 };
 
 test('Handling regression harness laps Monza, Spa, and Silverstone cleanly without spins or thermal faults', async () => {

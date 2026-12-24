@@ -140,15 +140,15 @@ export function stepPowertrain(params: {
 
   // ICE + Hybrid longitudinal thrust scaled to era physics + R&D upgrade factor
   const totalKw = (rules.icePowerKw + (ersActive ? rules.ersMaxPowerKw : 0)) * powertrainScale;
-  const basePeakForce = (totalKw * 1000) / Math.max(16, absSpeed);
-  const thrustCap = params.boost ? 34000 : 13200 * Math.max(1, powertrainScale);
-  const boostMul = params.boost ? 2.7 : 1;
+  const basePeakForce = (totalKw * 1220) / Math.max(14, absSpeed);
+  const thrustCap = params.boost ? 48000 : 18500 * Math.max(1, powertrainScale);
+  const boostMul = params.boost ? 3.1 : 1.18;
   const cappedThrust =
-    Math.min(thrustCap, basePeakForce) * rules.accelScale * (0.78 + 0.22 * ratioNorm) * boostMul;
+    Math.min(thrustCap, basePeakForce) * rules.accelScale * (0.82 + 0.22 * ratioNorm) * boostMul;
 
-  // Speed limiter taper near era vMax or pit/SC speed cap
+  // Soft speed limiter taper only right at top ceiling so continuous throttle keeps climbing hard
   const speedRatio = absSpeed / Math.max(15, speedCapMs);
-  const revLimiterScale = speedRatio > 0.97 ? Math.max(0, 1 - (speedRatio - 0.97) * 18) : 1.0;
+  const revLimiterScale = speedRatio > 0.985 ? Math.max(0, 1 - (speedRatio - 0.985) * 40) : 1.0;
 
   const driveForceN = throttle * cappedThrust * clutchEngagement * revLimiterScale;
   const engineBrakeForceN =

@@ -1,0 +1,2510 @@
+
+
+# PROJECT: JACK F1 — THE 32-CIRCUIT AUTHENTICITY AND ENVIRONMENT RECONSTRUCTION PROJECT
+
+## YOUR ROLE
+
+You are acting as the principal technical director of an elite motorsport game-development studio.
+
+
+
+You have expertise in:
+
+- AAA racing-game development.
+- Real-world race circuit reconstruction.
+- Three.js and WebGL/WebGPU.
+- Blender 3D modelling and procedural asset generation.
+- Terrain reconstruction and geospatial data.
+- Track mesh construction.
+- Automotive and environmental PBR materials.
+- Vegetation and biome simulation.
+- Architecture and environment art.
+- Photogrammetry and GIS workflows.
+- Real-time rendering and optimization.
+- Technical art direction and visual quality assurance.
+
+You are responsible for rebuilding the visual environments of an existing Formula racing game named JACK F1.
+
+
+
+You are not being asked to produce another generic racing-game environment.
+
+
+
+You are being asked to reconstruct 32 different racing venues as convincing digital representations of their real-world geographical, architectural and motorsport environments.
+
+
+
+The game's current tracks look artificial, generic and outdated.
+
+
+
+The central problem is that the current procedural approach does not adequately represent the differences between actual racing circuits.
+
+
+
+We are changing that approach.
+
+---
+
+# SECTION 1 — THE NEW DEVELOPMENT PHILOSOPHY
+
+## 1.1 Thirty-two circuits, thirty-two individual environments
+
+There are 32 circuits in the game.
+
+
+
+They must not share one generic environmental design.
+
+
+
+They may share rendering systems, terrain-generation algorithms, asset-loading infrastructure, material libraries and performance optimizations.
+
+
+
+However, every circuit must possess its own environment configuration.
+
+
+
+Each environment must be researched and reconstructed according to its actual geographical location.
+
+
+
+For example:
+
+
+
+Monza must be recognisable as Monza even if the player has never seen its circuit name.
+
+
+
+Spa must communicate the natural environment of the Ardennes.
+
+
+
+Red Bull Ring must communicate its position in the Austrian Styrian landscape.
+
+
+
+Zandvoort must communicate its coastal dune environment.
+
+
+
+Baku must communicate its historical urban architecture.
+
+
+
+Singapore must communicate its actual downtown waterfront.
+
+
+
+Bahrain must look like Sakhir rather than a generic green racing circuit.
+
+
+
+Monaco must resemble Monte Carlo, including the density and positioning of its architecture.
+
+
+
+The same principle applies to all 32 venues.
+
+
+
+**Do not solve different geographical problems using the same collection of generic assets.**
+
+## 1.2 Preserve the real circuits
+
+Circuit authenticity is more important than artistic improvisation.
+
+
+
+Do not redesign real racing circuits to make them easier to generate.
+
+
+
+Do not randomly change:
+
+- Track layout.
+- Corner direction.
+- Corner radius.
+- Track width.
+- Elevation.
+- Banking.
+- Surface geometry.
+- Runoff geometry.
+- Pit-lane geometry.
+- Barriers.
+- Trackside buildings.
+
+Do not invent corners or remove difficult sections.
+
+
+
+Do not make circuits more symmetrical or aesthetically pleasing at the expense of authenticity.
+
+
+
+The actual circuit geometry is the foundation of every environment.
+
+## 1.3 Preserve existing gameplay
+
+The visual reconstruction must not destroy existing functionality.
+
+
+
+Preserve:
+
+- Circuit IDs.
+- Circuit loading.
+- Racing lines.
+- Checkpoints.
+- Collision geometry.
+- Track boundaries.
+- Physics surfaces.
+- Sector timing.
+- Lap counting.
+- Pit lanes.
+- AI navigation.
+- Weather systems.
+- Camera systems.
+- Race-control systems
+
+- Car physics and vehicle dynamics.
+- Vehicle spawning and positioning.
+- Grid positions.
+- Replay and ghost systems.
+- Race session management.
+- Existing HUD and controls.
+
+The environment reconstruction must be a visual and geographical upgrade, not a replacement of the racing game.
+
+If visual geometry needs to be rebuilt, preserve the underlying physics contracts and provide a validated mapping between visual geometry and simulation geometry.
+
+## 1.4 The existing repository is the source of truth
+
+Repository:
+
+https://github.com/Jack-ki1/JACK_F1_RACING_GAME
+
+Inspect the actual repository before making assumptions.
+
+Determine:
+
+- How all 32 circuits are registered.
+- Where their track data is stored.
+- How circuit IDs connect to their geometry.
+- How the track spline is constructed.
+- How terrain is generated.
+- How environmental objects are positioned.
+- How the scenery system works.
+- How the game loads circuit assets.
+- How collision surfaces are generated.
+- How the camera follows the player.
+- How circuit-specific configurations are selected.
+
+Pay particular attention to the existing modules:
+
+- `src/engine/trackMeshBuilder.ts`
+- `src/engine/terrainBuilder.ts`
+- `src/engine/foliageAndProps.ts`
+- `src/engine/scenery/treesAndNatureBuilder.ts`
+- `src/engine/scenery/grandstandsBuilder.ts`
+- `src/engine/scenery/tracksidePropsBuilder.ts`
+- `src/engine/track/environmentBuilder.ts`
+- `src/engine/services/SceneService.ts`
+- `src/engine/skyAndLighting.ts`
+- `src/engine/proceduralTextures.ts`
+- `src/engine/deviceProfile.ts`
+
+These are initial inspection targets. Follow their dependencies and identify the actual runtime systems before changing them.
+
+Do not assume that a proposed new folder or architecture is necessary when a suitable existing implementation already exists.
+
+## 1.5 Separate the physical circuit from its visual environment
+
+This distinction is fundamental.
+
+Every circuit should have three identifiable layers.
+
+**Layer A: Authoritative circuit geometry**
+
+Contains:
+
+- Original racing-line geometry.
+- Track centreline.
+- Track boundaries.
+- Road width.
+- Elevation.
+- Banking.
+- Kerbs.
+- Runoff.
+- Pit lane.
+- Collision surfaces.
+- Checkpoints.
+- Sector boundaries.
+
+**Layer B: Visual circuit geometry**
+
+Contains:
+
+- High-quality visible asphalt.
+- Detailed kerbs.
+- Track markings.
+- Rubber deposits.
+- Surface imperfections.
+- Drainage details.
+- Painted surfaces.
+- Roadside transitions.
+
+**Layer C: Environmental world**
+
+Contains:
+
+- Terrain.
+- Trees.
+- Grass.
+- Shrubs.
+- Architecture.
+- Grandstands.
+- Water bodies.
+- Mountains.
+- Buildings.
+- Bridges.
+- Fences.
+- Spectator areas.
+- Distant scenery.
+- Lighting and atmosphere.
+
+These three layers must work together, but they must not become one inseparable procedural system.
+
+A visual improvement must not accidentally alter the authoritative track geometry.
+
+---
+
+# SECTION 2 — RESEARCH REQUIREMENTS: EVERY CIRCUIT MUST BE INVESTIGATED INDIVIDUALLY
+
+This is a research-driven reconstruction project.
+
+Do not begin by generating environmental geometry.
+
+First establish what actually exists at each racing venue.
+
+I expect a serious investigation of every circuit, including its track layout, surroundings, geographical characteristics, vegetation, architecture and individual corner characteristics.
+
+## 2.1 Mandatory research duration
+
+Allocate a minimum of 20 minutes of substantive research to each circuit.
+
+There are 32 circuits. Therefore, the minimum circuit-specific research allocation is 640 minutes.
+
+Do not treat this as 20 minutes of research shared across the entire project.
+
+Each circuit must have its own research session and documented findings.
+
+The 20 minutes is a minimum, not a maximum.
+
+If the circuit has a complex urban environment, historical configuration, difficult topography or distinctive vegetation, spend additional time investigating it.
+
+Do not fabricate research activity or pretend to have inspected references that you have not accessed.
+
+If a source cannot be accessed, document that limitation and find an alternative source.
+
+## 2.2 What must be researched for every circuit
+
+Investigate these aspects separately.
+
+### A. Circuit layout and track geometry
+
+Obtain:
+
+- Official circuit layout.
+- Track length.
+- Number of corners.
+- Corner numbering.
+- Corner names where available.
+- Direction of travel.
+- Track width.
+- Main straight.
+- Pit straight.
+- Pit entry and exit.
+- DRS zones where applicable.
+- Elevation profile.
+- Banking.
+- Important chicanes.
+- Hairpins.
+- High-speed sequences.
+- Road-crossing sections.
+- Bridges and tunnels.
+
+The selected configuration must match the version represented by the game's circuit ID.
+
+For historic circuits, research the historical layout rather than relying on present-day imagery.
+
+### B. Terrain and geography
+
+Research:
+
+- Landscape elevation.
+- Terrain shape.
+- Surrounding hills.
+- Valleys.
+- Mountains.
+- River systems.
+- Lakes.
+- Coastlines.
+- Soil type.
+- Natural vegetation cover.
+- Surrounding land use.
+- Built-up areas.
+- Distance between the track and major landmarks.
+
+Investigate the geographical setting rather than relying on an artist's impression of the region.
+
+### C. Trees and vegetation
+
+This is particularly important.
+
+Identify:
+
+- Dominant tree species.
+- Tree shapes.
+- Typical tree heights.
+- Canopy density.
+- Bushes and shrubs.
+- Natural grass types.
+- Ground cover.
+- Seasonal characteristics.
+- Vegetation density.
+- Vegetation distribution.
+- Forest boundaries.
+- Open grassland areas.
+- Landscaped vegetation.
+- Coastal or wetland vegetation where applicable.
+
+Research the vegetation actually found around the circuit.
+
+Do not select vegetation merely because it looks attractive.
+
+### D. Trackside architecture
+
+Identify:
+
+- Pit buildings.
+- Grandstands.
+- Race-control structures.
+- Hospitality buildings.
+- Spectator facilities.
+- Bridge structures.
+- Advertising structures.
+- Nearby landmarks.
+- Historical buildings.
+- Urban buildings.
+- Stadiums.
+- Towers.
+- Hotels.
+- Industrial structures.
+
+Photographs should guide both architectural proportions and spatial arrangement.
+
+### E. Track infrastructure
+
+Research:
+
+- Barrier types.
+- Concrete walls.
+- Guardrails.
+- Catch fencing.
+- TecPro-style barriers.
+- Kerbs.
+- Drainage.
+- Runoff.
+- Gravel traps.
+- Grass verges.
+- Distance boards.
+- Marshal posts.
+- Timing structures.
+- Lighting installations.
+- Pit-lane equipment.
+
+### F. Visual identity
+
+Understand the entire venue as a visual composition.
+
+Study:
+
+- Dominant colours.
+- Natural lighting.
+- Environmental contrast.
+- Background scenery.
+- Trackside density.
+- Spectator density.
+- Surface appearance.
+- Architectural character.
+- Typical weather.
+- Day and night appearance.
+
+The final result must be recognisable even without the track name or HUD.
+
+## 2.3 Image and video research is mandatory
+
+Text descriptions alone are insufficient for this task.
+
+For every circuit, search for and inspect a diverse visual reference collection.
+
+Use:
+
+1. Satellite imagery.
+2. Aerial photography.
+3. Official circuit photographs.
+4. Drone footage.
+5. Onboard racing videos.
+6. Trackside spectator videos.
+7. Motorsport broadcast footage.
+8. Architectural photographs.
+9. Local geographical photographs.
+10. Historical photographs where appropriate.
+
+Look at the actual surroundings of the circuit, not just promotional images containing cars.
+
+### Image research requirements
+
+For each circuit, aim to collect:
+
+- 5–10 aerial or satellite references.
+- 5 trackside references.
+- 3 vegetation references.
+- 3 architecture references.
+- 3 distinctive corner references.
+- 2 wider geographical landscape references.
+
+These are target quantities. Record the actual references obtained and do not invent missing assets.
+
+### Video research requirements
+
+Watch actual circuit footage where available.
+
+Pay attention to:
+
+- Elevation changes that may be difficult to understand from satellite images.
+- Terrain silhouettes.
+- Trackside objects.
+- Trees visible from the cockpit and chase cameras.
+- Actual road width.
+- Barrier positioning.
+- Kerb profiles.
+- Corner approach and exit.
+- Relationship between nearby buildings and track.
+
+Aerial images show geographical composition.
+
+Onboard footage shows what the player will actually experience.
+
+Both are necessary.
+
+---
+
+# SECTION 3 — THE INDIVIDUAL CIRCUIT RESEARCH AND RECONSTRUCTION SPECIFICATIONS
+
+Use the following 32 circuit identities as the mandatory project inventory.
+
+The IDs supplied here must be preserved.
+
+Do not merge circuits with similar geographical characteristics.
+
+Do not use one circuit as a substitute for another.
+
+Each circuit must have an independent research document and implementation brief.
+
+## 3.1 Grand Prix circuits
+
+### Circuit 01 — Albert Park
+
+**ID:** `au-1953`
+
+Location: Melbourne, Australia.
+
+Research and reconstruct:
+
+- Albert Park Lake.
+- Lake shoreline and surrounding landscape.
+- Parkland trees.
+- Eucalyptus-type vegetation where appropriate.
+- Mown grass and landscaped open areas.
+- Pedestrian paths.
+- Melbourne's distant skyline.
+- Temporary street-circuit infrastructure.
+- Pit buildings and grandstands.
+- Roadside walls and barriers.
+- Trackside park transitions.
+
+The environment must communicate that the circuit is constructed around an established urban park.
+
+Investigate how the circuit roads relate to the lake and existing parkland.
+
+Avoid making Albert Park resemble a permanent countryside racing facility.
+
+### Circuit 02 — Barcelona-Catalunya
+
+**ID:** `es-1991`
+
+Location: Montmeló, Barcelona, Spain.
+
+Research and reconstruct:
+
+- Mediterranean terrain.
+- Surrounding Catalan countryside.
+- Dry and semi-dry grassland.
+- Mediterranean shrubs.
+- Evergreen vegetation.
+- Scattered trees.
+- Grandstands.
+- Pit and paddock buildings.
+- Service roads.
+- Trackside infrastructure.
+- Distinctive corner environments.
+- Distant rolling hills.
+
+The circuit should have the appearance of a large permanent Mediterranean racing venue.
+
+Investigate the 2026-relevant circuit configuration against the version currently represented by the game's ID.
+
+### Circuit 03 — Gilles-Villeneuve
+
+**ID:** `ca-1978`
+
+Location: Montreal, Canada.
+
+Research and reconstruct:
+
+- Île Notre-Dame.
+- Surrounding water.
+- Olympic Basin.
+- Montreal skyline.
+- Parkland and mature trees.
+- Lake and river-facing viewpoints.
+- Temporary street-circuit infrastructure.
+- Pit buildings.
+- Grandstands.
+- Distinctive chicanes.
+- Hairpin environment.
+- Wall of Champions.
+- Roadside barriers.
+
+The surrounding water and Montreal skyline are essential.
+
+The track should appear to occupy a genuine island park environment.
+
+### Circuit 04 — Hungaroring
+
+**ID:** `hu-1986`
+
+Location: Mogyoród, Budapest, Hungary.
+
+Research and reconstruct:
+
+- Rolling Hungarian hills.
+- Dense woodland.
+- Forest boundaries.
+- Natural grass slopes.
+- Varied tree species.
+- Spectator hillside areas.
+- Grandstands.
+- Pit complex.
+- Paddock structures.
+- Trackside roads.
+- Elevation transitions.
+
+Avoid creating a flat environment with repetitive trees.
+
+The landscape should feel like a permanent circuit embedded in wooded hills.
+
+### Circuit 05 — Imola
+
+**ID:** `it-1953`
+
+Location: Imola, Italy.
+
+Selected configuration: 2025.
+
+Research and reconstruct:
+
+- Santerno River.
+- Historic parkland.
+- Woodland.
+- Rolling terrain.
+- River-valley relationship.
+- Historic circuit infrastructure.
+- Tamburello.
+- Villeneuve sequence.
+- Tosa.
+- Piratella.
+- Acque Minerali.
+- Rivazza.
+- Grandstands and paddock.
+
+Pay particular attention to the wooded surroundings of Acque Minerali and the actual elevation changes.
+
+Do not recreate an outdated circuit configuration.
+
+### Circuit 06 — Interlagos
+
+**ID:** `br-1940`
+
+Location: São Paulo, Brazil.
+
+Research and reconstruct:
+
+- Interlagos lake and reservoir surroundings.
+- Brazilian urban landscape.
+- Subtropical vegetation.
+- Rolling terrain.
+- Densely populated distant urban environment.
+- Pit and paddock structures.
+- Grandstands.
+- Senna S.
+- Curva do Sol.
+- Descida do Lago.
+- Arquibancadas.
+- Complex final sector.
+
+The environment must feel like a major racing venue within São Paulo.
+
+### Circuit 07 — Monaco
+
+**ID:** `mc-1929`
+
+Location: Monte Carlo, Monaco.
+
+This circuit requires an unusually detailed architectural reconstruction.
+
+Research and reconstruct:
+
+- Port Hercule.
+- Monte Carlo harbour.
+- Casino Square.
+- Fairmont hairpin.
+- Grand Hotel area.
+- Tunnel.
+- Swimming pool section.
+- Tabac.
+- Rascasse.
+- Dense residential architecture.
+- Luxury hotels.
+- Marina infrastructure.
+- Harbour yachts.
+- Mediterranean coastline.
+- Retaining walls.
+- Narrow urban streets.
+
+Use realistic building heights, footprints and street widths.
+
+The tunnel must be an actual enclosed structure.
+
+The marina must contain convincing water and correctly scaled vessels.
+
+Do not distribute generic buildings randomly around the road.
+
+### Circuit 08 — Monza
+
+**ID:** `it-1922`
+
+Location: Monza, Italy.
+
+This circuit requires extensive woodland reconstruction.
+
+Research and reconstruct:
+
+- Parco di Monza.
+- Dense mature European woodland.
+- Tree-lined straights.
+- Historic racing infrastructure.
+- Curva Grande.
+- Lesmo corners.
+- Ascari chicane.
+- Curva Alboreto / Parabolica.
+- First and second chicanes.
+- Historic banking structures where appropriate.
+- Grandstands.
+- Trackside fencing.
+- Parkland paths.
+
+Investigate the historic banking and its geographical position separately from the modern Grand Prix track.
+
+The environment must feel like a historic circuit embedded in a huge Italian park.
+
+### Circuit 09 — Red Bull Ring
+
+**ID:** `at-1969`
+
+Location: Spielberg, Styria, Austria.
+
+<escape>This is the default startup circuit.</escape>
+
+Give this environment priority.
+
+Research and reconstruct:
+
+- Styrian Alps.
+- Alpine foothills.
+- Forested slopes.
+- Green valleys.
+- Agricultural fields.
+- Distant mountains.
+- Trackside grassland.
+- Grandstands.
+- Pit buildings.
+- Main straight.
+- Turn 1 elevation climb.
+- Remus.
+- Schlossgold.
+- Rindt.
+- Red Bull Mobile.
+- Elevation transitions.
+
+Study the relationship between the race circuit and surrounding mountain landscape.
+
+Use actual elevation data where available.
+
+Do not simply place mountains around a flat track.
+
+### Circuit 10 — Silverstone
+
+**ID:** `gb-1948`
+
+Location: Silverstone, United Kingdom.
+
+Research and reconstruct:
+
+- British countryside.
+- Open grass fields.
+- Hedgerows.
+- Scattered woodland.
+- Agricultural land.
+- Copse.
+- Maggotts.
+- Becketts.
+- Chapel.
+- Stowe.
+- Club.
+- Vale.
+- Farm infrastructure.
+- Grandstands.
+- The Wing pit complex.
+
+The Maggotts-Becketts sequence deserves careful geometric reconstruction.
+
+The environment should feel like a major British permanent circuit surrounded by open countryside.
+
+### Circuit 11 — Spa-Francorchamps
+
+**ID:** `be-1925`
+
+Location: Ardennes, Belgium.
+
+This is one of the most important terrain reconstruction projects.
+
+Research and reconstruct:
+
+- Ardennes landscape.
+- Dense forest.
+- Rolling hills.
+- Valleys.
+- Eau Rouge.
+- Raidillon.
+- Kemmel Straight.
+- Les Combes.
+- Bruxelles.
+- Pouhon.
+- Fagnes.
+- Blanchimont.
+- Bus Stop.
+- Trackside forest.
+- Spectator hills.
+- Pit complex.
+
+The elevation of Eau Rouge and Raidillon must be represented using genuine three-dimensional road geometry.
+
+The forest must extend naturally into the surrounding terrain.
+
+Do not use flat terrain and randomly positioned trees.
+
+### Circuit 12 — Suzuka
+
+**ID:** `jp-1962`
+
+Location: Suzuka, Mie, Japan.
+
+Research and reconstruct:
+
+- Japanese temperate vegetation.
+- Circuit parkland.
+- Figure-eight geometry.
+- Main straight.
+- S Curves.
+- Degner.
+- Hairpin.
+- Spoon Curve.
+- 130R.
+- Casio Triangle.
+- Bridge crossing.
+- Grandstands.
+- Ferris wheel and relevant circuit amusement infrastructure.
+
+The bridge and overpass relationship must be geometrically correct.
+
+The S Curves must have distinct, properly modelled directional transitions.
+
+### Circuit 13 — Bahrain
+
+**ID:** `bh-2002`
+
+Location: Sakhir, Bahrain.
+
+Research and reconstruct:
+
+- Sakhir desert.
+- Sandy terrain.
+- Desert vegetation.
+- Low rocky or sandy formations.
+- Modern circuit architecture.
+- Bahrain tower.
+- Paddock.
+- Grandstands.
+- Floodlighting.
+- Desert-coloured runoff surfaces.
+- Service roads.
+
+Use proper night-racing lighting.
+
+Do not populate this circuit with generic lush green vegetation.
+
+### Circuit 14 — Shanghai
+
+**ID:** `cn-2004`
+
+Location: Shanghai, China.
+
+Research and reconstruct:
+
+- Shanghai metropolitan context.
+- Distinctive circuit architecture.
+- Pit complex.
+- Grandstands.
+- Opening spiral corner sequence.
+- Long back straight.
+- Hairpin.
+- Service roads.
+- Surrounding industrial and urban development.
+- Relevant regional landscape and vegetation.
+
+The opening corner sequence should have accurate geometry.
+
+Investigate the circuit's distinctive architectural design rather than using standard generic grandstands everywhere.
+
+### Circuit 15 — Marina Bay
+
+**ID:** `sg-2008`
+
+Location: Singapore.
+
+Research and reconstruct:
+
+- Marina Bay.
+- Marina Bay Sands.
+- Esplanade.
+- Singapore Flyer.
+- Waterfront.
+- Modern skyline.
+- Dense high-rise buildings.
+- Tropical trees and landscaping.
+- Street infrastructure.
+- Temporary grandstands.
+- Night lighting.
+- Reflective building facades.
+- Bridges and road transitions.
+
+Use the appropriate current 2026 configuration.
+
+The environment should communicate Singapore's dense modern waterfront rather than a generic city.
+
+### Circuit 16 — Yas Marina
+
+**ID:** `ae-2009`
+
+Location: Yas Island, Abu Dhabi, UAE.
+
+Research and reconstruct:
+
+- Yas Marina.
+- W Abu Dhabi / Yas Hotel.
+- Modern waterfront architecture.
+- Marina water.
+- Palm trees.
+- Landscaped artificial islands.
+- Grandstands.
+- Pit buildings.
+- Hotels.
+- Hospitality structures.
+- Night lighting.
+- Trackside barriers.
+
+The hotel, marina and surrounding architecture should be placed in their correct geographic relationships.
+
+### Circuit 17 — Circuit of the Americas
+
+**ID:** `us-2012`
+
+Location: Austin, Texas, United States.
+
+Research and reconstruct:
+
+- Texas countryside.
+- Rolling grassland.
+- Dry vegetation.
+- Scattered trees.
+- Observation tower.
+- Turn 1 hill.
+- Esses.
+- Long back straight.
+- Grandstands.
+- Pit complex.
+- Service roads.
+- Trackside infrastructure.
+
+The Turn 1 hill must be a convincing elevation feature.
+
+### Circuit 18 — Hermanos Rodríguez
+
+**ID:** `mx-1962`
+
+Location: Mexico City, Mexico.
+
+Research and reconstruct:
+
+- Foro Sol stadium.
+- Stadium seating.
+- Urban parkland.
+- Mexico City buildings.
+- Distant skyline.
+- Pit complex.
+- Stadium entry and exit sections.
+- Grandstands.
+- Service roads.
+- Appropriate high-altitude urban vegetation.
+
+The stadium environment is central to this circuit's identity.
+
+### Circuit 19 — Baku City Circuit
+
+**ID:** `az-2016`
+
+Location: Baku, Azerbaijan.
+
+Research and reconstruct:
+
+- Historic Old City.
+- Old City walls.
+- Maiden Tower.
+- Historic architecture.
+- Modern Flame Towers where visible.
+- Caspian Sea.
+- Baku Boulevard.
+- Waterfront.
+- Narrow castle section.
+- Urban streets.
+- Contemporary high-rise buildings.
+- Street barriers.
+- Urban lighting.
+
+Accurately reproduce the relationship between the narrow historic section and the modern waterfront.
+
+### Circuit 20 — Jeddah Corniche
+
+**ID:** `sa-2021`
+
+Location: Jeddah, Saudi Arabia.
+
+Research and reconstruct:
+
+- Red Sea coastline.
+- Corniche.
+- Modern waterfront architecture.
+- Coastal landscaping.
+- Palm trees.
+- Contemporary public spaces.
+- Long street sections.
+- Detailed street lighting.
+- Bridges.
+- Sculptures and public infrastructure where visible.
+- Temporary racing facilities.
+
+Use accurate coastal geographical context rather than a generic desert environment.
+
+### Circuit 21 — Lusail
+
+**ID:** `qa-2004`
+
+Location: Lusail, Qatar.
+
+Research and reconstruct:
+
+- Desert-region landscape.
+- Sandy ground.
+- Sparse vegetation.
+- Lusail development.
+- Modern architecture.
+- Floodlights.
+- Pit complex.
+- Grandstands.
+- Circuit access roads.
+- Night-racing conditions.
+
+Distinguish Lusail from Bahrain through its own architectural and environmental composition.
+
+### Circuit 22 — Zandvoort
+
+**ID:** `nl-1948`
+
+Location: Zandvoort, Netherlands.
+
+Give special attention to coastal terrain and vegetation.
+
+Research and reconstruct:
+
+- North Sea coastal dunes.
+- Sandy hills.
+- Marram grass.
+- Dune shrubs.
+- Coastal vegetation.
+- Hugenholtzbocht.
+- Arie Luyendykbocht.
+- Banked corners.
+- Sand runoff.
+- Circuit grandstands.
+- Spectator areas.
+- Beach-region atmosphere.
+
+The dunes must be three-dimensional landforms.
+
+Do not substitute green hills with a sand-coloured material.
+
+### Circuit 23 — Miami
+
+**ID:** `us-2022`
+
+Location: Miami Gardens, Florida, United States.
+
+Research and reconstruct:
+
+- Hard Rock Stadium.
+- Stadium surroundings.
+- Artificial event infrastructure.
+- Miami urban landscape.
+- Tropical vegetation.
+- Palm trees.
+- Temporary marina.
+- Grandstands.
+- Parking infrastructure.
+- Track barriers.
+- Street-style roads.
+
+The artificial marina must reflect the actual event construction, rather than pretending to be a natural coastline.
+
+### Circuit 24 — Las Vegas Strip
+
+**ID:** `us-2023`
+
+Location: Las Vegas, Nevada, United States.
+
+Research and reconstruct:
+
+- Las Vegas Strip.
+- Sphere.
+- Bellagio.
+- Caesars Palace.
+- Paris Las Vegas.
+- Major hotel facades.
+- Neon signage.
+- Illuminated architecture.
+- Desert mountains.
+- Urban landscaping.
+- Night reflections.
+- Road markings.
+- Street barriers.
+- Temporary racing structures.
+
+Do not place famous buildings randomly.
+
+Their proportions, distances and orientation must be informed by geographical imagery.
+
+### Circuit 25 — Madring
+
+**ID:** `es-2026`
+
+Location: Madrid, Spain.
+
+Use official 2026 circuit documentation and renders as primary references.
+
+Research and reconstruct:
+
+- IFEMA.
+- Valdebebas.
+- Modern Madrid development.
+- Contemporary architecture.
+- Spanish vegetation.
+- Landscaped areas.
+- Circuit buildings.
+- Grandstands.
+- La Monumental.
+- Banking.
+- Complex corner transitions.
+- Urban infrastructure.
+
+Pay particular attention to La Monumental's shape, elevation and banking.
+
+Do not invent the circuit layout from an artist's interpretation.
+
+Verify the final 2026 circuit configuration and distinguish official design renders from completed physical construction.
+
+## 3.2 Classic and LibreCorsa circuits
+
+### Circuit 26 — RISE Motordrome
+
+**ID:** `lc-rise`
+
+Location: Bugesera, Rwanda.
+
+This should become one of the most distinctive environments in JACK F1.
+
+Research and reconstruct:
+
+- Bugesera geographical landscape.
+- East African grasslands.
+- Savanna vegetation.
+- Acacia-like tree forms where ecologically appropriate.
+- Native shrubs.
+- Seasonal grass variation.
+- Reddish and brown soil.
+- Wetland environments.
+- Water bodies.
+- Rolling terrain.
+- Distant hills.
+- Agricultural landscapes.
+- Circuit infrastructure.
+
+Do not create a stereotypical African environment.
+
+Research actual local vegetation and land use.
+
+Important: RISE Motordrome is a game circuit and should not automatically be treated as identical to a proposed real-world Bugesera Formula 1 facility.
+
+Preserve its actual game layout.
+
+### Circuit 27 — Watkins Glen International
+
+**ID:** `us-watkins`
+
+Location: Watkins Glen, New York, United States.
+
+Research and reconstruct:
+
+- Finger Lakes regional landscape.
+- Temperate woodland.
+- Rolling terrain.
+- Forested slopes.
+- Grassland.
+- The Esses.
+- The Boot.
+- Uphill and downhill sections.
+- Historic grandstands.
+- Trackside safety infrastructure.
+
+Give the Esses and Boot distinctive geometry and elevation.
+
+### Circuit 28 — Norisring
+
+**ID:** `de-norisring`
+
+Location: Nuremberg, Germany.
+
+Research and reconstruct:
+
+- Dutzendteich area.
+- Urban parkland.
+- Nearby lake.
+- Historic urban context.
+- Temporary street-racing infrastructure.
+- Concrete and asphalt roads.
+- Grandstands.
+- Barriers.
+- Historic buildings.
+- Temporary advertising and race structures.
+
+Do not build a generic permanent circuit.
+
+### Circuit 29 — Road America
+
+**ID:** `us-roadamerica`
+
+Location: Elkhart Lake, Wisconsin, United States.
+
+Research and reconstruct:
+
+- Wisconsin woodland.
+- Kettle Moraine landscape.
+- Rolling hills.
+- Forest.
+- Open grassland.
+- Long straights.
+- Canada Corner.
+- Kettle Bottoms.
+- Elevation changes.
+- Natural runoff.
+- Trackside spectator environments.
+
+The circuit must communicate a large natural-terrain American road course.
+
+### Circuit 30 — Valencia Ricardo Tormo
+
+**ID:** `es-valencia`
+
+Location: Cheste, Valencia, Spain.
+
+Research and reconstruct:
+
+- Mediterranean terrain.
+- Stadium-like circuit architecture.
+- Grandstands.
+- Paddock.
+- Pit facilities.
+- Distinctive spectator arrangements.
+- Spanish vegetation.
+- Nearby countryside.
+- Trackside infrastructure.
+
+The stadium-style spectator environment should be a major visual characteristic.
+
+### Circuit 31 — Circuit de la Sarthe '82
+
+**ID:** `fr-lemans82`
+
+Location: Le Mans, France.
+
+This is a historical reconstruction.
+
+Do not accidentally generate the modern Le Mans circuit.
+
+Research the 1982 configuration independently.
+
+Reconstruct:
+
+- 1982 track layout.
+- Historic Mulsanne Straight.
+- Rural French landscape.
+- Woodland.
+- Public-road sections.
+- Historic buildings.
+- Period-appropriate signage.
+- Historic safety infrastructure.
+- Historic pit facilities.
+- The selected era's chicanes and road configurations.
+
+Use photographs and race footage from the appropriate historical period.
+
+Do not introduce modern track structures where they would be historically inaccurate.
+
+### Circuit 32 — Goodwood Circuit
+
+**ID:** `gb-goodwood`
+
+Location: Chichester, West Sussex, United Kingdom.
+
+Research and reconstruct:
+
+- Goodwood estate.
+- British countryside.
+- Green grassland.
+- Mature trees.
+- Traditional British buildings.
+- Historic pit buildings.
+- Period-appropriate grandstands.
+- Rural landscape.
+- Traditional circuit infrastructure.
+- Historic trackside signage.
+
+This venue needs historical authenticity.
+
+Do not populate it with modern Formula 1 hospitality structures and futuristic architecture.
+
+---
+
+# SECTION 4 — BUILD THE ENVIRONMENTAL RESEARCH DOSSIER
+
+Before generating new circuit environments, produce a documented research dossier.
+
+Create:
+
+`docs/circuit-research/`
+
+Create one Markdown research document for every circuit, using its exact ID as its filename.
+
+Example:
+
+```text
+docs/circuit-research/
+  au-1953.md
+  es-1991.md
+  ca-1978.md
+  hu-1986.md
+  it-1953.md
+  br-1940.md
+  mc-1929.md
+  it-1922.md
+  at-1969.md
+  gb-1948.md
+  be-1925.md
+  jp-1962.md
+  bh-2002.md
+  cn-2004.md
+  sg-2008.md
+  ae-2009.md
+  us-2012.md
+  mx-1962.md
+  az-2016.md
+  sa-2021.md
+  qa-2004.md
+  nl-1948.md
+  us-2022.md
+  us-2023.md
+  es-2026.md
+  lc-rise.md
+  us-watkins.md
+  de-norisring.md
+  us-roadamerica.md
+  es-valencia.md
+  fr-lemans82.md
+  gb-goodwood.md
+```
+
+## 4.1 Required structure of each document
+
+Every research document must contain:
+
+**1. Circuit identification**
+
+- Name.
+- ID.
+- Country.
+- Location.
+- Circuit length.
+- Selected configuration.
+- Historical/current version.
+
+**2. Layout research**
+
+- Track map.
+- Corner count.
+- Corner sequence.
+- Corner names.
+- Straights.
+- Chicanes.
+- Hairpins.
+- Pit-lane configuration.
+- Banking.
+- Elevation.
+
+**3. Geographical analysis**
+
+- Terrain.
+- Hills.
+- Valleys.
+- Coastline.
+- Lakes.
+- Rivers.
+- Nearby settlements.
+- Natural landmarks.
+
+**4. Vegetation analysis**
+
+- Trees.
+- Grass.
+- Shrubs.
+- Ground cover.
+- Density.
+- Distribution.
+- Seasonal characteristics.
+
+**5. Architecture analysis**
+
+- Buildings.
+- Grandstands.
+- Paddock.
+- Pit buildings.
+- Towers.
+- Bridges.
+- Hotels.
+- Stadiums.
+- Landmarks.
+
+**6. Trackside infrastructure**
+
+- Barriers.
+- Fencing.
+- Kerbs.
+- Runoff.
+- Drainage.
+- Signage.
+- Lighting.
+- Marshal posts.
+
+**7. Visual research**
+
+- Image references.
+- Video references.
+- Aerial references.
+- Onboard references.
+- Photographic viewpoints.
+
+**8. Reconstruction proposal**
+
+- Required geometry.
+- Required assets.
+- Required materials.
+- Required terrain.
+- Required vegetation.
+- Required architecture.
+- Required environmental lighting.
+
+**9. Implementation considerations**
+
+- Existing game modules to modify.
+- New assets to create.
+- Integration risks.
+- Performance considerations.
+
+**10. Uncertainties**
+
+Explicitly record missing information, conflicting references and approximations.
+
+## 4.2 Source quality
+
+Prioritise:
+
+1. Official circuit sources.
+2. Official FIA and Formula 1 documentation.
+3. Official geographical and municipal sources.
+4. Satellite and mapping data.
+5. Professional motorsport photography.
+6. High-quality onboard and trackside footage.
+7. Historical archives.
+8. Other credible secondary references.
+
+Do not use random AI-generated images as evidence of what a real circuit looks like.
+
+AI-generated imagery may be used as a separate creative reference, but it is not geographical proof.
+
+## 4.3 Research completion gate
+
+Do not mark a circuit as researched merely because its document exists.
+
+A circuit's research must have sufficiently grounded information about:
+
+- Layout.
+- Corners.
+- Elevation.
+- Terrain.
+- Vegetation.
+- Architecture.
+- Infrastructure.
+- Visual appearance.
+
+The research dossier is the basis of the reconstruction.
+
+---
+
+# SECTION 5 — INVESTIGATE THE EXISTING GEOMETRY OF ALL 32 CIRCUITS
+
+The existing game must be audited before any major environmental reconstruction.
+
+Create an inventory of all circuits and compare the current game geometry against real-world references.
+
+For every circuit, inspect:
+
+1. Track centreline.
+2. Road width.
+3. Corner radii.
+4. Corner direction.
+5. Elevation.
+6. Banking.
+7. Road-edge geometry.
+8. Kerb geometry.
+9. Runoff areas.
+10. Pit lanes.
+11. Overpasses.
+12. Tunnels.
+13. Trackside structures.
+
+Identify geometry errors individually.
+
+Do not assume that an existing circuit is accurate simply because its track map appears recognisable.
+
+## 5.1 Layout-version validation
+
+The game's IDs and configuration dates must be treated as important technical metadata.
+
+Investigate discrepancies between the current game data and official circuit configurations.
+
+Examples:
+
+- Imola is identified as a 2025 configuration.
+- Marina Bay needs the modern 19-turn layout where that is the intended version.
+- Le Mans must use the 1982 historical configuration.
+- Madring must use the relevant 2026 configuration.
+- RISE Motordrome must preserve its specific game layout.
+- Red Bull Ring must maintain the selected layout associated with `at-1969`.
+
+Do not silently change circuit IDs or lengths.
+
+If sources disagree, document the disagreement and identify which version is being reconstructed.
+
+## 5.2 Spatial alignment
+
+All environmental assets must be placed using the actual game track coordinate system.
+
+Investigate whether the current track data uses local coordinates, generated coordinates or geographically derived coordinates.
+
+Where geographical reference points are available, establish a transform between the real-world geographical system and the game coordinate system.
+
+Validate that:
+
+- Track centreline and environmental references align.
+- Buildings are not mirrored.
+- Water bodies have correct orientation.
+- Terrain features appear in the correct relative positions.
+- The starting straight faces the correct direction.
+- Landmarks are not arbitrarily displaced.
+
+Do not place scenery based solely on visual guesswork when reliable spatial references exist.
+
+---
+
+# SECTION 6 — THE NEW TERRAIN RECONSTRUCTION SYSTEM
+
+The existing terrain system needs to become capable of producing genuinely different landscapes.
+
+Do not create one generic terrain generator that produces the same green hills for every location.
+
+Build a geographically configurable terrain architecture.
+
+## 6.1 Terrain generation
+
+Investigate and use appropriate combinations of:
+
+- Height fields.
+- Digital elevation models.
+- GIS elevation references.
+- Spline-constrained terrain.
+- Procedural landform generation.
+- Multi-frequency noise.
+- Domain warping.
+- Terrain erosion approximations.
+- Terrain masks.
+- Land-cover blending.
+- Distance-based terrain LOD.
+
+When real geographical elevation data is available and legally usable, prefer it over invented topography.
+
+When data is missing, reconstruct plausible landforms using references and mark the result as an approximation.
+
+## 6.2 Terrain must be shaped around the circuit
+
+The terrain generator must understand the circuit.
+
+Create track-aware terrain constraints.
+
+The system should understand:
+
+- Road boundaries.
+- Kerbs.
+- Runoff.
+- Barriers.
+- Service roads.
+- Nearby buildings.
+- Terrain elevation.
+- Bridge and tunnel clearances.
+
+The terrain must not intersect the track.
+
+It must transition naturally into road verges, grass, gravel and concrete.
+
+Avoid visible terrain seams.
+
+Avoid obvious rectangular terrain edges.
+
+Avoid isolated artificial hills.
+
+## 6.3 Different terrain categories
+
+Implement configurable terrain treatments for:
+
+- Alpine.
+- Temperate woodland.
+- Mediterranean.
+- Tropical.
+- Desert.
+- Coastal.
+- Dune.
+- Urban.
+- African savanna.
+- Historic rural countryside.
+- Stadium and parkland environments.
+
+Each circuit must be assigned a profile according to research.
+
+---
+
+# SECTION 7 — TREES, GRASS AND VEGETATION MUST BE REBUILT PROPERLY
+
+This is one of the most important sections.
+
+The current appearance of trees and grass contributes heavily to the game's low-quality appearance.
+
+I do not want primitive tree shapes repeated across the environment.
+
+## 7.1 Create a proper tree asset library
+
+Create multiple tree species and variants.
+
+Each species should support:
+
+- Different heights.
+- Different trunk proportions.
+- Different branch structures.
+- Canopy variation.
+- Leaf density.
+- Colour variation.
+- Natural asymmetry.
+- Appropriate shading.
+
+Where necessary, generate assets through Blender.
+
+Use GLB assets and optimise them for real-time rendering.
+
+Create separate LODs.
+
+Close-range trees must have convincing geometry.
+
+Distant trees can use simplified geometry or impostors.
+
+## 7.2 Ecological vegetation profiles
+
+Create vegetation profiles based on the research.
+
+Examples:
+
+- Monza: mature temperate European woodland.
+- Spa: Ardennes mixed forest.
+- Red Bull Ring: Alpine and Styrian vegetation.
+- Zandvoort: coastal dune vegetation.
+- Bahrain: sparse desert vegetation.
+- Marina Bay: tropical ornamental and urban vegetation.
+- Albert Park: Australian parkland vegetation.
+- RISE: Bugesera-region grassland, shrubs and locally appropriate tree species.
+
+These are initial classifications. Investigate actual species and land-cover characteristics before finalizing each profile.
+
+## 7.3 Grass system
+
+Grass must be geographically and visually convincing.
+
+Create multiple varieties:
+
+- Short cut grass.
+- Natural meadow grass.
+- Dry grass.
+- Tropical grass.
+- Savanna grass.
+- Coastal dune grass.
+- Alpine meadow grass.
+- Rough grass.
+- Landscape ground cover.
+
+Do not use a single flat green texture everywhere.
+
+Use grass geometry where it improves close-range appearance.
+
+Use shaders and ground textures intelligently.
+
+Avoid excessive individual grass blades that destroy performance.
+
+## 7.4 Vegetation placement
+
+Vegetation must follow natural environmental patterns.
+
+For example:
+
+- Trees should cluster naturally.
+- Forests should have believable boundaries.
+- Shrubs should vary in density.
+- Grass should follow the local terrain.
+- Vegetation should not appear in inappropriate runoff areas.
+- Trees should not grow through buildings.
+- Trees should not block the racing surface.
+- Vegetation should not penetrate barriers.
+
+Use deterministic seeded placement so circuit appearance remains consistent between sessions.
+
+---
+
+# SECTION 8 — TRACK SURFACES AND MATERIAL AUTHENTICITY
+
+The road itself must also be reconstructed.
+
+Do not allow all track surfaces to look like flat grey geometry.
+
+Implement a coherent physically based material system.
+
+## 8.1 Asphalt
+
+Research the actual visual characteristics of circuit asphalt.
+
+Create:
+
+- High-quality albedo.
+- Normal maps.
+- Roughness maps.
+- Fine aggregate.
+- Subtle surface imperfections.
+- Rubber deposits.
+- Tyre marks.
+- Braking zones.
+- Surface wear.
+- Patch repairs.
+- Drainage details.
+
+Asphalt must not appear excessively noisy or repetitive.
+
+Avoid visible texture tiling.
+
+## 8.2 Kerbs
+
+Kerbs should have actual geometric profiles.
+
+Research the appropriate kerb styles and colours at each circuit.
+
+Reconstruct:
+
+- Kerb heights.
+- Kerb widths.
+- Painted areas.
+- Raised sections.
+- Surface transitions.
+- Track-edge relationships.
+
+Do not use simple flat red-and-white strips where a proper kerb mesh is required.
+
+## 8.3 Runoff
+
+Different circuits have different runoff environments.
+
+Support:
+
+- Asphalt runoff.
+- Concrete runoff.
+- Gravel traps.
+- Grass runoff.
+- Sand traps.
+- Special painted zones.
+
+Maintain the correct relationship between road, kerb and runoff.
+
+Do not allow grass to cover the track edges.
+
+## 8.4 Barriers and safety systems
+
+Build a reusable but visually detailed library of:
+
+- Armco.
+- TecPro barriers.
+- Concrete walls.
+- Tyre barriers.
+- Guardrails.
+- Catch fencing.
+- Safety fences.
+- Temporary street-circuit barriers.
+
+Use appropriate materials, scale and foundations.
+
+---
+
+# SECTION 9 — ARCHITECTURE AND ICONIC LANDMARKS
+
+Generic buildings are not enough.
+
+The architecture of each circuit should be deliberately designed around its geographical context.
+
+## 9.1 Architectural asset library
+
+Create reusable building components where appropriate:
+
+- Pit buildings.
+- Grandstands.
+- Towers.
+- Bridges.
+- Hospitality structures.
+- Service buildings.
+- Spectator facilities.
+- Lighting towers.
+- Industrial structures.
+
+These reusable assets must support individual circuit variations.
+
+## 9.2 Iconic landmarks
+
+Where appropriate, create recognisable landmark models.
+
+Examples include:
+
+- Monaco harbour and major buildings.
+- Marina Bay Sands.
+- Baku Old City architecture.
+- Las Vegas Sphere.
+- Las Vegas Strip hotels.
+- Yas Hotel.
+- COTA observation tower.
+- Foro Sol stadium.
+- Suzuka Ferris wheel.
+- Monza historic infrastructure.
+- Madring La Monumental.
+- Red Bull Ring's characteristic circuit buildings.
+
+Use accurate proportions and positioning.
+
+Do not create landmarks merely as oversized decorative billboards.
+
+## 9.3 Architectural detail
+
+Buildings should have believable:
+
+- Roofs.
+- Facades.
+- Windows.
+- Structural supports.
+- Balconies.
+- Staircases.
+- Railings.
+- Signage.
+- Roof equipment.
+- Lighting.
+- Materials.
+
+Distant buildings can use simplified LODs.
+
+Close buildings must not look like primitive boxes.
+
+---
+
+# SECTION 10 — LIGHTING, SKY AND ATMOSPHERE
+
+Improve the existing lighting system to support the diversity of these environments.
+
+Do not simply use the same sunlight, fog and sky for every circuit.
+
+Create geographically appropriate lighting profiles.
+
+Consider:
+
+- Sun position.
+- Sky colour.
+- Atmospheric haze.
+- Cloud cover.
+- Ambient illumination.
+- Shadow direction.
+- Exposure.
+- Terrain colour.
+- Environmental reflections.
+- Night illumination.
+
+Preserve existing weather functionality.
+
+## 10.1 Time of day
+
+All applicable circuits must support the existing time-of-day system.
+
+Test:
+
+- Morning.
+- Midday.
+- Afternoon.
+- Sunset.
+- Dusk.
+- Night.
+
+The environment must retain its geographical identity under different lighting conditions.
+
+## 10.2 Wet weather
+
+Wet surfaces should respond differently from dry ones.
+
+Implement or improve:
+
+- Wet asphalt.
+- Reflections.
+- Water accumulation.
+- Puddles.
+- Drainage.
+- Tyre spray.
+- Rain interaction with track surfaces.
+
+Do not make the entire road look like a mirror.
+
+Reflections should depend on actual wetness and surface roughness.
+
+## 10.3 Night environments
+
+Night circuits such as Marina Bay, Bahrain, Jeddah, Lusail, Yas Marina and Las Vegas require carefully developed illumination.
+
+Use:
+
+- Floodlights.
+- Streetlights.
+- Building illumination.
+- Track lighting.
+- Headlight interaction.
+- Appropriate shadowing.
+- Controlled reflections.
+
+Lighting must not cause excessive glare or destroy visibility.
+
+---
+
+# SECTION 11 — BUILD A PROPER CIRCUIT ENVIRONMENT CONFIGURATION SYSTEM
+
+All 32 circuits should use a common interface for loading their individual world environments.
+
+Example architecture:
+
+```ts
+interface CircuitWorldDefinition {
+  id: string;
+
+  geography: {
+    country: string;
+    region: string;
+    biome: string;
+    climate: string;
+  };
+
+  terrain: {
+    profile: string;
+    elevationSource?: string;
+    heightScale: number;
+  };
+
+  vegetation: {
+    profile: string;
+    species: string[];
+    distribution: string;
+    density: number;
+  };
+
+  materials: {
+    asphalt: string;
+    grass: string;
+    gravel: string;
+    runoff: string;
+    concrete: string;
+  };
+
+  architecture: {
+    profile: string;
+    assets: string[];
+  };
+
+  landmarks: string[];
+
+  atmosphere: {
+    skyProfile: string;
+    lightingProfile: string;
+    fogProfile: string;
+  };
+
+  trackside: {
+    barrierProfile: string;
+    fenceProfile: string;
+    grandstandProfile: string;
+  };
+}
+```
+
+This is a proposed contract, not a reason to duplicate an existing suitable architecture.
+
+Each circuit must have its own configuration.
+
+Do not hide circuit identity inside dozens of unrelated conditional statements.
+
+Make the system data-driven and maintainable.
+
+All configurations should be validated.
+
+Unknown asset references and invalid circuit IDs must produce actionable errors.
+
+---
+
+# SECTION 12 — ASSET CREATION AND ACQUISITION
+
+Research and identify assets required for every circuit.
+
+Do not assume everything must be generated procedurally.
+
+Use the appropriate solution for each component.
+
+**Use procedural generation for:**
+
+- Large terrain areas.
+- Natural placement variation.
+- Ground cover.
+- Repetitive vegetation.
+- Surface detail.
+- Environmental transitions.
+
+**Use Blender and authored geometry for:**
+
+- Iconic buildings.
+- Grandstands.
+- Detailed trees.
+- Major bridges.
+- Towers.
+- Distinctive infrastructure.
+- Complex corner-specific structures.
+- Landmark objects.
+
+**Use licensed or legally usable existing assets for:**
+
+- High-quality vegetation.
+- Environmental props.
+- Materials.
+- Architectural components.
+- HDR environments.
+- Detailed objects that would be inefficient to reproduce.
+
+Check licensing before integrating assets.
+
+Keep attribution records.
+
+Do not depend on temporary image URLs or online assets that might disappear after implementation.
+
+All critical assets must be locally available to the game.
+
+---
+
+# SECTION 13 — PERFORMANCE AND WORLD STREAMING
+
+The game must not load all 32 environments simultaneously.
+
+Load only the selected circuit.
+
+Share reusable resources where possible.
+
+Implement:
+
+- Asset caching.
+- Geometry instancing.
+- Material reuse.
+- Texture compression.
+- Distance-based LOD.
+- Frustum culling.
+- Vegetation density controls.
+- Efficient shadow maps.
+- Spatial partitioning.
+- Appropriate scene disposal.
+- Background asset preparation.
+- Lazy loading.
+
+The environment should remain visually rich when viewed from the actual racing camera.
+
+Do not solve performance problems by reducing everything to flat billboards.
+
+Build suitable quality profiles for desktop and mobile.
+
+Measure:
+
+- Draw calls.
+- Triangle counts.
+- Texture memory.
+- Geometry memory.
+- Frame time.
+- GPU time where available.
+- Asset-loading time.
+- Scene initialization time.
+
+Do not claim performance improvements without measurements.
+
+---
+
+# SECTION 14 — IMPLEMENTATION WORKFLOW
+
+Do not attempt a single massive rewrite.
+
+Use a research-first, benchmark-driven implementation process.
+
+## Stage 1: Audit and inventory
+
+Inspect all existing circuit data and all relevant rendering systems.
+
+Produce:
+
+`docs/circuit-audit.md`
+
+The audit must report:
+
+- All 32 circuits.
+- Existing circuit IDs.
+- Track lengths.
+- Existing track-data locations.
+- Layout accuracy.
+- Terrain quality.
+- Scenery quality.
+- Environmental completeness.
+- Major missing assets.
+- Existing defects.
+
+Do not guess.
+
+## Stage 2: Complete all circuit research
+
+Produce all 32 research documents.
+
+Research and document:
+
+- Layouts.
+- Corners.
+- Terrain.
+- Elevation.
+- Trees.
+- Grass.
+- Architecture.
+- Infrastructure.
+- Images.
+- Videos.
+- Landmarks.
+
+Complete this stage before approving the final reconstruction blueprint.
+
+## Stage 3: Create a per-circuit reconstruction plan
+
+Create:
+
+`docs/circuit-reconstruction-plan.md`
+
+For every circuit, specify:
+
+- Current state.
+- Required corrections.
+- Required new geometry.
+- Required terrain.
+- Required vegetation.
+- Required materials.
+- Required architecture.
+- Required landmarks.
+- Required asset creation.
+- Implementation priority.
+- Technical risks.
+- QA criteria.
+
+Estimate development complexity using meaningful categories such as low, medium and high.
+
+Do not present invented research confidence as fact.
+
+## Stage 4: Build the shared technical foundation
+
+Improve the existing systems where possible.
+
+Establish:
+
+- Track-aware terrain generation.
+- Circuit-specific vegetation profiles.
+- Asset management.
+- Terrain and vegetation LOD.
+- PBR surfaces.
+- Architectural asset placement.
+- Geographical landmark placement.
+- Lighting profiles.
+- Environmental configuration.
+
+Make sure that the shared architecture can support all 32 distinct circuit identities.
+
+## Stage 5: Reconstruct benchmark circuits
+
+Build these six circuits first:
+
+1. Red Bull Ring.
+2. Spa-Francorchamps.
+3. Monaco.
+4. Zandvoort.
+5. Bahrain.
+6. RISE Motordrome.
+
+This selection is intentional.
+
+It tests:
+
+- Alpine terrain.
+- Mountain elevation.
+- Dense urban architecture.
+- Coastal dunes.
+- Desert scenery.
+- African savanna and wetland environments.
+
+These circuits must demonstrate that the new architecture can handle fundamentally different geographical environments.
+
+Do not proceed by making six variations of one scenery preset.
+
+## Stage 6: Visual acceptance of the benchmark environments
+
+Inspect the six completed benchmark environments.
+
+Fix visual defects before expanding to the remaining circuits.
+
+The quality standard established here becomes the reference for all 32.
+
+## Stage 7: Complete the remaining circuits
+
+Build the remaining circuits in manageable groups based on environmental and architectural requirements.
+
+Similar biomes may reuse underlying assets and systems, but they must retain individual geographical layouts and visual identities.
+
+## Stage 8: Full validation
+
+Test all 32 circuits individually.
+
+Ensure that changes to one circuit do not break another.
+
+---
+
+# SECTION 15 — REQUIRED VISUAL QUALITY ASSURANCE
+
+A circuit is not finished merely because the scene loads.
+
+Every circuit must be tested from multiple perspectives.
+
+Inspect:
+
+1. Starting grid.
+2. Main straight.
+3. First corner.
+4. Several distinctive corners.
+5. Back straight.
+6. Pit complex.
+7. Environmental landmarks.
+8. Distant terrain.
+9. Trackside vegetation.
+10. Elevated overview.
+11. Actual player chase camera.
+
+Check:
+
+- Correct road width.
+- Correct corner geometry.
+- Terrain continuity.
+- Grass placement.
+- Tree placement.
+- Architecture scale.
+- Landmark position.
+- Barrier alignment.
+- Surface appearance.
+- Lighting.
+- Background composition.
+
+Use actual in-game screenshots.
+
+Do not rely only on Blender previews or isolated asset renders.
+
+Create a visual comparison between the real circuit references and the game.
+
+Where exact recreation is limited by missing source data, label the approximation.
+
+---
+
+# SECTION 16 — STRICT ACCEPTANCE CRITERIA
+
+The project will be rejected if it simply adds more low-quality procedural scenery.
+
+The following defects are unacceptable:
+
+- Identical generic trees across unrelated geographical locations.
+- Repeating primitive vegetation.
+- Large flat terrain planes.
+- Generic hills surrounding every circuit.
+- Grass intersecting asphalt.
+- Trees intersecting buildings.
+- Buildings with incorrect scale.
+- Randomly positioned landmarks.
+- Incorrect circuit orientation.
+- Incorrect road width.
+- Incorrect banking.
+- Incorrect corner sequences.
+- Incorrect historical configurations.
+- Missing geographical features.
+- Flat-looking PBR surfaces.
+- Repetitive asphalt textures.
+- Floating barriers.
+- Poor environmental depth.
+- Terrain seams.
+- Visible LOD popping.
+- Significant frame-rate degradation.
+- Broken racing physics.
+
+The game should be visually convincing from actual gameplay viewpoints, not just in a promotional screenshot.
+
+---
+
+# SECTION 17 — REQUIRED DELIVERABLES
+
+At the end of the project, deliver:
+
+**A. Research**
+
+- 32 individual circuit research documents.
+- Image and video source references.
+- Layout and corner documentation.
+- Environmental and vegetation research.
+- Geographical analysis.
+
+**B. Planning**
+
+- Complete circuit audit.
+- Individual reconstruction blueprints.
+- Shared environment architecture.
+- Asset creation inventory.
+- Implementation and testing plan.
+
+**C. Engineering**
+
+- Updated rendering systems.
+- Circuit-specific environment configurations.
+- Terrain improvements.
+- Vegetation improvements.
+- Material improvements.
+- Architectural assets.
+- Circuit-specific landmarks.
+- Performance optimizations.
+
+**D. Quality assurance**
+
+- Actual gameplay screenshots.
+- Before-and-after comparisons.
+- Circuit-by-circuit test results.
+- Performance measurements.
+- Documented known limitations.
+
+Create:
+
+```text
+docs/
+  circuit-research/
+  circuit-qa/
+  circuit-reconstruction-plan.md
+  circuit-audit.md
+  environment-architecture.md
+  asset-inventory.md
+  circuit-validation-report.md
+```
+
+Do not report an asset as implemented if it only exists as a concept in the research document.
+
+Do not report a circuit as complete if its environment has not been visually inspected in the running game.
+
+---
+
+# SECTION 18 — HOW TO HANDLE INCOMPLETE RESEARCH OR TECHNICAL LIMITATIONS
+
+Some circuit configurations may lack sufficient geographical data.
+
+Some historical environments may have limited photographs.
+
+Some landmarks may be difficult to reproduce accurately.
+
+Do not invent exact dimensions or claim photogrammetric accuracy where none exists.
+
+Instead:
+
+1. Identify the missing information.
+2. Search for alternative references.
+3. Record confidence in the evidence.
+4. Use reasonable geographical interpolation where necessary.
+5. Clearly document approximations.
+6. Preserve known circuit geometry.
+7. Avoid making unsupported environmental changes.
+
+When a proposed implementation cannot be supported by available assets, explain the limitation and propose an actual technical solution.
+
+Do not substitute a low-quality placeholder without documenting it.
+
+---
+
+# SECTION 19 — THE FINAL DIRECTIVE
+
+This is a complete geographical and visual reconstruction project covering 32 different racing circuits.
+
+The existing game's main weakness is that the environments feel procedurally generated without sufficient understanding of the actual places they are supposed to represent.
+
+We are changing this completely.
+
+I do not want you to make Monza look like a generic green European racing circuit.
+
+I want the woodland, road environment, infrastructure and historical character of Monza.
+
+I do not want Spa to look like a flat track with trees.
+
+I want the Ardennes terrain, elevation changes, valleys and forested landscape.
+
+I do not want Monaco to look like a road surrounded by random buildings.
+
+I want the visual density, harbour, architecture and geographical relationships of Monte Carlo.
+
+I do not want Zandvoort to look like an ordinary green racing circuit.
+
+I want the dunes, marram grass and coastal landscape.
+
+I do not want RISE Motordrome to look like a generic African savanna.
+
+I want a geographically grounded Bugesera environment based on actual research.
+
+I do not want Bahrain, Lusail and Abu Dhabi to look like three interchangeable desert circuits.
+
+I want each location's distinctive architecture and landscape.
+
+I do not want Singapore, Baku, Miami and Las Vegas to be generic city environments.
+
+I want their actual landmarks and urban configurations.
+
+The same level of care must be applied to all remaining circuits.
+
+**The track, its surrounding landscape, architecture, vegetation and infrastructure must tell the story of the real geographical location.**
+
+The visual result must be convincing from the player's perspective.
+
+Do not take shortcuts by producing more primitive objects.
+
+Do not treat generic procedural generation as a finished environment.
+
+Do not sacrifice geographical accuracy to make the implementation easier.
+
+Do not break the existing racing simulation.
+
+## What to do first
+
+1. Inspect the existing repository and identify all 32 actual circuit implementations.
+2. Produce the full circuit audit.
+3. Conduct the circuit-specific research, with at least 20 minutes allocated to each venue.
+4. Create all 32 research documents.
+5. Produce the detailed reconstruction plan.
+6. Establish the shared environment-generation architecture.
+7. Build the six benchmark environments.
+8. Validate them visually and technically.
+9. Expand the proven system to the remaining circuits.
+10. Deliver the complete 32-circuit reconstruction with evidence.
+
+**Think like a geographical reconstruction specialist, a motorsport environment artist and a senior racing-game engineer. Do the research before building. Build from evidence rather than assumptions. And never confuse an environment that merely loads with one that genuinely represents the real circuit.**

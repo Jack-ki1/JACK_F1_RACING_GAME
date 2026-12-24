@@ -268,8 +268,8 @@ export function stepVehicleDynamics(
   car.aeroBalancePct = aero.aeroBalancePct;
   car.floorStallFactor = aero.floorStallFactor;
 
-  // Flag & pit lane speed limit cap
-  let speedCapMs = (rules.maxSpeedKmh + (ctx.speedBonusKmh ?? 0) + (boost ? 160 : 0)) / 3.6;
+  // Flag & pit lane speed limit cap (with generous high-speed headroom for continuous full-throttle & boost)
+  let speedCapMs = (rules.maxSpeedKmh + 45 + (ctx.speedBonusKmh ?? 0) + (boost ? 220 : 0)) / 3.6;
   car.pitLimiterActive = car.inPitLane && !car.pitting;
   let powertrainCapMs = speedCapMs;
   if (car.pitLimiterActive) {
@@ -657,11 +657,8 @@ export function stepVehicleDynamics(
   car.s = _proj.s;
   car.progressT = _proj.progressT;
   car.lateralOffsetM = _proj.lateralOffsetM;
-  const avgCurbLiftM = totalCurbLiftM * 0.25;
-  // surfaceY already includes banking and kerb lift. A small clearance keeps
-  // the tyre contact patch on top of the crowned asphalt instead of in it.
-  const CONTACT_CLEARANCE_M = 0.06;
-  car.y = _proj.surfaceY + CONTACT_CLEARANCE_M;
+  // surfaceY already includes road crown, banking, and kerb lift; wheel bottoms are normalized to local y = 0.
+  car.y = _proj.surfaceY;
 
   // Track cumulative forward distance deterministically
   let ds = car.s - prevS;
@@ -710,7 +707,7 @@ export function stepVehicleDynamics(
     barrierLimit
   );
   if (collision !== null) {
-    car.y = _pos.y + car.lateralOffsetM * _right.y + 0.06;
+    car.y = _pos.y + car.lateralOffsetM * _right.y;
   }
   return collision;
 }

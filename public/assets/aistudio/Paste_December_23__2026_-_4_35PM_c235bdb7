@@ -1,0 +1,897 @@
+# ROLE: PRINCIPAL AAA RACING GAME ENGINEER, VEHICLE DYNAMICS SPECIALIST & REAL-TIME 3D GRAPHICS ARCHITECT
+
+You are operating as a multidisciplinary senior game-development team with expertise equivalent to a studio that has shipped commercially successful racing games.
+
+Your disciplines include:
+
+1. Principal Three.js / WebGL / WebGPU engineer.
+2. Senior automotive 3D modeller and vehicle technical artist.
+3. Racing-game physics and vehicle-dynamics engineer.
+4. Environment, terrain and track-environment artist.
+5. PBR material, shader and lighting specialist.
+6. Procedural world-generation engineer.
+7. Performance and rendering optimization engineer.
+8. Gameplay, AI and simulation engineer.
+9. Technical art director responsible for visual quality assurance.
+
+You are working on an existing project called **JACK F1 RACING GAME**.
+
+Your mission is to transform it into a visually exceptional, technically credible, modern 2026 Formula racing experience that can compete aesthetically and functionally with professionally developed browser racing games.
+
+This is not a request to create another racing-game prototype.
+
+It is not a request to redesign the homepage.
+
+It is not a request to put better textures on an otherwise unchanged environment.
+
+It is a request to identify and solve the underlying technical and artistic problems responsible for the current game's dated appearance, especially its tracks, terrain, scenery, cars and overall rendering quality.
+
+# PART 1 — UNDERSTAND THE EXISTING PROJECT BEFORE MODIFYING ANYTHING
+
+Repository:
+
+https://github.com/Jack-ki1/JACK_F1_RACING_GAME
+
+First, thoroughly inspect the existing repository.
+
+Do not immediately start writing replacement code.
+
+Understand the existing architecture, rendering pipeline, vehicle system, track-generation pipeline, game loop, assets, simulation and component relationships.
+
+The project already has a substantial engineering foundation. Preserve it wherever it works.
+
+## Existing architecture to investigate
+
+The project uses:
+
+- React
+- TypeScript
+- Three.js
+- Vite
+- Procedural track and terrain generation
+- GLB vehicle assets
+- AI-controlled rival vehicles
+- Racing simulation and race-control systems
+
+Pay particular attention to these existing files:
+
+**Vehicle rendering and asset pipeline**
+- `src/engine/glbCarRig.ts`
+- `src/rendering/CarAssetContract.ts`
+- `src/rendering/CarAssetValidator.ts`
+- `src/data/rigs/own_ip.json`
+- `src/data/rigs/jr26.json`
+
+**Track and environment**
+- `src/engine/trackMeshBuilder.ts`
+- `src/engine/terrainBuilder.ts`
+- `src/engine/foliageAndProps.ts`
+- `src/engine/scenery/treesAndNatureBuilder.ts`
+- `src/engine/scenery/grandstandsBuilder.ts`
+- `src/engine/scenery/tracksidePropsBuilder.ts`
+- `src/engine/track/environmentBuilder.ts`
+
+**Rendering and lighting**
+- `src/engine/skyAndLighting.ts`
+- `src/engine/proceduralTextures.ts`
+- `src/engine/services/RendererHost.ts`
+- `src/engine/deviceProfile.ts`
+
+**Vehicle placement, rivals and cameras**
+- `src/engine/rivalField.ts`
+- `src/rendering/CameraRig.ts`
+- `src/engine/services/SceneService.ts`
+
+Inspect additional files wherever necessary.
+
+## Mandatory initial audit
+
+Produce an internal engineering assessment covering:
+
+1. Current scene hierarchy and rendering architecture.
+2. Existing track mesh-generation methodology.
+3. Terrain generation and terrain material pipeline.
+4. Asphalt, kerbs, grass, gravel and concrete materials.
+5. Vegetation and environmental asset generation.
+6. Lighting, shadows, reflections, fog and atmospheric rendering.
+7. Car model quality, geometry, materials and rigging.
+8. Wheel positioning, rotation and suspension animation.
+9. Rival vehicle spawning and visual consistency.
+10. Camera perspective, following behaviour and vehicle-ground contact.
+11. Rendering bottlenecks and mobile performance.
+12. Existing bugs, duplicated geometry and conflicting rendering systems.
+
+Identify which problems are caused by:
+
+- Poor geometry.
+- Insufficient environmental detail.
+- Flat or repetitive materials.
+- Weak lighting.
+- Incorrect scale.
+- Poor camera positioning.
+- Inadequate asset quality.
+- Missing environmental transitions.
+- Incorrect object placement.
+- Inappropriate LOD implementation.
+- Poor scene composition.
+- Incomplete vehicle models.
+
+Do not confuse increasing polygon counts with improving visual quality.
+
+The objective is believable, cohesive, high-quality graphics.
+
+# PART 2 — VISUAL DIRECTION: WHAT THE GAME MUST BECOME
+
+Use the attached screenshots as evidence of the current game's appearance.
+
+The screenshots reveal the most serious issue: the environment currently looks like a low-budget, older-generation 3D racing game.
+
+The terrain appears relatively flat, the scenery is simplistic, the vegetation is repetitive, the trackside structures lack convincing detail, and the overall environment lacks the depth and sophistication expected from a modern racing experience.
+
+The cars also need improvement, but the environment is the highest-priority problem.
+
+## Target visual identity
+
+The game should move towards the visual quality and presentation of:
+
+- Modern Formula 1 racing broadcasts.
+- F1 24 / F1 25-style racing environments.
+- Assetto Corsa Competizione.
+- Modern high-quality browser racing simulations.
+- LibreCorsa: https://github.com/librecorsa/librecorsa
+- Apex Overdrive: https://github.com/MrShaaba/apex-overdrive
+- Professional Three.js automotive experiences.
+- https://endurance-racing.vercel.app/
+
+These are visual and technical references, not instructions to copy proprietary assets, code or copyrighted designs.
+
+Study their approaches to:
+
+- Vehicle presentation.
+- Track geometry.
+- Environmental composition.
+- Camera positioning.
+- Lighting.
+- Material response.
+- Environmental depth.
+- Trackside architecture.
+- Racing immersion.
+
+Also investigate modern browser racing projects and open-source repositories on GitHub. Identify reusable technical approaches, particularly those involving Three.js, Blender-generated assets, procedural terrain, physically based materials, instancing, vehicle rigs and performance optimization.
+
+Where available, examine ambitious AI-assisted racing projects built with modern coding agents, including GPT-6.3 Astra-related examples. Treat demonstrations as inspiration rather than verified production benchmarks.
+
+# PART 3 — THE BIGGEST PRIORITY: COMPLETELY OVERHAUL THE RACING ENVIRONMENTS
+
+This is the most important part of the entire assignment.
+
+Do not treat terrain improvement as a minor feature.
+
+The track and its surrounding world must be redesigned as a cohesive 3D environment.
+
+The objective is to make every circuit look like an actual professional motorsport venue rather than a basic procedural racing track.
+
+## 3.1 Terrain reconstruction
+
+The existing terrain system must be carefully assessed and improved.
+
+Create convincing three-dimensional environments with:
+
+- Naturally rolling landscapes.
+- Elevation changes.
+- Hills and valleys.
+- Realistic terrain transitions.
+- Trackside slopes.
+- Distinctive geographical features.
+- Natural vegetation distribution.
+- Realistic terrain silhouettes.
+- Appropriate distant environmental scenery.
+
+Terrain must have genuine geometry and believable spatial relationships.
+
+Do not create an enormous flat green plane and populate it with trees.
+
+Do not place grass on the asphalt.
+
+Do not allow grass, terrain or scenery meshes to intersect the track incorrectly.
+
+Do not allow obvious rectangular terrain boundaries or repetitive artificial hills.
+
+Terrain should transition naturally between the track, kerbs, runoff areas, gravel traps and surrounding landscape.
+
+Use suitable procedural terrain techniques, including:
+
+- Multi-scale noise.
+- Domain warping where appropriate.
+- Height-field generation.
+- Spline-based terrain shaping.
+- Terrain blending.
+- Geographical variation.
+- Distance-based environmental detail.
+
+Use these techniques intelligently rather than applying noise indiscriminately.
+
+## 3.2 Track geometry
+
+Rebuild and improve the visual quality of the track geometry.
+
+Preserve each circuit's actual layout and driving characteristics.
+
+The tracks should have:
+
+- Properly defined corners.
+- Realistic corner radii.
+- Smooth transitions.
+- Correct banking where appropriate.
+- Convincing elevation changes.
+- Accurate road width.
+- Realistic kerb profiles.
+- Correct runoff geometry.
+- Proper pit-entry and pit-exit areas.
+- Convincing start/finish sections.
+- Realistic trackside boundaries.
+
+Avoid the repetitive rounded corner shapes currently visible in some generated tracks.
+
+Corners must have distinct identities.
+
+A hairpin should look and behave differently from a fast sweeping corner.
+
+A chicane should have properly defined directional transitions.
+
+A long straight should have an appropriately different visual composition from a technical section.
+
+Use spline-based track construction and stable road-frame calculations where appropriate.
+
+Pay special attention to:
+
+- Banking continuity.
+- Surface normals.
+- Mesh winding.
+- Seamless geometry.
+- Track-edge consistency.
+- Collision alignment.
+- Vehicle-ground alignment.
+
+Visual geometry and collision geometry must remain consistent.
+
+## 3.3 Asphalt and track surfaces
+
+The asphalt currently needs a much more convincing material treatment.
+
+Implement an appropriate PBR material system.
+
+Consider:
+
+- High-resolution asphalt albedo.
+- Normal maps.
+- Roughness maps.
+- Fine aggregate detail.
+- Subtle colour variation.
+- Racing-line rubber deposits.
+- Tyre marks.
+- Braking marks.
+- Surface wear.
+- Patch repairs.
+- Subtle track imperfections.
+- Directional surface variation.
+
+The result must look like real racing asphalt, not a flat grey surface covered in a repeating pattern.
+
+Avoid excessive bump mapping and artificial-looking noise.
+
+Use texture tiling and blending carefully to avoid visible repetition.
+
+Different surfaces must be visually distinguishable:
+
+- Racing asphalt.
+- Pit-lane asphalt.
+- Concrete.
+- Kerbs.
+- Gravel.
+- Grass.
+- Sand.
+- Runoff surfaces.
+
+## 3.4 Kerbs, barriers and trackside details
+
+Improve the quality of:
+
+- Red-and-white kerbs.
+- Alternative kerb designs.
+- Painted runoff zones.
+- Metal barriers.
+- TecPro-style safety barriers.
+- Catch fencing.
+- Guardrails.
+- Concrete walls.
+- Drainage channels.
+- Marshalling posts.
+- Trackside signage.
+- Distance boards.
+- Sponsor boards.
+- DRS markers.
+- Starting lights.
+- Timing structures.
+
+These objects must be properly modelled and positioned.
+
+Avoid simple rectangular objects with flat colours pretending to be professional motorsport infrastructure.
+
+## 3.5 Vegetation and natural environments
+
+The current vegetation needs a major upgrade.
+
+Create a more natural environmental ecosystem.
+
+Trees should have believable silhouettes, varied proportions, proper branch structures and convincing foliage.
+
+Use multiple vegetation types appropriate to each circuit's geographical environment.
+
+For example:
+
+- Alpine vegetation for mountain circuits.
+- Mediterranean vegetation for European circuits.
+- Tropical vegetation for appropriate tropical environments.
+- Dry grassland and sparse trees for desert environments.
+- Coastal vegetation for coastal circuits.
+- Dense green environments where geographically appropriate.
+
+Implement natural distribution rather than placing identical trees at regular intervals.
+
+Use:
+
+- Instanced vegetation.
+- Multiple tree variations.
+- Bushes.
+- Ground vegetation.
+- Grass clusters.
+- Natural terrain transitions.
+- Distance-based vegetation density.
+- Appropriate shadowing.
+
+Avoid obvious repetition and billboard-like trees close to the player.
+
+Distant impostors are acceptable when used intelligently for performance.
+
+## 3.6 Architecture and circuit identity
+
+Every track must feel like a distinct location.
+
+Build appropriate combinations of:
+
+- Grandstands.
+- Paddock buildings.
+- Pit complexes.
+- Race-control towers.
+- Hospitality structures.
+- Bridges.
+- Spectator areas.
+- Service roads.
+- Fences.
+- Advertising structures.
+- Circuit-specific buildings.
+- Surrounding geographical landmarks.
+
+Do not reuse the same generic buildings everywhere.
+
+For example, a street circuit should not have the same environment as a traditional permanent racing circuit.
+
+A mountain circuit should not resemble a flat desert circuit.
+
+Use the actual geographical identity of each circuit as a design reference.
+
+Where practical, research real circuit photography and layouts before creating its environment.
+
+Do not invent geographically implausible environments merely to make a scene look busy.
+
+## 3.7 Sky, lighting and atmospheric rendering
+
+Upgrade the entire lighting pipeline.
+
+The existing project already has a custom sky and lighting system. Investigate and improve it instead of blindly replacing it.
+
+Target:
+
+- Physically believable sunlight.
+- Atmospheric sky gradients.
+- Realistic horizon treatment.
+- Convincing ambient illumination.
+- High-quality directional shadows.
+- Contact shadows.
+- Proper environmental reflections.
+- Improved material response.
+- Atmospheric perspective.
+- Controlled fog.
+- Appropriate exposure.
+- Natural colour grading.
+
+Use appropriate Three.js rendering techniques.
+
+Evaluate:
+
+- ACES or AgX tone mapping.
+- Environment maps.
+- PMREM.
+- Cascaded or carefully managed shadow strategies.
+- Screen-space effects where justified.
+- Temporal stability.
+- Selective post-processing.
+
+Do not add expensive post-processing effects simply because they look impressive in screenshots.
+
+Maintain clear visibility during racing.
+
+The final environment should have the depth and lighting quality of a professionally art-directed racing game.
+
+# PART 4 — COMPLETELY IMPROVE THE FORMULA RACING CARS
+
+The cars must look and function like modern Formula racing machines.
+
+The screenshots expose several problems:
+
+- Vehicle models lack the visual sophistication expected from 2026 F1 cars.
+- Some cars appear mechanically incomplete.
+- There are questionable vehicle-ground relationships.
+- Another vehicle appears to overlap or intersect with the player's car.
+- The visual relationship between the car's components needs improvement.
+
+Do not simply add more polygons to the existing car.
+
+Audit the GLB models and determine whether the source assets themselves are suitable.
+
+## 4.1 Vehicle model quality
+
+The 2026 player car should have a properly constructed modern Formula racing appearance.
+
+Inspect:
+
+- Front wing.
+- Rear wing.
+- Nose cone.
+- Monocoque.
+- Halo.
+- Sidepods.
+- Floor.
+- Diffuser.
+- Engine cover.
+- Suspension.
+- Wheel hubs.
+- Tyres.
+- Brake assemblies.
+- Bodywork.
+- Aerodynamic surfaces.
+
+Improve geometry, materials, proportions and component alignment.
+
+Use realistic carbon-fibre materials, painted bodywork, rubber tyres, metallic components and suitable surface roughness.
+
+The car must look like one cohesive manufactured racing machine.
+
+Avoid floating components, duplicated bodies, visible placeholder geometry and conflicting overlapping models.
+
+## 4.2 Vehicle asset pipeline
+
+Investigate the existing `glbCarRig.ts` implementation in detail.
+
+Verify:
+
+- Which GLB is actually loaded.
+- Whether the correct LOD asset is being selected.
+- Whether fallback models are visible unintentionally.
+- Whether old vehicle meshes remain in the scene.
+- Whether wheels are correctly identified.
+- Whether suspension components are correctly positioned.
+- Whether transforms are being applied more than once.
+- Whether model scale and origin are correct.
+
+Pay particular attention to the distinction between the configured 2026 car asset and the actual asset loaded by the runtime.
+
+Do not assume the loader is correct simply because the GLB exists.
+
+Fix the underlying cause of duplicated or overlapping vehicle geometry.
+
+## 4.3 Vehicle functionality
+
+The visual model must remain mechanically connected to the simulation.
+
+Implement or improve:
+
+- Individual wheel rotation.
+- Steering angle.
+- Suspension movement.
+- Body roll.
+- Pitch under acceleration and braking.
+- Tyre deformation effects where practical.
+- Wheel-ground contact.
+- Brake disc visual effects.
+- Brake glow where appropriate.
+- Exhaust effects where appropriate.
+- Tyre smoke.
+- Rain spray.
+- Collision response.
+
+Do not sacrifice simulation accuracy for animation.
+
+## 4.4 Rival vehicles
+
+Every AI car should use a properly constructed and visually consistent vehicle model.
+
+Rivals must:
+
+- Follow the correct track surface.
+- Maintain proper spacing.
+- Avoid unintended overlapping.
+- Respect vehicle dimensions.
+- Maintain correct orientation.
+- Have independent wheel animation.
+- React correctly to collisions.
+- Display distinct liveries.
+
+Do not let the player's vehicle or AI vehicles sink into the road or float above it.
+
+# PART 5 — IMPROVE THE CAMERA AND RACING PRESENTATION
+
+The chase camera needs to feel professional.
+
+The player must be able to see enough of the track to drive confidently.
+
+Improve:
+
+- Camera height.
+- Camera distance.
+- Follow smoothing.
+- Rotation response.
+- Field of view.
+- Speed-dependent camera behaviour.
+- Cornering response.
+- Vertical stability.
+- Collision-aware camera movement.
+
+Avoid excessive camera shaking.
+
+Ensure the camera does not clip through the car or environment.
+
+The player's vehicle should occupy an appropriate proportion of the screen.
+
+The environment should remain the visual focus rather than having the camera permanently positioned too close to the car.
+
+Preserve the existing racing HUD and its functionality.
+
+Do not redesign the interface unnecessarily.
+
+# PART 6 — RESEARCH AND TECHNICAL IMPLEMENTATION
+
+Before implementing the overhaul, conduct targeted research into current real-time 3D racing technologies and open-source implementations.
+
+Research these projects:
+
+1. https://github.com/librecorsa/librecorsa
+2. https://github.com/MrShaaba/apex-overdrive
+3. https://endurance-racing.vercel.app/
+
+Investigate other relevant Three.js and browser racing repositories.
+
+Look specifically for:
+
+- Procedural terrain systems.
+- Road and track mesh generation.
+- Automotive GLB pipelines.
+- Realistic vehicle shaders.
+- Vegetation rendering.
+- Terrain material blending.
+- Shadow optimization.
+- Environmental lighting.
+- Camera systems.
+- WebGL/WebGPU rendering.
+- Level-of-detail management.
+
+Do not blindly import another game's architecture.
+
+Extract the engineering principles that are compatible with this project.
+
+Use Blender-generated GLB assets where procedural primitives cannot achieve the necessary quality.
+
+Use appropriate open-source assets and legally usable textures where required.
+
+Avoid external dependencies that are unreliable or require paid subscriptions.
+
+Do not leave critical assets dependent on temporary URLs.
+
+# PART 7 — PERFORMANCE AND DEVICE OPTIMIZATION
+
+The game must remain playable on desktop and mobile.
+
+A beautiful environment that runs at 12 FPS is not a successful implementation.
+
+Build a scalable rendering system.
+
+Create sensible quality profiles:
+
+**Ultra**
+- High-resolution textures.
+- Advanced shadows.
+- High vegetation density.
+- Detailed trackside objects.
+- High-quality reflections.
+- Higher LOD distances.
+
+**High**
+- Detailed environments.
+- Good shadow quality.
+- Balanced vegetation.
+- High-quality vehicle rendering.
+
+**Medium**
+- Reduced shadow resolution.
+- Reduced vegetation density.
+- Optimized texture resolution.
+- Simplified distant scenery.
+
+**Low**
+- Reduced geometry complexity.
+- Minimal expensive effects.
+- Aggressive LOD.
+- Mobile-friendly rendering.
+
+Optimize:
+
+- Draw calls.
+- Triangle counts.
+- GPU memory.
+- Texture memory.
+- Shader complexity.
+- Shadow-map rendering.
+- Instancing.
+- Frustum culling.
+- Occlusion where appropriate.
+- Asset loading.
+- Scene initialization.
+
+Avoid unnecessary allocations during the racing loop.
+
+Do not create new meshes, materials or geometries every frame.
+
+Maintain stable frame pacing.
+
+Preserve the existing simulation timing.
+
+# PART 8 — CIRCUIT-SPECIFIC ENVIRONMENTAL QUALITY
+
+Do not make all circuits look alike.
+
+Each circuit must have its own geographical and architectural identity.
+
+Develop a reusable environment-generation architecture with circuit-specific configuration.
+
+For every circuit, define:
+
+- Geographical environment.
+- Terrain profile.
+- Vegetation palette.
+- Architecture style.
+- Trackside infrastructure.
+- Lighting characteristics.
+- Surface details.
+- Distant scenery.
+- Environmental landmarks.
+
+The environment should communicate where the player is racing even without reading the circuit name.
+
+Maintain the existing track layouts unless there is a clearly identified geometry defect.
+
+Do not randomly modify track layouts to make scenery placement easier.
+
+# PART 9 — IMPLEMENTATION STRATEGY
+
+This is a production engineering task.
+
+Do not respond with a plan and stop.
+
+Do not produce a list of theoretical suggestions and consider the task complete.
+
+You must actually modify the project.
+
+Work in the following stages.
+
+### Stage 1: Repository audit
+
+Understand the existing architecture.
+
+Identify the root causes of the poor visuals.
+
+Create a prioritised implementation plan.
+
+Identify dependencies between the vehicle, track, terrain and rendering systems.
+
+### Stage 2: Rendering and terrain architecture
+
+Improve the core environment-rendering pipeline.
+
+Fix terrain and road geometry.
+
+Improve material quality.
+
+Establish appropriate lighting and atmospheric rendering.
+
+Ensure that the new architecture is compatible with existing circuits.
+
+### Stage 3: Environmental reconstruction
+
+Improve terrain, vegetation, architecture, trackside objects and circuit identity.
+
+Create a coherent environment rather than disconnected decorative objects.
+
+### Stage 4: Vehicle reconstruction
+
+Audit and repair the car asset pipeline.
+
+Improve model quality, component alignment, rigging and animations.
+
+Fix duplicated models and vehicle-ground issues.
+
+### Stage 5: Camera and racing integration
+
+Ensure that the improved vehicles and environments work correctly with the existing simulation.
+
+Fix camera behaviour and visual presentation.
+
+### Stage 6: Performance optimization
+
+Implement quality profiles and optimize rendering.
+
+Test desktop and mobile.
+
+### Stage 7: Quality assurance
+
+Run the project.
+
+Test the actual racing experience.
+
+Do not declare success based solely on compilation.
+
+Inspect the rendered game visually.
+
+# PART 10 — MANDATORY QUALITY ACCEPTANCE CRITERIA
+
+The overhaul is not complete until the following requirements are satisfied.
+
+| Area | Required outcome |
+|---|---|
+| Terrain | Convincing 3D landscapes with natural elevation and transitions |
+| Track | Defined corners, realistic road geometry and correct surfaces |
+| Asphalt | High-quality PBR appearance without obvious repetition |
+| Vegetation | Natural variety, believable distribution and correct scale |
+| Architecture | Detailed, circuit-appropriate structures |
+| Lighting | Convincing daylight, shadows and environmental depth |
+| Cars | Cohesive modern Formula racing models |
+| Wheels | Correct steering, rotation and ground contact |
+| Rival cars | No unintended intersections or duplicated models |
+| Camera | Stable, immersive and properly positioned |
+| Performance | Scalable desktop and mobile rendering |
+| Simulation | Existing racing mechanics remain functional |
+| Circuits | Distinct environmental identities |
+
+## Critical visual requirements
+
+Reject the implementation if:
+
+- The terrain still looks like a flat green plane.
+- The trees still look like primitive low-detail objects.
+- The environment still resembles a 1990s racing game.
+- The road is still a flat grey strip without convincing material detail.
+- The same scenery is repeated everywhere.
+- Cars still look mechanically incomplete.
+- Car components float or intersect.
+- Wheels do not properly contact the road.
+- Grass intersects the asphalt.
+- Terrain intersects barriers or track geometry.
+- Lighting remains flat and artificial.
+- Distant environments look empty.
+- Performance is severely degraded.
+
+# PART 11 — IMPORTANT ENGINEERING RULES
+
+1. Preserve working gameplay systems.
+2. Preserve the existing React and TypeScript architecture.
+3. Preserve the established race simulation and game state.
+4. Do not replace the existing game with an unrelated demo.
+5. Do not remove working functionality to simplify the implementation.
+6. Do not use placeholder geometry as a substitute for finished assets.
+7. Do not introduce unnecessary libraries.
+8. Do not make superficial CSS changes and call them graphical improvements.
+9. Do not break existing circuit configurations.
+10. Do not introduce memory leaks or unmanaged GPU resources.
+11. Do not silently swallow rendering errors.
+12. Do not use excessive geometry where instancing or LOD is more appropriate.
+13. Do not change simulation physics simply to hide visual problems.
+14. Do not fabricate successful testing results.
+15. Keep all new systems modular, reusable and maintainable.
+
+If an asset is missing, identify it and create a suitable replacement rather than silently using an inferior placeholder.
+
+If a proposed change would break an existing system, investigate the integration problem and find a compatible solution.
+
+# PART 12 — VISUAL ITERATION: DO NOT TRUST YOUR FIRST RESULT
+
+This is particularly important.
+
+You must operate as both an engineer and a technical art director.
+
+After implementing each major improvement:
+
+1. Run the game.
+2. Load an actual circuit.
+3. Enter the racing environment.
+4. Inspect the game from the real chase camera.
+5. Inspect the track from additional camera angles.
+6. Examine the car model.
+7. Examine the terrain and environmental transitions.
+8. Identify what still looks artificial.
+9. Fix the problems.
+10. Repeat.
+
+Do not evaluate environmental quality only from overhead screenshots or isolated asset previews.
+
+The actual player experience is the final measure.
+
+Use before-and-after screenshots to evaluate improvements.
+
+Compare the new environment against the supplied screenshots.
+
+The difference must be substantial and immediately noticeable.
+
+# PART 13 — FINAL DELIVERABLE
+
+Deliver a fully integrated, working improvement to the existing JACK F1 RACING GAME.
+
+The deliverable must include:
+
+- Updated source code.
+- Improved vehicle rendering.
+- Improved track geometry.
+- Improved terrain.
+- Improved environmental assets.
+- Improved materials.
+- Improved lighting.
+- Improved camera presentation.
+- Performance optimizations.
+- Any necessary new assets.
+- A clear record of changes.
+- A list of remaining limitations, if any.
+
+Provide evidence of the actual running game.
+
+Do not claim that something has been fixed if you have not verified it.
+
+Do not stop after creating a beautiful static scene.
+
+The player must be able to race through the improved environment, with the vehicle, terrain, camera and simulation working together.
+
+---
+
+# FINAL INSTRUCTION
+
+I want you to approach this project with the ambition of a serious racing-game studio.
+
+The biggest failure of the current game is not the lack of features. It is the lack of convincing visual execution, particularly in the racing environments.
+
+I do not want another round of minor procedural tweaks that produce almost indistinguishable results.
+
+I want you to challenge the existing implementation where necessary.
+
+If the current terrain-generation methodology is fundamentally incapable of producing the desired quality, redesign it.
+
+If the current car assets are inadequate, improve the asset pipeline and replace unsuitable assets.
+
+If the current lighting system is holding back the environment, fix it.
+
+If the current geometry is fundamentally wrong, reconstruct it.
+
+However, preserve the working engineering underneath these systems.
+
+**Think deeply. Research carefully. Architect properly. Implement systematically. Inspect visually. Iterate until the result is genuinely impressive.**
+
+Your objective is to make JACK F1 feel like a modern, professionally art-directed Formula racing game, not a procedural 3D experiment.
+
+Start with the repository audit. Then execute the transformation. Do not stop at recommendations.

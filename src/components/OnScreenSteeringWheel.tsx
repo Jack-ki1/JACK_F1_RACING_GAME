@@ -256,10 +256,10 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
                   setErsDown(false);
                   onAnalogChange({ ersBoost: false });
                 }}
-                className={`min-h-[44px] min-w-[66px] px-3 py-1.5 rounded-xl text-[11px] font-semibold tracking-wide transition-colors cursor-pointer touch-none ${
+                className={`min-h-[44px] min-w-[66px] px-3 py-1.5 rounded-xl text-[11px] font-bold tracking-wide transition-colors cursor-pointer touch-none ${
                   ersDown || ersActive
-                    ? 'bg-amber-400 text-[#111827]'
-                    : 'bg-black/75 text-white border border-white/25'
+                    ? 'bg-amber-400 text-[#0a0e16] border border-amber-100'
+                    : 'bg-[#0a0e16]/88 text-amber-300 border border-amber-400/65'
                 }`}
               >
                 {ersLabel} {Math.round(ersEnergy)}%
@@ -342,10 +342,10 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
               setBrakeDown(false);
               onAnalogChange({ brake: 0 });
             }}
-            className={`${brakeSizeCls} rounded-2xl text-[11.5px] font-semibold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 border ${
+            className={`${brakeSizeCls} rounded-2xl text-[11.5px] font-bold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 border shadow-xl ${
               brakeDown
-                ? 'bg-red-600 text-white border-red-400 scale-95'
-                : 'bg-black/75 text-white/95 border-white/25'
+                ? 'bg-red-600 text-white border-red-300 scale-95'
+                : 'bg-[#0a0e16]/88 text-white/95 border-white/22'
             }`}
           >
             <span>{gear < 0 ? 'REV (R)' : 'BRAKE'}</span>
@@ -383,13 +383,13 @@ export const OnScreenSteeringWheel: React.FC<OnScreenSteeringWheelProps> = React
               setThrottleDown(false);
               onAnalogChange({ throttle: 0 });
             }}
-            className={`${gasSizeCls} rounded-2xl text-[11.5px] font-semibold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 border ${
+            className={`${gasSizeCls} rounded-2xl text-[11.5px] font-bold transition-transform cursor-pointer touch-none flex flex-col items-center justify-end pb-2.5 border-2 shadow-xl ${
               throttleDown
-                ? 'bg-emerald-500 text-white border-emerald-300 scale-95'
-                : 'bg-[#1a1d20]/95 text-white border-white/25'
+                ? 'bg-emerald-500 text-white border-emerald-200 scale-95'
+                : 'bg-[#0a0e16]/90 text-white border-emerald-400/80'
             }`}
           >
-            <span>GAS</span>
+            <span>THROTTLE</span>
           </button>
         </div>
       </div>

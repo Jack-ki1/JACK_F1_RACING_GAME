@@ -19,6 +19,9 @@ export class TrackAssetPool {
   private startLightMaterials: THREE.MeshStandardMaterial[] | null = null;
   private activeAttachedMeshes: THREE.InstancedMesh[] = [];
   public readonly shaderTimeUniform = { value: 0 };
+  public readonly shaderSunDirUniform = { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() };
+  public readonly shaderSunColorUniform = { value: new THREE.Color(0xfff4dc) };
+  public readonly shaderNightUniform = { value: 0 };
 
   public getGeometry<T extends THREE.BufferGeometry>(key: string, factory: () => T): T {
     const existing = this.geometries.get(key);

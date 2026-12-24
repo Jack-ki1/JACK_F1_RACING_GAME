@@ -22,6 +22,7 @@ export class AudioService {
   private nearbyAudioSlice: NearbyAudioCar[] = [];
   private cachedGrandstandTrackId: string | null = null;
   private grandstandCoordsXZ: number[] = [];
+  private landmarkCoordsXZ: number[] = [];
 
   public unlock(): void {
     this.engine.unlock();
@@ -60,8 +61,8 @@ export class AudioService {
     this.engine.playPitWheelGun();
   }
 
-  public playImpact(strength: number): void {
-    this.engine.playImpact(strength);
+  public playImpact(strength: number, sideBias?: number): void {
+    this.engine.playImpact(strength, sideBias);
   }
 
   public playRadioStatic(): void {
@@ -76,31 +77,57 @@ export class AudioService {
     this.engine.update(0.2, 0, 0, 0, false, false, false, { menuAmbient: false });
   }
 
-  private computeCrowdProximity(track: TrackData | null | undefined, camPos: THREE.Vector3): number {
-    if (!track?.design || track.samples.length === 0) return 0;
-    if (this.cachedGrandstandTrackId !== track.circuit.id) {
-      this.cachedGrandstandTrackId = track.circuit.id;
-      this.grandstandCoordsXZ.length = 0;
-      const n = track.samples.length;
-      for (let i = 0; i < track.design.anchors.length; i++) {
-        const anchor = track.design.anchors[i];
-        if (anchor.type !== 'grandstand') continue;
-        const idx = Math.floor((((anchor.t % 1) + 1) % 1) * n) % n;
-        const sp = track.samples[idx];
-        const wx = sp.position.x + sp.right.x * anchor.side * 16;
-        const wz = sp.position.z + sp.right.z * anchor.side * 16;
+  private ensureAcousticCache(track: TrackData | null | undefined): void {
+    if (!track?.design || track.samples.length === 0) return;
+    if (this.cachedGrandstandTrackId === track.circuit.id) return;
+    this.cachedGrandstandTrackId = track.circuit.id;
+    this.grandstandCoordsXZ.length = 0;
+    this.landmarkCoordsXZ.length = 0;
+    const n = track.samples.length;
+    for (let i = 0; i < track.design.anchors.length; i++) {
+      const anchor = track.design.anchors[i];
+      if (anchor.type !== 'grandstand' && anchor.type !== 'landmark') continue;
+      const idx = Math.floor((((anchor.t % 1) + 1) % 1) * n) % n;
+      const sp = track.samples[idx];
+      const wx = sp.position.x + sp.right.x * anchor.side * 16;
+      const wz = sp.position.z + sp.right.z * anchor.side * 16;
+      if (anchor.type === 'grandstand') {
         this.grandstandCoordsXZ.push(wx, wz);
+      } else {
+        this.landmarkCoordsXZ.push(wx, wz);
       }
     }
+  }
+
+  private computeNearestProx(coordsXZ: number[], camPos: THREE.Vector3, maxRadius: number): number {
+    if (coordsXZ.length === 0) return 0;
     let minDistSq = 1e9;
-    for (let i = 0; i < this.grandstandCoordsXZ.length; i += 2) {
-      const dx = this.grandstandCoordsXZ[i] - camPos.x;
-      const dz = this.grandstandCoordsXZ[i + 1] - camPos.z;
+    for (let i = 0; i < coordsXZ.length; i += 2) {
+      const dx = coordsXZ[i] - camPos.x;
+      const dz = coordsXZ[i + 1] - camPos.z;
       const d2 = dx * dx + dz * dz;
       if (d2 < minDistSq) minDistSq = d2;
     }
-    if (minDistSq > 160 * 160) return 0;
-    return Math.max(0, Math.min(1, 1 - Math.sqrt(minDistSq) / 160));
+    if (minDistSq > maxRadius * maxRadius) return 0;
+    return Math.max(0, Math.min(1, 1 - Math.sqrt(minDistSq) / maxRadius));
+  }
+
+  private computeCrowdProximity(track: TrackData | null | undefined, camPos: THREE.Vector3): number {
+    this.ensureAcousticCache(track);
+    return this.computeNearestProx(this.grandstandCoordsXZ, camPos, 160);
+  }
+
+  private computeEnclosureFactor(
+    track: TrackData | null | undefined,
+    camPos: THREE.Vector3,
+    inPitLane: boolean,
+    crowdProx: number
+  ): number {
+    if (inPitLane) return 0.85;
+    this.ensureAcousticCache(track);
+    const landmarkProx = this.computeNearestProx(this.landmarkCoordsXZ, camPos, 110);
+    const streetBase = track?.design?.venueType === 'street_circuit' ? 0.48 : 0.0;
+    return Math.max(0, Math.min(1, streetBase + crowdProx * 0.42 + landmarkProx * 0.24));
   }
 
   public syncFrame(params: {
@@ -126,6 +153,7 @@ export class AudioService {
     rivalsVisible: boolean;
     rivalVehicles: readonly VehicleAuthoritativeState[];
     camPos: THREE.Vector3;
+    camForward?: THREE.Vector3;
     playerPos: THREE.Vector3;
     playerForward: THREE.Vector3;
     particles: RaceParticleSystem;
@@ -239,6 +267,10 @@ export class AudioService {
       }
     }
 
+    const listenerFwd = params.camForward ?? playerForward;
+    const crowdProximity = this.computeCrowdProximity(params.track, camPos);
+    const enclosureFactor = this.computeEnclosureFactor(params.track, camPos, inPitLane, crowdProximity);
+
     this.engine.update(rpmRatio, throttleAmount, speedKmh, slipAmount, onCurb, ersActive, audioLive, {
       weather,
       surface,
@@ -249,9 +281,10 @@ export class AudioService {
       slipstreamGainKmh,
       cameraMode,
       nearbyCars: this.nearbyAudioSlice,
-      camForwardX: playerForward.x,
-      camForwardZ: playerForward.z,
-      crowdProximity: this.computeCrowdProximity(params.track, camPos),
+      camForwardX: listenerFwd.x,
+      camForwardZ: listenerFwd.z,
+      crowdProximity,
+      enclosureFactor,
       menuAmbient: phase === 'home' || phase === 'menu',
     });
   }

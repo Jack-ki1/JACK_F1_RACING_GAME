@@ -67,7 +67,7 @@ export function buildPineGeometries(pool: TrackAssetPool) {
       cone.translate(0, tier.y, 0);
       cone.computeVertexNormals();
       parts.push(
-        bakePartForMerge(cone, 0xffffff, 0.36, 0.96, tier.y - tier.h * 0.5, tier.y + tier.h * 0.5)
+        bakePartForMerge(cone, 0xffffff, 0.44, 1.08, tier.y - tier.h * 0.5, tier.y + tier.h * 0.5)
       );
       cone.dispose();
     });
@@ -305,8 +305,8 @@ export function buildMidTreeGeometries(pool: TrackAssetPool) {
     coneTop.translate(0, 6.9, 0);
     const merged = mergeGeometries([
       bakePartForMerge(trunk, 0x452e1e, 0.72, 0.96, 0, 2.4),
-      bakePartForMerge(coneLow, 0xffffff, 0.54, 1.0, 2.0, 6.2),
-      bakePartForMerge(coneTop, 0xffffff, 0.65, 1.08, 4.7, 9.1),
+      bakePartForMerge(coneLow, 0xffffff, 0.58, 1.06, 2.0, 6.2),
+      bakePartForMerge(coneTop, 0xffffff, 0.70, 1.14, 4.7, 9.1),
     ]);
     trunk.dispose();
     coneLow.dispose();
@@ -364,8 +364,8 @@ export function buildMidTreeGeometries(pool: TrackAssetPool) {
     coneB.translate(0, 7.1, 0);
     const merged = mergeGeometries([
       bakePartForMerge(trunk, 0x452e1e, 0.72, 0.96, 0, 2.4),
-      bakePartForMerge(coneA, 0xffffff, 0.55, 1.02, 2.0, 6.6),
-      bakePartForMerge(coneB, 0xffffff, 0.65, 1.1, 5.0, 9.2),
+      bakePartForMerge(coneA, 0xffffff, 0.60, 1.06, 2.0, 6.6),
+      bakePartForMerge(coneB, 0xffffff, 0.70, 1.15, 5.0, 9.2),
     ]);
     trunk.dispose();
     coneA.dispose();
@@ -506,6 +506,17 @@ export function buildShrubAndGrassGeometries(pool: TrackAssetPool) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     g.computeVertexNormals();
+    const normAttr = g.attributes.normal as THREE.BufferAttribute;
+    const posAttr = g.attributes.position as THREE.BufferAttribute;
+    const tmpN = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < normAttr.count; i++) {
+      tmpN.set(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
+      const rootBias = Math.max(0, Math.min(1, posAttr.getY(i) / 1.1));
+      tmpN.lerp(up, 0.78 - rootBias * 0.24).normalize();
+      normAttr.setXYZ(i, tmpN.x, tmpN.y, tmpN.z);
+    }
+    normAttr.needsUpdate = true;
     return g;
   });
 

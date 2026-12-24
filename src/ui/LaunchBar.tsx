@@ -64,7 +64,7 @@ export const LaunchBar: React.FC<LaunchBarProps> = ({
             : raceConfig.mode === 'free'
               ? 'Free Practice'
               : 'Time Trial'}{' '}
-          · {raceConfig.weather} · {raceConfig.tireCompound} Compound
+          · {raceConfig.weather}
         </div>
       </div>
 

@@ -66,22 +66,36 @@ export function displaceOrganic(
   geo.computeVertexNormals();
 }
 
+export interface FoliageAtmosphereUniforms {
+  sunDir: { value: THREE.Vector3 };
+  sunColor: { value: THREE.Color };
+  nightFactor: { value: number };
+}
+
 export function attachWindSwayShader(
   mat: THREE.MeshStandardMaterial,
   windUniform: { value: number },
   swayAmp: number,
-  key: string
+  key: string,
+  atmo?: FoliageAtmosphereUniforms
 ): THREE.MeshStandardMaterial {
-  mat.customProgramCacheKey = () => `foliage-wind-${key}`;
+  mat.customProgramCacheKey = () => `foliage-wind-sss-v3-mod11-${key}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
     shader.uniforms.uSwayAmp = { value: swayAmp };
+    shader.uniforms.uSunDir = atmo?.sunDir ?? { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() };
+    shader.uniforms.uSunColor = atmo?.sunColor ?? { value: new THREE.Color(0xfff4dc) };
+    shader.uniforms.uNightFactor = atmo?.nightFactor ?? { value: 0 };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
 uniform float uWindTime;
-uniform float uSwayAmp;`
+uniform float uSwayAmp;
+varying vec3 vFolWPos;
+varying vec3 vFolWNorm;
+varying float vFolHeight;
+varying float vFolGust;`
       )
       .replace(
         '#include <begin_vertex>',
@@ -91,10 +105,52 @@ uniform float uSwayAmp;`
 #ifdef USE_INSTANCING
   instPos = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
 #endif
-  float heightWeight = clamp((position.y - 1.4) * 0.22, 0.0, 1.8);
+  float heightWeight = clamp((position.y - 0.12) * 0.28, 0.0, 1.9);
+  float gustWave = sin(instPos.x * 0.022 + instPos.z * 0.018 - uWindTime * 0.62) * 0.5 + 0.5;
   float phase = instPos.x * 0.13 + instPos.z * 0.17 + uWindTime * 1.45;
-  transformed.x += sin(phase) * heightWeight * uSwayAmp;
-  transformed.z += cos(phase * 0.87) * heightWeight * uSwayAmp * 0.72;
+  float flutter = sin(uWindTime * 3.8 + position.x * 2.7 + position.z * 2.3 + instPos.x * 0.4) * 0.22;
+  float sway = (0.45 + gustWave * 0.85) * heightWeight * uSwayAmp;
+  transformed.x += (sin(phase) + flutter) * sway;
+  transformed.z += (cos(phase * 0.87) + flutter * 0.7) * sway * 0.74;
+  vec4 wp = vec4(transformed, 1.0);
+  vec3 wn = objectNormal;
+#ifdef USE_INSTANCING
+  wp = instanceMatrix * wp;
+  wn = mat3(instanceMatrix) * wn;
+#endif
+  vFolWPos = (modelMatrix * wp).xyz;
+  vec3 worldN = normalize(mat3(modelMatrix) * wn);
+  // Soften sharp flat-card/low-poly foliage normals upward toward hemisphere sky
+  vFolWNorm = normalize(mix(worldN, vec3(0.0, 1.0, 0.0), 0.36));
+  vFolHeight = clamp(position.y * 0.22, 0.0, 1.0);
+  vFolGust = gustWave;
+}`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec3 uSunDir;
+uniform vec3 uSunColor;
+uniform float uNightFactor;
+varying vec3 vFolWPos;
+varying vec3 vFolWNorm;
+varying float vFolHeight;
+varying float vFolGust;`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+{
+  vec3 viewDirF = normalize(cameraPosition - vFolWPos);
+  vec3 sDirF = normalize(uSunDir);
+  float backLit = pow(max(dot(viewDirF, -sDirF), 0.0), 2.8);
+  float wrapSun = clamp(dot(normalize(vFolWNorm), sDirF) * 0.48 + 0.52, 0.0, 1.0);
+  float gustLift = 0.88 + vFolGust * 0.24;
+  float sss = (backLit * 0.64 + wrapSun * 0.19) * (0.28 + 0.72 * vFolHeight) * gustLift * (1.0 - uNightFactor * 0.86);
+  // Warm golden-olive chlorophyll transmission tint for backlit leaves & grass tips
+  vec3 transTint = mix(vec3(0.92, 1.06, 0.68), vec3(1.08, 0.96, 0.66), 1.0 - clamp(sDirF.y * 2.2, 0.0, 1.0));
+  totalEmissiveRadiance += diffuseColor.rgb * uSunColor * transTint * sss * 0.88;
 }`
       );
   };
@@ -105,7 +161,7 @@ export function attachSpectatorCrowdShader(
   mat: THREE.MeshStandardMaterial,
   timeUniform: { value: number }
 ): THREE.MeshStandardMaterial {
-  mat.customProgramCacheKey = () => 'spectator-crowd-v1';
+  mat.customProgramCacheKey = () => 'spectator-crowd-v2-mod12';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uCrowdTime = timeUniform;
     shader.vertexShader = shader.vertexShader
@@ -127,11 +183,14 @@ varying float vSpecHeight;`
   float seed = fract(sin(dot(instP.xz, vec2(12.9898, 78.233))) * 43758.5453);
   vFlashSeed = seed;
   vSpecHeight = position.y;
-  float wave = max(0.0, sin(instP.z * 0.18 - uCrowdTime * 2.1 + instP.x * 0.12));
-  float cheer = abs(sin(uCrowdTime * (3.2 + seed * 2.4) + seed * 19.0)) * 0.045;
-  float torsoMask = smoothstep(0.28, 0.85, position.y);
-  transformed.y += (wave * 0.11 + cheer) * torsoMask;
-  transformed.x += sin(uCrowdTime * 3.8 + seed * 31.0) * 0.025 * torsoMask;
+  float mexicanWave = pow(max(0.0, sin(instP.z * 0.14 - uCrowdTime * 1.85 + instP.x * 0.11)), 2.2);
+  float cheerBob = abs(sin(uCrowdTime * (2.6 + seed * 3.1) + seed * 29.0)) * 0.055;
+  float swayPhase = uCrowdTime * (2.4 + seed * 2.1) + seed * 41.0;
+  float torsoMask = smoothstep(0.26, 0.88, position.y);
+  float armCheer = smoothstep(0.62, 0.96, position.y) * smoothstep(0.14, 0.30, abs(position.x));
+  transformed.y += (mexicanWave * 0.14 + cheerBob) * torsoMask + armCheer * (0.04 + 0.05 * mexicanWave);
+  transformed.x += sin(swayPhase) * 0.032 * torsoMask;
+  transformed.z += cos(swayPhase * 0.72) * 0.018 * torsoMask;
 }`
       );
     shader.fragmentShader = shader.fragmentShader
@@ -145,9 +204,10 @@ varying float vSpecHeight;`
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-float flashWin = pow(max(0.0, sin(uCrowdTime * 4.7 + vFlashSeed * 137.0)), 48.0);
-float upperZone = smoothstep(0.55, 0.92, vSpecHeight);
-totalEmissiveRadiance += vec3(1.0, 0.96, 0.88) * flashWin * upperZone * 2.4;`
+float flashWin = pow(max(0.0, sin(uCrowdTime * (3.9 + vFlashSeed * 2.3) + vFlashSeed * 173.0)), 64.0);
+float upperZone = smoothstep(0.58, 0.94, vSpecHeight);
+vec3 flashHue = mix(vec3(1.0, 0.96, 0.88), vec3(0.84, 0.94, 1.0), fract(vFlashSeed * 7.31));
+totalEmissiveRadiance += flashHue * flashWin * upperZone * 2.1;`
       );
   };
   return mat;

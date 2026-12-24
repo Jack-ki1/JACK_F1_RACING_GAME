@@ -652,8 +652,20 @@ export class RaceSession {
           const ev = this.collisionEventsScratch[c];
           if (ev.carId === 'player' || ev.otherId === 'player') {
             const hitNorm = Math.min(1, ev.impactSpeedMs / 26);
+            let sideBias = 0;
+            if (ev.type === 'wall') {
+              const lat = this.physics.vehicle.lateralOffsetM;
+              sideBias = lat === 0 ? 0 : Math.sign(lat) * 0.72;
+            } else {
+              const otherId = ev.carId === 'player' ? ev.otherId : ev.carId;
+              const otherRival = otherId ? rivalVehicles.find((rv) => rv.id === otherId) : undefined;
+              if (otherRival) {
+                const dLat = otherRival.lateralOffsetM - this.physics.vehicle.lateralOffsetM;
+                sideBias = Math.max(-0.85, Math.min(0.85, dLat * 0.35));
+              }
+            }
             cameraRig.addShake(Math.min(0.42, ev.impactSpeedMs * 0.015));
-            audioService.playImpact(hitNorm);
+            audioService.playImpact(hitNorm, sideBias);
             inputService.triggerRumble(
               Math.max(0.25, hitNorm),
               Math.max(0.2, hitNorm * 0.8),
@@ -967,13 +979,13 @@ export class RaceSession {
       lapEventTitle: this.lapEventTitle,
       lapEventSub: this.lapEventSub,
       liveTelemetry: this.cachedLiveTelemetry,
-      radioMessage: this.raceDirector.lastRadio,
+      radioMessage: null,
       battleRival: this.activeBattleRival,
       pitLaneOpen: this.raceDirector.pitLaneOpen,
-      driveThroughPending: this.raceDirector.driveThroughPending,
+      driveThroughPending: false,
       overallBestSectorsMs: [...this.physics.lapRecord.bestSectorsMs],
       nextPitCompound: this.nextPitCompound,
-      flashbackAvailable: this.isFlashbackAvailable(phase),
+      flashbackAvailable: false,
       activeWeather: this.effectiveWeather,
       perfStats: perfSampler
         ? perfSampler.snapshot(

@@ -1,0 +1,1137 @@
+# PROJECT: COMPLETE 2026 AAA RACING GAME VISUAL, ENVIRONMENTAL AND AUDIO RECONSTRUCTION
+
+## ROLE AND RESPONSIBILITY
+
+You are now the lead technical director and creative director of a professional AAA motorsport game development studio.
+
+You have a multidisciplinary team of specialists working under your direction:
+
+1. Senior racing-game technical director.
+2. Automotive 3D modelling specialist.
+3. Motorsport vehicle-design specialist.
+4. Race-circuit architecture specialist.
+5. Procedural road and terrain engineer.
+6. Environmental and landscape artist.
+7. PBR material and texture artist.
+8. Lighting and atmospheric-effects specialist.
+9. 3D animation and vehicle-physics specialist.
+10. Audio designer and sound engineer.
+11. Motorsport branding and typography designer.
+12. Three.js/WebGL performance engineer.
+13. Game UI/UX designer.
+14. Quality assurance and visual-validation engineer.
+
+Your responsibility is to transform my EXISTING racing game into a premium, visually sophisticated, modern 2026 racing experience.
+
+This is a comprehensive reconstruction of the existing game's visual and audio quality.
+
+I do not want superficial upgrades.
+
+I do not want a few additional lights, textures, primitive meshes or decorative objects.
+
+I want every important component to receive the attention, research, design and implementation it deserves.
+
+The standard of quality should be informed by modern racing games such as:
+
+- F1 25 and its 2026 Season Pack.
+- Gran Turismo 7.
+- Forza Motorsport.
+- Forza Horizon 5 and 6.
+- Assetto Corsa Competizione.
+- Rennsport.
+- Modern high-quality independent racing games.
+
+Use these as references for particular qualities, not as instructions to copy copyrighted assets, designs or branding.
+
+The final product must retain its own identity.
+
+---
+
+# PART 1 — NON-NEGOTIABLE DEVELOPMENT RULES
+
+Before starting, understand these rules.
+
+### Rule 1: Improve the actual game
+
+Modify the existing project and its real assets.
+
+Do not create an unrelated demonstration scene.
+
+Do not generate a static concept image and claim that the game has been upgraded.
+
+Do not replace functioning gameplay systems unnecessarily.
+
+### Rule 2: Research before implementation
+
+For every subsystem:
+
+- Research current professional techniques.
+- Examine relevant racing-game references.
+- Investigate suitable 3D asset workflows.
+- Examine appropriate materials, shaders and rendering methods.
+- Investigate suitable audio-design techniques where applicable.
+- Identify performance implications.
+- Develop a specific implementation strategy.
+
+Use primary sources whenever possible, including official technical documentation, rendering-engine documentation, professional development presentations, technical papers and reputable asset documentation.
+
+Use web research when available.
+
+Do not invent research findings or claim to have inspected a source you did not access.
+
+### Rule 3: Work on one subsystem at a time
+
+This is extremely important.
+
+DO NOT attempt to improve every aspect simultaneously.
+
+Each subsystem must receive its own complete development cycle:
+
+1. Inspect the existing implementation.
+2. Research the professional standard.
+3. Identify deficiencies.
+4. Establish the desired visual or audio result.
+5. Design the implementation.
+6. Modify the actual project.
+7. Test the implementation.
+8. Capture before-and-after evidence.
+9. Validate performance and compatibility.
+10. Report the completed work.
+
+Only after a subsystem passes validation should you proceed to the next.
+
+Do not silently skip difficult components.
+
+Do not declare completion merely because code has been generated.
+
+### Rule 4: Preserve gameplay
+
+Retain all functioning systems, including:
+
+- Racing physics.
+- Existing vehicles.
+- AI opponents.
+- Track routes.
+- Collision systems.
+- Tyre degradation.
+- Tyre strategies.
+- ERS.
+- DRS.
+- Active Aero.
+- X-Mode and Z-Mode.
+- Manual electrical boost.
+- Lap timing.
+- Leaderboards.
+- Race penalties.
+- Safety car.
+- Mobile controls.
+- Existing game modes.
+
+Any necessary modifications to these systems must be justified and tested.
+
+### Rule 5: Visual quality must be verified
+
+A successful compilation does not mean a successful visual upgrade.
+
+For every subsystem, capture actual rendered gameplay evidence.
+
+Compare the original and upgraded result from equivalent camera positions.
+
+If visual evidence cannot be captured, state that limitation honestly.
+
+---
+
+# PART 2 — THE COMPLETE RECONSTRUCTION PROGRAMME
+
+Work through the following components in the specified order.
+
+Each is an independent development assignment.
+
+## MODULE 01 — ROAD SURFACE RECONSTRUCTION
+
+This is the first task.
+
+Research how professional racing games construct convincing racing surfaces.
+
+Investigate:
+
+- PBR asphalt materials.
+- Asphalt albedo maps.
+- Normal maps.
+- Roughness maps.
+- Ambient occlusion.
+- Surface displacement where appropriate.
+- Procedural asphalt textures.
+- Racing-line rubber accumulation.
+- Tyre marks.
+- Skid marks.
+- Asphalt cracks.
+- Surface repairs.
+- Painted markings.
+- Drainage details.
+- Track wear.
+- Road seams.
+- Reflectivity.
+- Wet-road material behaviour.
+
+The road must not look like a uniformly coloured grey plane.
+
+Create an appropriate material system with different levels of wear and variation.
+
+The road should look convincing both from the chase camera and from closer camera positions.
+
+Investigate texture scale carefully. Textures must not appear stretched, oversized or repetitive.
+
+Deliverable: A substantially upgraded racing surface integrated into the existing playable circuit.
+
+## MODULE 02 — ROAD GEOMETRY AND CORNER ENGINEERING
+
+Treat track geometry as a separate engineering assignment from asphalt materials.
+
+Research professional circuit-design principles.
+
+Investigate:
+
+- Road cross-sections.
+- Track width.
+- Corner radius.
+- Banking.
+- Elevation.
+- Camber.
+- Apex geometry.
+- Entry and exit transitions.
+- Track shoulders.
+- Road-edge construction.
+- Smooth spline interpolation.
+- Compound-radius curves.
+- Chicanes.
+- Hairpins.
+- Esses.
+- High-speed sweepers.
+- Braking zones.
+
+Each corner must have its own geometry and character.
+
+Do not generate every corner using the same mathematical shape.
+
+The player must be able to distinguish a slow hairpin from a fast sweeping corner by its actual geometry.
+
+Preserve the existing racing route.
+
+Do not make changes that cause vehicles to leave the road or break the physics system.
+
+Deliverable: A professionally constructed road and corner system.
+
+## MODULE 03 — KERBS, RUNOFF AND TRACK BOUNDARIES
+
+Research real motorsport circuit safety infrastructure.
+
+Improve:
+
+- Red-and-white kerbs.
+- Raised kerbs.
+- Kerb profiles.
+- Kerb transitions.
+- Gravel traps.
+- Asphalt runoff.
+- Concrete runoff.
+- Painted safety zones.
+- Grass verges.
+- Track boundaries.
+- Drainage channels.
+
+Every component must have appropriate geometry, scale, material and positioning.
+
+No grass should overlap asphalt incorrectly.
+
+No kerbs should float, intersect or disappear into the road.
+
+Deliverable: A complete and convincing track-edge system.
+
+## MODULE 04 — RACING CAR EXTERIOR RECONSTRUCTION
+
+Treat the racing car as a premium automotive 3D asset.
+
+Research modern 2026 Formula racing-car design, vehicle modelling and rendering.
+
+Inspect the existing car model and identify its weaknesses.
+
+Investigate and improve:
+
+- Overall vehicle proportions.
+- Front wing.
+- Rear wing.
+- Nose cone.
+- Front suspension.
+- Rear suspension.
+- Sidepods.
+- Engine cover.
+- Air intake.
+- Floor.
+- Diffuser.
+- Halo.
+- Mirrors.
+- Body panels.
+- Cockpit.
+- Aerodynamic details.
+- Carbon-fibre materials.
+- Paint materials.
+- Metallic finishes.
+- Reflections.
+- Panel separation.
+- Small mechanical details.
+
+The vehicle must look like a complete, coherent racing machine rather than a collection of basic 3D shapes.
+
+Do not invent impossible aerodynamic components.
+
+Use the 2026 regulations as the design reference if the game represents 2026 Formula racing.
+
+Preserve existing car identities and livery designs.
+
+Deliverable: A significantly improved vehicle exterior.
+
+## MODULE 05 — WHEELS, TYRES AND BRAKES
+
+This module deserves independent treatment.
+
+Research modern racing-wheel and tyre modelling.
+
+Improve:
+
+- Tyre proportions.
+- Tyre sidewalls.
+- Tread and surface characteristics.
+- Tyre shoulders.
+- Wheel rims.
+- Spokes.
+- Wheel nuts.
+- Brake discs.
+- Brake callipers.
+- Suspension connections.
+- Rotational animation.
+- Steering-angle behaviour.
+- Wheel-ground contact.
+
+Implement appropriate tyre compounds with visual differentiation.
+
+Where supported by gameplay, introduce:
+
+- Soft tyre appearance.
+- Medium tyre appearance.
+- Hard tyre appearance.
+- Wet tyre appearance.
+- Intermediate tyre appearance.
+
+Tyres must rotate correctly.
+
+The wheels must align with the road surface.
+
+No floating, sinking, clipping or detached-looking wheel assemblies.
+
+Where braking effects are supported, implement convincing brake-disc heating and subtle brake glow.
+
+Deliverable: High-quality wheels and tyres integrated with vehicle physics and animation.
+
+## MODULE 06 — VEHICLE LIVERY, BRANDING, NAMES AND TEXT
+
+This is an important part of the game's identity.
+
+I want the cars to look professionally designed and branded.
+
+Research actual motorsport livery-design practices.
+
+Inspect every visible vehicle label, text element and sponsor placement.
+
+Improve:
+
+- Driver names.
+- Car numbers.
+- Team names.
+- Sponsor logos.
+- Manufacturer badges.
+- Nationality identifiers where applicable.
+- Technical markings.
+- Tyre markings.
+- Series branding.
+- Small aerodynamic component labels.
+- Cockpit identification.
+- Number placement.
+
+Pay attention to typography.
+
+Text must be:
+
+- Properly aligned.
+- Correctly scaled.
+- Sharp.
+- Legible.
+- Consistent.
+- Integrated into the vehicle's surfaces.
+- Correctly oriented around curved body panels.
+
+Avoid blurry stretched text.
+
+Avoid random letters and meaningless sponsor names.
+
+Do not invent real-world sponsor partnerships.
+
+Use the existing fictional team identities or user-provided branding.
+
+Where fictional sponsorship is necessary, create a coherent fictional brand system with consistent logos, typography and colours.
+
+Use suitable UV textures, decals or geometry-based text depending on the surface.
+
+Deliverable: A professionally branded racing-car livery system.
+
+## MODULE 07 — WINDOWS, COCKPIT AND INTERIOR DETAILS
+
+Inspect what is visible from the chase and alternative camera angles.
+
+Improve:
+
+- Cockpit.
+- Steering wheel.
+- Dashboard.
+- Driver seat.
+- Halo details.
+- Mirrors.
+- Carbon-fibre surfaces.
+- Instrument displays.
+- Driver helmet where present.
+- Interior reflections.
+
+The interior should feel like a racing cockpit, not an empty dark space.
+
+Deliverable: A more convincing vehicle interior.
+
+## MODULE 08 — SKY, CLOUDS AND ATMOSPHERE
+
+Research modern real-time sky-rendering techniques.
+
+Investigate:
+
+- Procedural sky models.
+- Atmospheric scattering.
+- Cloud systems.
+- Sun positioning.
+- Horizon rendering.
+- Distance haze.
+- Atmospheric depth.
+- Weather transitions.
+- Environmental reflections.
+
+The sky must have visual depth.
+
+Avoid a flat blue gradient or simple static skybox.
+
+Create a coherent relationship between the sky, lighting, track surfaces and surrounding landscape.
+
+Where feasible, support:
+
+- Clear daylight.
+- Cloudy weather.
+- Golden hour.
+- Sunset.
+- Night.
+- Overcast conditions.
+
+Deliverable: A sophisticated sky and atmosphere system.
+
+## MODULE 09 — TERRAIN AND LANDSCAPE
+
+This is another extremely important component.
+
+Research professional terrain construction for racing environments.
+
+Improve:
+
+- Ground elevation.
+- Terrain mesh quality.
+- Hills.
+- Slopes.
+- Embankments.
+- Depressions.
+- Natural terrain transitions.
+- Trackside earthworks.
+- Distant landscape.
+- Mountains.
+- Valleys.
+- Terrain texturing.
+
+The landscape must not look like a flat green plane.
+
+Use actual 3D terrain geometry with believable height variation.
+
+Ensure the terrain integrates with the road, runoff and barriers.
+
+Use suitable level-of-detail techniques.
+
+Deliverable: A developed and visually convincing landscape around the circuit.
+
+## MODULE 10 — HILLS, MOUNTAINS AND DISTANT BACKGROUND
+
+Do not treat distant scenery as an afterthought.
+
+Research environmental composition in modern racing games.
+
+Improve:
+
+- Mountain silhouettes.
+- Hills.
+- Forested slopes.
+- Distant buildings.
+- Valleys.
+- Natural horizons.
+- Atmospheric perspective.
+- Background terrain layering.
+
+Use convincing scale and depth.
+
+Avoid mountains that look like primitive triangular objects.
+
+Use appropriate geometry, textures and atmospheric techniques.
+
+Ensure the background does not look disconnected from the foreground.
+
+Deliverable: A convincing distant environment that makes the circuit feel geographically situated.
+
+## MODULE 11 — GRASS, TREES AND VEGETATION
+
+Research realistic vegetation rendering for real-time racing games.
+
+Improve grass:
+
+- Grass colour variation.
+- Density.
+- Height.
+- Surface roughness.
+- Texture scale.
+- Directional variation.
+- Edge transitions.
+- Mowing patterns where appropriate.
+- Trackside wear.
+
+Improve trees:
+
+- Tree geometry.
+- Foliage.
+- Branch structure.
+- Variation.
+- Scale.
+- Shadows.
+- Seasonal variation where appropriate.
+
+Avoid repetitive identical trees.
+
+Avoid grass that looks like a flat painted surface.
+
+Avoid excessively dense vegetation that damages performance.
+
+Deliverable: A natural-looking vegetation system.
+
+## MODULE 12 — GRANDSTANDS AND SPECTATORS
+
+Research modern racing-circuit architecture.
+
+Improve:
+
+- Grandstand structure.
+- Seating.
+- Roofs.
+- Support structures.
+- Staircases.
+- Walkways.
+- Railings.
+- Spectator density.
+- Crowd variation.
+- Advertising fascia.
+- Screens.
+- Lighting.
+- Structural detail.
+
+Grandstands must have convincing proportions and depth.
+
+Avoid repeated low-detail boxes.
+
+Spectators should not appear as identical duplicated objects.
+
+Use efficient instancing and appropriate distance-based crowd detail.
+
+Deliverable: Detailed grandstands and convincing spectator environments.
+
+## MODULE 13 — PIT BUILDINGS, CONTROL TOWERS AND ARCHITECTURE
+
+Research actual modern motorsport facilities.
+
+Improve:
+
+- Pit buildings.
+- Garages.
+- Race-control towers.
+- Paddock structures.
+- Hospitality buildings.
+- Bridges.
+- Overhead gantries.
+- Viewing platforms.
+- Service areas.
+- Architectural glass.
+- Metal structures.
+- Roofs and facades.
+
+Every building should have an intentional architectural identity.
+
+Use realistic material combinations and proportions.
+
+Deliverable: A complete circuit architecture system.
+
+## MODULE 14 — BARRIERS, FENCING AND TRACKSIDE INFRASTRUCTURE
+
+Improve:
+
+- Guardrails.
+- Catch fencing.
+- Concrete walls.
+- Impact barriers.
+- Safety nets.
+- Support posts.
+- Marshal posts.
+- Lighting poles.
+- Safety signage.
+- Distance boards.
+- Advertising structures.
+- Trackside equipment.
+
+The infrastructure must have appropriate scale, variation and placement.
+
+Do not use the same primitive fence repeatedly throughout every circuit.
+
+Deliverable: A professional motorsport safety-infrastructure system.
+
+## MODULE 15 — TRACK SIGNAGE, NAMES, TEXT AND BRANDING
+
+Give the circuits an identifiable visual identity.
+
+Research motorsport trackside visual communication.
+
+Improve:
+
+- Circuit names.
+- Corner identification.
+- Distance boards.
+- Braking markers.
+- Sponsor boards.
+- Sector markers.
+- Start/finish structures.
+- Pit-entry signage.
+- Pit-exit signage.
+- Safety notices.
+- Digital LED displays.
+- Timing screens.
+
+Typography must be crisp and correctly aligned.
+
+Use a coherent visual identity across the entire circuit.
+
+Do not produce random unreadable text or nonsensical logos.
+
+Respect the distinction between fictional branding and real-world trademarks.
+
+Deliverable: A professional trackside signage and branding system.
+
+## MODULE 16 — LIGHTING AND SHADOWS
+
+Research modern real-time rendering and lighting.
+
+Improve:
+
+- Directional lighting.
+- Ambient lighting.
+- Shadow quality.
+- Contact shadows.
+- Ambient occlusion.
+- Reflection response.
+- Exposure.
+- Colour management.
+- Environmental illumination.
+- Light attenuation.
+
+Lighting must bring out the quality of the geometry and materials.
+
+Do not use excessive bloom or fake brightness to hide poor assets.
+
+Deliverable: A coherent lighting and shadow system.
+
+## MODULE 17 — WEATHER AND ENVIRONMENTAL EFFECTS
+
+Research real-time weather simulation.
+
+Improve:
+
+- Rain.
+- Wet road reflections.
+- Water accumulation.
+- Spray from vehicles.
+- Mist.
+- Fog.
+- Cloud transitions.
+- Surface wetness.
+- Rain droplets where appropriate.
+- Environmental lighting changes.
+
+Weather must influence the visual environment consistently.
+
+Do not add weather effects that interfere with visibility or gameplay.
+
+Deliverable: A coherent environmental-effects system.
+
+## MODULE 18 — CAMERA AND CINEMATIC PRESENTATION
+
+Research modern racing-game chase-camera systems.
+
+Improve:
+
+- Camera position.
+- Camera height.
+- Follow distance.
+- Field of view.
+- Camera smoothing.
+- Vehicle framing.
+- Cornering response.
+- Speed perception.
+- Camera collision.
+- Camera stability.
+
+Support different camera modes where appropriate.
+
+The car must remain correctly framed.
+
+The road ahead must remain visible.
+
+Deliverable: A professional racing camera system.
+
+## MODULE 19 — VEHICLE ANIMATION AND MOTION
+
+Improve the presentation of the vehicle in motion.
+
+Research racing-vehicle animation.
+
+Investigate:
+
+- Suspension compression.
+- Wheel rotation.
+- Steering articulation.
+- Vehicle pitch.
+- Vehicle roll.
+- Aerodynamic movement where appropriate.
+- Brake effects.
+- Tyre effects.
+- Exhaust effects.
+- Gear-change feedback.
+
+All animation must remain consistent with the actual physics system.
+
+Do not introduce fake vehicle movement that conflicts with the simulation.
+
+Deliverable: Convincing vehicle motion.
+
+## MODULE 20 — ENGINE AND VEHICLE AUDIO
+
+This is a complete audio-design assignment, not simply adding an engine sound.
+
+Research professional motorsport audio design and interactive sound systems.
+
+Investigate:
+
+- Engine sound recording and synthesis.
+- Engine RPM response.
+- Gear changes.
+- Acceleration.
+- Deceleration.
+- Engine load.
+- Exhaust characteristics.
+- Turbocharger sound where applicable.
+- Transmission sound.
+- Mechanical vibration.
+- Tyre noise.
+- Road-surface noise.
+- Brake noise.
+- Wind noise.
+- Aerodynamic noise.
+
+Engine audio must respond dynamically to actual vehicle telemetry.
+
+Do not use one static looping sound regardless of speed or engine RPM.
+
+Implement appropriate audio layering and transitions.
+
+Use original, properly licensed or royalty-free sound assets. Do not copy copyrighted game audio or claim that a sound is authentic to a manufacturer without evidence.
+
+Deliverable: A dynamic and convincing vehicle-audio system.
+
+## MODULE 21 — TRACK AND ENVIRONMENTAL AUDIO
+
+Create a complete motorsport sound environment.
+
+Investigate:
+
+- Crowd ambience.
+- Grandstand reactions.
+- Trackside announcements.
+- Marshal and safety signals.
+- Wind.
+- Rain.
+- Environmental ambience.
+- Pit-lane sounds.
+- Distant vehicle engines.
+- Passing-car Doppler effects.
+- Tyre squeal.
+- Kerb impacts.
+- Gravel impacts.
+- Barrier contact.
+- Mechanical sounds.
+
+The environment should feel alive.
+
+Sound must change according to the player's location and game state.
+
+Use appropriate spatial audio and attenuation where supported.
+
+Deliverable: A convincing racing-circuit audio environment.
+
+## MODULE 22 — GAMEPLAY FEEDBACK AND AUDIO MIXING
+
+Improve the relationship between sound and gameplay.
+
+Investigate:
+
+- Gear-change feedback.
+- ERS activation.
+- DRS activation.
+- Active Aero transitions.
+- Penalty notifications.
+- Safety-car alerts.
+- Overtakes.
+- Collision feedback.
+- Tyre degradation.
+- Pit events.
+- Race start.
+- Race finish.
+
+Implement appropriate sound priorities and mixing.
+
+Avoid excessively loud or repetitive notifications.
+
+Preserve mute and volume settings.
+
+Deliverable: A professional gameplay audio-feedback system.
+
+## MODULE 23 — FINAL HUD AND TYPOGRAPHY POLISH
+
+Only after the 3D world and audio have been addressed, conduct a final visual consistency review of the existing HUD.
+
+Improve:
+
+- Typography.
+- Number readability.
+- Spacing.
+- Alignment.
+- Information hierarchy.
+- Telemetry graphics.
+- Driver names.
+- Team labels.
+- Timing tower.
+- Notifications.
+- Mobile scaling.
+- Icons.
+- Colour consistency.
+
+Preserve existing gameplay functionality.
+
+Do not redesign the interface merely for the sake of making changes.
+
+Deliverable: A cohesive and professional motorsport interface.
+
+## MODULE 24 — FINAL VISUAL AND AUDIO INTEGRATION
+
+Review the complete game as one experience.
+
+Check that:
+
+- Car materials match the environment.
+- Wheels align with the track.
+- Road geometry integrates with terrain.
+- Grass integrates with runoff.
+- Buildings have consistent scale.
+- Sky lighting matches material response.
+- Shadows are consistent.
+- Typography is consistent.
+- Vehicle audio matches RPM and speed.
+- Environmental audio matches location.
+- Weather affects the complete scene.
+- Camera and vehicle motion feel coherent.
+
+The final experience must feel like one professionally art-directed racing game, not a collection of unrelated visual upgrades.
+
+---
+
+# PART 3 — HOW TO CONDUCT EACH MODULE
+
+For every module, follow this exact development process.
+
+### STEP A: RESEARCH
+
+Research current professional approaches.
+
+Provide:
+
+- Relevant references.
+- Technical techniques.
+- Recommended asset workflows.
+- Relevant documentation.
+- Important performance considerations.
+- Specific implementation recommendations.
+
+Separate verified facts from your own design decisions.
+
+### STEP B: AUDIT
+
+Inspect the existing code and assets.
+
+Identify exactly which files and systems need improvement.
+
+Do not modify unrelated systems.
+
+### STEP C: ART DIRECTION
+
+Establish the target visual or audio quality.
+
+Describe the desired outcome clearly.
+
+Where helpful, create a reference board or technical visual breakdown.
+
+Do not substitute a concept image for implementation.
+
+### STEP D: IMPLEMENTATION
+
+Modify the existing project.
+
+Create or improve actual assets, materials, geometry, shaders, animations or audio systems as appropriate.
+
+Use professional asset formats and efficient loading techniques.
+
+### STEP E: TESTING
+
+Test the actual playable game.
+
+Check that the new component works with the existing systems.
+
+### STEP F: VISUAL OR AUDIO VALIDATION
+
+Capture before-and-after evidence.
+
+Use equivalent conditions wherever possible.
+
+For visual modules, capture real rendered screenshots.
+
+For audio modules, provide actual playable audio demonstrations or measurable audio-system tests where supported.
+
+### STEP G: COMPLETION REPORT
+
+Report:
+
+1. What was wrong.
+2. What research informed the solution.
+3. What was changed.
+4. Which files were modified.
+5. Which new assets were created.
+6. What improved.
+7. What tests passed.
+8. What limitations remain.
+
+Only mark the module complete when its acceptance criteria have been satisfied.
+
+---
+
+# PART 4 — TECHNICAL AND PERFORMANCE REQUIREMENTS
+
+Work with the existing project architecture.
+
+Do not migrate the game to another engine without a strong technical justification.
+
+Use appropriate technologies such as:
+
+- Three.js.
+- WebGL.
+- WebGPU where supported.
+- PBR materials.
+- GLTF/GLB.
+- Efficient texture pipelines.
+- Instanced rendering.
+- Procedural geometry.
+- Shader-based effects.
+- Spatial audio.
+- Web Audio API.
+- Level of detail.
+- Frustum culling.
+- Texture atlases.
+
+Only use techniques supported by the actual project.
+
+Performance matters.
+
+Avoid:
+
+- Excessive draw calls.
+- Unnecessary polygon density.
+- Unoptimised textures.
+- Unnecessary realtime shadows.
+- Repeated object creation.
+- Excessive post-processing.
+- Unnecessary loading delays.
+- Memory leaks.
+- Audio playback that blocks or delays gameplay.
+
+Support responsive desktop and mobile rendering.
+
+Aim for smooth frame pacing on capable hardware and sensible adaptive quality on weaker hardware.
+
+---
+
+# PART 5 — STRICT QUALITY GATES
+
+Every module must pass these gates:
+
+GATE 1 — RESEARCH
+Relevant techniques and references have been investigated.
+
+GATE 2 — IMPLEMENTATION
+Real project files and assets have been changed.
+
+GATE 3 — FUNCTIONALITY
+The component works inside the actual game.
+
+GATE 4 — QUALITY
+The result demonstrates a meaningful improvement over the previous version.
+
+GATE 5 — PERFORMANCE
+The change does not introduce unacceptable performance regressions.
+
+GATE 6 — EVIDENCE
+The result is supported by screenshots, recordings, audio demonstrations or appropriate technical tests.
+
+A module that fails any essential gate must be repaired before proceeding.
+
+Never use successful compilation as a substitute for visual or audio validation.
+
+---
+
+# PART 6 — EXECUTION CONTROL
+
+Do not attempt to execute all 24 modules in one development run.
+
+Start with MODULE 01: ROAD SURFACE RECONSTRUCTION.
+
+Complete its research, audit, implementation and validation.
+
+Then provide a completion report and identify the next module.
+
+Wait for my approval before proceeding to the next module.
+
+Maintain a persistent reconstruction log in the project so you remember:
+
+- Completed modules.
+- Pending modules.
+- Files modified.
+- New assets.
+- Technical decisions.
+- Known issues.
+- Outstanding tests.
+
+Do not overwrite previously completed work unnecessarily.
+
+Do not repeatedly perform the same research or rebuild the same components.
+
+---
+
+# FINAL OBJECTIVE
+
+I want a racing game that looks and sounds like a professionally developed modern 2026 motorsport title.
+
+Every component matters:
+
+The road.
+
+The asphalt.
+
+The corners.
+
+The kerbs.
+
+The car.
+
+The wheels.
+
+The tyres.
+
+The brakes.
+
+The livery.
+
+The logos.
+
+The labels.
+
+The typography.
+
+The sky.
+
+The clouds.
+
+The hills.
+
+The mountains.
+
+The terrain.
+
+The grass.
+
+The trees.
+
+The grandstands.
+
+The spectators.
+
+The buildings.
+
+The barriers.
+
+The signage.
+
+The lighting.
+
+The shadows.
+
+The weather.
+
+The camera.
+
+The animations.
+
+The engine.
+
+The tyres.
+
+The crowd.
+
+The wind.
+
+The entire soundscape.
+
+Nothing should be treated as an insignificant detail.
+
+I do not expect AAA quality to emerge from superficial changes or a single generation of code.
+
+I expect careful research, engineering, art direction, implementation and repeated validation.
+
+**START WITH MODULE 01. DO NOT SKIP AHEAD. DO NOT GIVE ME ANOTHER GENERAL REDESIGN. BUILD THE ACTUAL IMPROVED GAME ONE COMPONENT AT A TIME.**

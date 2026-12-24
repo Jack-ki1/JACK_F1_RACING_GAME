@@ -309,8 +309,9 @@ export class SceneService {
     } = params;
     const weather = effectiveWeather ?? raceConfig.weather;
 
+    const safeDt = Math.min(dt, 0.05);
     const rainBlink = isWetWeather(weather) && Math.floor(nowMs / 220) % 2 === 0;
-    this.rivalField.syncVisuals(alpha, this.skyRig.nightFactor, rainBlink);
+    this.rivalField.syncVisuals(alpha, this.skyRig.nightFactor, rainBlink, safeDt);
 
     const raceSignals = resolveRaceSignals({
       flagState,
@@ -373,7 +374,8 @@ export class SceneService {
             if (wpRival.sprayStrength > 0.05) {
               const dx = rival.x - camPos.x;
               const dz = rival.z - camPos.z;
-              if (dx * dx + dz * dz < 78 * 78) {
+              const dSq = dx * dx + dz * dz;
+              if (dSq < 78 * 78) {
                 emitRivalWetSpray({
                   particles: this.particles,
                   pos: _rivalPosScratch,
@@ -381,6 +383,7 @@ export class SceneService {
                   speedMs: rival.forwardSpeedMs,
                   sprayStrength: wpRival.sprayStrength,
                   skyTint: _sprayTintScratch,
+                  nearCamera: dSq < 52 * 52,
                 });
               }
             }
@@ -430,7 +433,8 @@ export class SceneService {
       pWheels ? _playerWheelLoads : undefined,
       pWheels ? _playerWheelBumps : undefined,
       rideHeightDeltaM,
-      pWheels ? _playerWheelSlips : undefined
+      pWheels ? _playerWheelSlips : undefined,
+      safeDt
     );
     if (cameraMode === 'Nose' || cameraMode === 'In-Vehicle' || phase === 'home') {
       this.playerCar.updateCockpitDisplay(

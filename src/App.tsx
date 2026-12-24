@@ -96,7 +96,7 @@ const INITIAL_P2P_CODE =
     ? (new URLSearchParams(window.location.search).get('p2p') ?? '').trim().toUpperCase().slice(0, 6)
     : '';
 
-const INITIAL_MONZA = CIRCUITS.find((c) => c.id === 'it-1922') ?? CIRCUITS[0];
+const INITIAL_ALPINE = CIRCUITS.find((c) => c.id === 'at-1969') ?? CIRCUITS[0];
 
 const INITIAL_TELEMETRY: HudTelemetry = {
   speedKmh: 0,
@@ -221,7 +221,7 @@ function MainGameApp() {
   const [remotePeer, setRemotePeer] = useState<RemotePeerPose | null>(null);
   const [quickRaceBusy, setQuickRaceBusy] = useState(false);
   const [selectedCircuit, setSelectedCircuit] = useState<CircuitMeta>(
-    initialDaily?.circuit ?? INITIAL_MONZA
+    initialDaily?.circuit ?? INITIAL_ALPINE
   );
   const [loadedTrack, setLoadedTrack] = useState<TrackData | null>(null);
   const [trackLoading, setTrackLoading] = useState(true);
@@ -993,22 +993,14 @@ function MainGameApp() {
         </Suspense>
       )}
 
-      {/* Lazy-Loaded Race Results / Replay Scrubber Modal */}
+      {/* Lazy-Loaded Race Results Modal */}
       {phase === 'results' && finishData && (
         <Suspense fallback={null}>
           <LazyRaceResultsModal
             circuit={selectedCircuit}
-            loadedTrack={loadedTrack}
             mode={raceConfig.mode}
-            carEra={raceConfig.carEra}
-            weather={raceConfig.weather}
-            dailyDateKey={activeDailyKey}
             summary={finishData}
             bestLapMs={getHudSnapshot().bestLapMs ?? telemetryRef.current.bestLapMs}
-            replayFrames={replayRec?.frames}
-            replayIncidents={replayRec?.incidents}
-            replayBookmarks={replayRec?.bookmarks}
-            replayMetadata={replayRec?.metadata}
             qualifyingResult={qualifyingResult}
             championshipSeason={
               raceConfig.mode === 'grandprix' && raceConfig.championshipRounds ? activeSeason : null

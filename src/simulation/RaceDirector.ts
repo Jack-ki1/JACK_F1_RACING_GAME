@@ -67,6 +67,7 @@ export class RaceDirector {
     simTimeMs: number,
     minCooldownMs = 4500
   ): RadioMessage | null {
+    if (sender === 'ENGINEER') return null;
     const prevMs = this.lastRadioByCategory.get(category) ?? -Infinity;
     if (simTimeMs - prevMs < minCooldownMs) return null;
     this.lastRadioByCategory.set(category, simTimeMs);
@@ -196,29 +197,7 @@ export class RaceDirector {
           if (this.collisionFaultCount === 1) {
             newPenaltySec += 5;
             this.causingCollisionPenaltySec += 5;
-            incidentLabel = 'Stewards: +5s Causing a Collision';
-            radioFired =
-              this.emitRadio(
-                'stewards',
-                'RACE_CONTROL',
-                'Stewards note: +5s time penalty for causing a collision.',
-                'warning',
-                simTimeMs,
-                4000
-              ) ?? radioFired;
-          } else if (this.collisionFaultCount >= 2 && !this.driveThroughPending) {
-            this.driveThroughPending = true;
-            driveThroughIssued = true;
-            incidentLabel = 'Stewards: Drive-Through Penalty';
-            radioFired =
-              this.emitRadio(
-                'stewards',
-                'RACE_CONTROL',
-                'Repeat offence — Drive-Through penalty issued. Box this lap.',
-                'danger',
-                simTimeMs,
-                4000
-              ) ?? radioFired;
+            incidentLabel = 'Contact Note: +5s';
           }
         }
       }
@@ -266,19 +245,8 @@ export class RaceDirector {
         ) ?? radioFired;
     }
 
-    // 4. Clear Drive-Through when serving pit entry
-    if (this.driveThroughPending && player.pitting) {
-      this.driveThroughPending = false;
-      radioFired =
-        this.emitRadio(
-          'dt_served',
-          'RACE_CONTROL',
-          'Drive-Through penalty served cleanly.',
-          'info',
-          simTimeMs,
-          3000
-        ) ?? radioFired;
-    }
+    // Drive-through penalty removed per user preference
+    this.driveThroughPending = false;
 
     // 5. Engineer tyre wear, weather & gap callouts (rate-limited)
     if (!this.lastTireWarnFired && player.tireWear <= 0.35 && !player.pitting) {

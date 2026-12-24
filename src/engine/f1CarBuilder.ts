@@ -41,7 +41,8 @@ export interface F1CarRig {
     wheelLoadsN?: readonly number[],
     wheelBumpOffsetsM?: readonly number[],
     rideHeightDeltaM?: number,
-    lateralSlipNorm?: number | readonly number[]
+    lateralSlipNorm?: number | readonly number[],
+    dt?: number
   ) => void;
   updateCockpitDisplay: (
     speedKmh: number,
@@ -1810,10 +1811,20 @@ export function createF1Car(
       wheelLoadsN?: readonly number[],
       wheelBumpOffsetsM?: readonly number[],
       rideHeightDeltaM = 0,
-      lateralSlipNorm?: number | readonly number[]
+      lateralSlipNorm?: number | readonly number[],
+      dt = 1 / 60
     ) => {
-      frontLeftSteer.rotation.y = steerAngle;
-      frontRightSteer.rotation.y = steerAngle;
+      const safeDt = Math.max(0.001, Math.min(dt, 0.05));
+      const suspAlpha = 1 - Math.exp(-18 * safeDt);
+      const bodyAlpha = 1 - Math.exp(-16 * safeDt);
+      const aeroAlpha = 1 - Math.exp(-15 * safeDt);
+      const tireAlpha = 1 - Math.exp(-22 * safeDt);
+      const brakeAlpha = 1 - Math.exp(-12 * safeDt);
+
+      // Subtle Ackerman differential: inside front wheel steers ~12% sharper than outside wheel
+      const ackFactor = 0.12;
+      frontLeftSteer.rotation.y = steerAngle * (steerAngle > 0 ? 1 + ackFactor : 1 - ackFactor * 0.65);
+      frontRightSteer.rotation.y = steerAngle * (steerAngle < 0 ? 1 + ackFactor : 1 - ackFactor * 0.65);
       steeringWheelGroup.rotation.z = -steerAngle * 2.2;
       for (let i = 0; i < wheelMeshes.length; i++) {
         wheelMeshes[i].rotation.x = wheelSpinAngle;
@@ -1829,22 +1840,22 @@ export function createF1Car(
           for (let k = 0; k < uList.length; k++) {
             const u = uList[k];
             u.uWheelSpinAngle.value = wheelSpinAngle;
-            u.uVerticalCompress.value = THREE.MathUtils.lerp(u.uVerticalCompress.value, cp.verticalCompressM, 0.35);
-            u.uSidewallBulge.value = THREE.MathUtils.lerp(u.uSidewallBulge.value, cp.sidewallBulgeM, 0.35);
-            u.uLateralShift.value = THREE.MathUtils.lerp(u.uLateralShift.value, cp.lateralShiftM, 0.35);
+            u.uVerticalCompress.value = THREE.MathUtils.lerp(u.uVerticalCompress.value, cp.verticalCompressM, tireAlpha);
+            u.uSidewallBulge.value = THREE.MathUtils.lerp(u.uSidewallBulge.value, cp.sidewallBulgeM, tireAlpha);
+            u.uLateralShift.value = THREE.MathUtils.lerp(u.uLateralShift.value, cp.lateralShiftM, tireAlpha);
           }
         }
       }
       if (wheelBumpOffsetsM && wheelBumpOffsetsM.length >= 4) {
         for (let i = 0; i < 4; i++) {
           const targetY = wheelBaseUprightY[i] + Math.max(-0.015, Math.min(0.095, wheelBumpOffsetsM[i]));
-          wheelUprightGroups[i].position.y = THREE.MathUtils.lerp(wheelUprightGroups[i].position.y, targetY, 0.38);
+          wheelUprightGroups[i].position.y = THREE.MathUtils.lerp(wheelUprightGroups[i].position.y, targetY, suspAlpha);
         }
       }
       bodyTiltGroup.position.y = THREE.MathUtils.lerp(
         bodyTiltGroup.position.y,
         baseBodyY + Math.max(-0.022, Math.min(0.018, rideHeightDeltaM)),
-        0.24
+        bodyAlpha
       );
       const bodyDeltaY = bodyTiltGroup.position.y - baseBodyY;
       for (let i = 0; i < suspPivots.length; i++) {
@@ -1852,12 +1863,12 @@ export function createF1Car(
         const uprightDeltaY = wheelUprightGroups[sp.cornerIdx].position.y - wheelBaseUprightY[sp.cornerIdx];
         sp.pivot.rotation.z = sp.sideSign * Math.atan2(uprightDeltaY - bodyDeltaY, sp.spanX);
       }
-      bodyTiltGroup.rotation.x = pitch;
-      bodyTiltGroup.rotation.z = roll;
+      bodyTiltGroup.rotation.x = THREE.MathUtils.lerp(bodyTiltGroup.rotation.x, pitch, bodyAlpha);
+      bodyTiltGroup.rotation.z = THREE.MathUtils.lerp(bodyTiltGroup.rotation.z, roll, bodyAlpha);
 
-      rwDrs.rotation.x = THREE.MathUtils.lerp(rwDrs.rotation.x, drsOpen ? -0.04 : -0.36, 0.25);
+      rwDrs.rotation.x = THREE.MathUtils.lerp(rwDrs.rotation.x, drsOpen ? -0.04 : -0.36, aeroAlpha);
       if (spec.hasActiveFrontWing) {
-        fwTopFlap.rotation.x = THREE.MathUtils.lerp(fwTopFlap.rotation.x, drsOpen ? 0.06 : 0.28, 0.25);
+        fwTopFlap.rotation.x = THREE.MathUtils.lerp(fwTopFlap.rotation.x, drsOpen ? 0.06 : 0.28, aeroAlpha);
       }
 
       if (nightBeamGroup && nightBeamMat) {
@@ -1874,13 +1885,10 @@ export function createF1Car(
           (braking ? 3.5 : rainBlink ? 3.0 : 0.4 + nightFactor * 2.0) * pulse;
         if (ersGlowSprite) {
           const glowActive = braking || rainBlink || nightFactor > 0.35;
-          (ersGlowSprite.material as THREE.SpriteMaterial).opacity = glowActive
-            ? braking
-              ? 0.72
-              : rainBlink
-                ? 0.65
-                : 0.32
-            : 0.08;
+          const mat = ersGlowSprite.material as THREE.SpriteMaterial;
+          const targetOp = glowActive ? (braking ? 0.74 : rainBlink ? 0.66 : 0.32) : 0;
+          mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOp, 1 - Math.exp(-20 * safeDt));
+          ersGlowSprite.visible = mat.opacity > 0.02;
         }
         for (let i = 0; i < brakeDiscMats.length; i++) {
           const wheelTemp = Array.isArray(brakeTempC)
@@ -1890,8 +1898,13 @@ export function createF1Car(
           brakeDiscMats[i].emissiveIntensity = THREE.MathUtils.lerp(
             brakeDiscMats[i].emissiveIntensity,
             targetGlow,
-            0.22
+            brakeAlpha
           );
+          const heatT = THREE.MathUtils.clamp((wheelTemp - 300) / 720, 0, 1);
+          const cr = THREE.MathUtils.lerp(0.54, 1.0, Math.min(1, heatT * 1.4));
+          const cg = THREE.MathUtils.lerp(0.06, 0.78, Math.pow(heatT, 1.5));
+          const cb = THREE.MathUtils.lerp(0.06, 0.16, Math.pow(heatT, 2.2));
+          brakeDiscMats[i].emissive.setRGB(cr, cg, cb);
         }
       }
     },

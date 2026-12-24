@@ -267,67 +267,157 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
 
   const gantryMat = pool.getMaterial(
     'prop:gantry',
-    () => new THREE.MeshStandardMaterial({ color: 0xd5dbe3, roughness: 0.32, metalness: 0.62 })
+    () => new THREE.MeshStandardMaterial({ color: 0xd5dbe3, roughness: 0.28, metalness: 0.78, envMapIntensity: 1.48 })
   );
   const bannerTiledMat = pool.getMaterial(
     'prop:bannerTiled',
-    () => new THREE.MeshStandardMaterial({ map: textures.bannerMapTiled, roughness: 0.55 })
+    () => new THREE.MeshStandardMaterial({ map: textures.bannerMapTiled, roughness: 0.64, metalness: 0.05 })
   );
-  const gantrySignMat = pool.getMaterial(
-    'prop:gantrySign',
-    () => new THREE.MeshStandardMaterial({ map: textures.gantrySignMap, roughness: 0.42, metalness: 0.18 })
-  );
-  const pillarGeo = pool.getGeometry('prop:gantryPillar', () => new THREE.BoxGeometry(0.64, 6.4, 0.64));
-  const pillarPlinthGeo = pool.getGeometry('prop:gantryPlinth', () => new THREE.BoxGeometry(1.12, 0.75, 1.18));
-  const leftPillar = new THREE.Mesh(pillarGeo, gantryMat);
-  leftPillar.position.set(-(sfRightW + 1.5), 3.2, 0);
-  leftPillar.castShadow = true;
-  const rightPillar = new THREE.Mesh(pillarGeo, gantryMat);
-  rightPillar.position.set(sfLeftW + 1.5, 3.2, 0);
-  rightPillar.castShadow = true;
-  const leftPlinth = new THREE.Mesh(pillarPlinthGeo, concreteMat);
-  leftPlinth.position.set(-(sfRightW + 1.5), 0.37, 0);
-  const rightPlinth = new THREE.Mesh(pillarPlinthGeo, concreteMat);
-  rightPlinth.position.set(sfLeftW + 1.5, 0.37, 0);
+  const gantrySignMat = pool.getMaterial('prop:gantrySign', () => {
+    const m = new THREE.MeshStandardMaterial({
+      map: textures.gantrySignMap,
+      emissiveMap: textures.gantrySignMap,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.28,
+      roughness: 0.34,
+      metalness: 0.16,
+    });
+    m.userData.nightGlowBase = 0.28;
+    m.userData.nightGlowMax = 0.92;
+    return m;
+  });
+  const pillarGeo = pool.getGeometry('prop:gantryTowerV2', () => {
+    const legF = new THREE.BoxGeometry(0.32, 6.8, 0.32);
+    legF.translate(0, 3.4, 0.42);
+    const legB = new THREE.BoxGeometry(0.32, 6.8, 0.32);
+    legB.translate(0, 3.4, -0.42);
+    const diagA = new THREE.BoxGeometry(0.14, 2.2, 0.14);
+    diagA.rotateX(0.44);
+    diagA.translate(0, 1.8, 0);
+    const diagB = new THREE.BoxGeometry(0.14, 2.2, 0.14);
+    diagB.rotateX(-0.44);
+    diagB.translate(0, 3.8, 0);
+    const diagC = new THREE.BoxGeometry(0.14, 2.2, 0.14);
+    diagC.rotateX(0.44);
+    diagC.translate(0, 5.6, 0);
+    const cap = new THREE.BoxGeometry(0.74, 0.38, 1.24);
+    cap.translate(0, 6.82, 0);
+    const merged = mergeGeometries([legF, legB, diagA, diagB, diagC, cap]);
+    legF.dispose();
+    legB.dispose();
+    diagA.dispose();
+    diagB.dispose();
+    diagC.dispose();
+    cap.dispose();
+    return merged;
+  });
+  const pillarPlinthGeo = pool.getGeometry('prop:gantryPlinth', () => new THREE.BoxGeometry(1.22, 0.85, 1.56));
+  const trackRightPillar = new THREE.Mesh(pillarGeo, gantryMat);
+  trackRightPillar.position.set(-(sfRightW + 1.5), 0, 0);
+  trackRightPillar.castShadow = true;
+  const trackLeftPillar = new THREE.Mesh(pillarGeo, gantryMat);
+  trackLeftPillar.position.set(sfLeftW + 1.5, 0, 0);
+  trackLeftPillar.castShadow = true;
+  const trackRightPlinth = new THREE.Mesh(pillarPlinthGeo, concreteMat);
+  trackRightPlinth.position.set(-(sfRightW + 1.5), 0.42, 0);
+  const trackLeftPlinth = new THREE.Mesh(pillarPlinthGeo, concreteMat);
+  trackLeftPlinth.position.set(sfLeftW + 1.5, 0.42, 0);
 
-  const beamGeo = pool.getGeometry(
-    `prop:gantryBeam:${sfWKey}`,
-    () => new THREE.BoxGeometry(sfFullW + 4.0, 0.88, 0.82)
-  );
+  const beamGeo = pool.getGeometry(`prop:gantryTrussBridge:${sfWKey}`, () => {
+    const span = sfFullW + 4.2;
+    const parts: THREE.BufferGeometry[] = [];
+    const topChord = new THREE.BoxGeometry(span, 0.24, 1.12);
+    topChord.translate(0, 7.18, 0);
+    const botChord = new THREE.BoxGeometry(span, 0.24, 1.12);
+    botChord.translate(0, 5.76, 0);
+    const shroudL = new THREE.BoxGeometry(0.45, 1.62, 1.32);
+    shroudL.translate(-span * 0.5 + 0.15, 6.48, 0);
+    const shroudR = new THREE.BoxGeometry(0.45, 1.62, 1.32);
+    shroudR.translate(span * 0.5 - 0.15, 6.48, 0);
+    parts.push(topChord, botChord, shroudL, shroudR);
+    const webSteps = Math.max(6, Math.round(span / 2.2));
+    for (let w = 0; w < webSteps; w++) {
+      const wx = -span * 0.46 + (w / Math.max(1, webSteps - 1)) * (span * 0.92);
+      const strut = new THREE.BoxGeometry(0.14, 1.52, 0.14);
+      strut.rotateZ(w % 2 === 0 ? 0.46 : -0.46);
+      strut.translate(wx, 6.48, 0.48);
+      parts.push(strut);
+    }
+    const merged = mergeGeometries(parts);
+    parts.forEach((p) => p.dispose());
+    return merged;
+  });
   const beam = new THREE.Mesh(beamGeo, gantryMat);
-  beam.position.set(sfCenterOffX, 6.28, 0);
+  beam.position.set(sfCenterOffX, 0, 0);
   beam.castShadow = true;
 
   const gantryFasciaGeo = pool.getGeometry(
     `prop:gantryFascia:${sfWKey}`,
-    () => new THREE.BoxGeometry(Math.max(8, sfFullW + 1.6), 0.96, 0.94)
+    () => new THREE.BoxGeometry(Math.max(8, sfFullW + 1.4), 1.08, 0.98)
   );
   const gantryFascia = new THREE.Mesh(gantryFasciaGeo, gantrySignMat);
-  gantryFascia.position.set(sfCenterOffX, 6.32, 0);
-  sfGroup.add(leftPillar, rightPillar, leftPlinth, rightPlinth, beam, gantryFascia);
+  gantryFascia.position.set(sfCenterOffX, 6.48, 0);
+  sfGroup.add(trackRightPillar, trackLeftPillar, trackRightPlinth, trackLeftPlinth, beam, gantryFascia);
 
-  const gantryAccentMat = pool.getMaterial(
-    'prop:gantryAccent',
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.9,
-        roughness: 0.25,
-      })
-  );
+  const gantryAccentMat = pool.getMaterial('prop:gantryAccent', () => {
+    const m = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+    });
+    m.userData.nightGlowBase = 0.72;
+    m.userData.nightGlowMax = 1.65;
+    return m;
+  });
   const gantryStripGeo = pool.getGeometry(
     `prop:gantryStrip:${sfWKey}`,
-    () => new THREE.BoxGeometry(sfFullW + 3.6, 0.12, 0.98)
+    () => new THREE.BoxGeometry(sfFullW + 3.8, 0.14, 1.24)
   );
   const gantryStrip = new THREE.Mesh(gantryStripGeo, gantryAccentMat);
-  gantryStrip.position.set(sfCenterOffX, 6.84, 0);
-  sfGroup.add(gantryStrip);
+  gantryStrip.position.set(sfCenterOffX, 7.36, 0);
+  const gantryBotStripGeo = pool.getGeometry(
+    `prop:gantryBotStrip:${sfWKey}`,
+    () => new THREE.BoxGeometry(sfFullW + 2.8, 0.08, 1.18)
+  );
+  const gantryBotStrip = new THREE.Mesh(gantryBotStripGeo, gantryAccentMat);
+  gantryBotStrip.position.set(sfCenterOffX, 5.62, 0);
+  sfGroup.add(gantryStrip, gantryBotStrip);
 
-  const lightBoxGeo = pool.getGeometry('prop:lightBox', () => new THREE.BoxGeometry(4.6, 0.92, 0.44));
+  const lightBoxGeo = pool.getGeometry('prop:lightBoxV2', () => {
+    const housing = new THREE.BoxGeometry(4.8, 0.96, 0.48);
+    const armL = new THREE.BoxGeometry(0.18, 0.72, 0.24);
+    armL.translate(-1.9, 0.68, 0);
+    const armR = new THREE.BoxGeometry(0.18, 0.72, 0.24);
+    armR.translate(1.9, 0.68, 0);
+    const merged = mergeGeometries([housing, armL, armR]);
+    housing.dispose();
+    armL.dispose();
+    armR.dispose();
+    return merged;
+  });
   const lightBox = new THREE.Mesh(lightBoxGeo, gantryMat);
-  lightBox.position.set(sfCenterOffX, 5.26, 0);
+  lightBox.position.set(sfCenterOffX, 5.18, 0);
   sfGroup.add(lightBox);
+
+  // Twin Digital Flag Display Panels flanking Start Light Gantry
+  const sideFlagMat = pool.getMaterial(
+    'prop:marshalSignMat',
+    () =>
+      new THREE.MeshStandardMaterial({
+        map: textures.marshalSignMap,
+        emissiveMap: textures.marshalSignMap,
+        emissive: 0x34d399,
+        emissiveIntensity: 0.85,
+        roughness: 0.35,
+      })
+  );
+  const sideFlagGeo = pool.getGeometry('prop:gantrySideFlag', () => new THREE.BoxGeometry(1.15, 0.88, 0.26));
+  for (const fx of [sfCenterOffX - 3.35, sfCenterOffX + 3.35]) {
+    const flagPanel = new THREE.Mesh(sideFlagGeo, sideFlagMat);
+    flagPanel.position.set(fx, 5.18, 0.04);
+    sfGroup.add(flagPanel);
+  }
 
   const startLightMaterials = pool.getStartLightMaterials();
   const podGeo = pool.getGeometry('prop:startPod', () => {
@@ -343,9 +433,9 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
   });
   for (let i = 0; i < 5; i++) {
     const pod = new THREE.Mesh(podGeo, startLightMaterials[i]);
-    pod.position.set(sfCenterOffX - 1.6 + i * 0.8, 5.26, 0.06);
+    pod.position.set(sfCenterOffX - 1.6 + i * 0.8, 5.18, 0.08);
     const hood = new THREE.Mesh(podHoodGeo, gantryMat);
-    hood.position.set(sfCenterOffX - 1.6 + i * 0.8, 5.28, 0.16);
+    hood.position.set(sfCenterOffX - 1.6 + i * 0.8, 5.2, 0.18);
     sfGroup.add(pod, hood);
   }
 
@@ -411,8 +501,14 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     const pitLenKey = String(pitBldgLen);
     const pitGeo = pool.getGeometry(`prop:pitBldg:${pitLenKey}`, () => new THREE.BoxGeometry(11, 8.2, pitBldgLen));
     const pitMat = pool.getMaterial(
-      'prop:pitBldg',
-      () => new THREE.MeshStandardMaterial({ map: textures.pitBuildingMap, roughness: 0.48, metalness: 0.25 })
+      'prop:pitBldgV2',
+      () =>
+        new THREE.MeshStandardMaterial({
+          map: textures.pitBuildingMap,
+          roughness: 0.42,
+          metalness: 0.28,
+          envMapIntensity: 1.18,
+        })
     );
     const pitMesh = new THREE.Mesh(pitGeo, pitMat);
     pitMesh.position.set(pitLocalSign * pitBuildingCenterLat, 4.1, pitZCenter);
@@ -421,7 +517,56 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     pitMesh.receiveShadow = true;
     sfGroup.add(pitMesh);
 
-    const pitRoofGeo = pool.getGeometry(`prop:pitRoof:${pitLenKey}`, () => new THREE.BoxGeometry(12.8, 0.4, pitBldgLen + 2));
+    // Grounded concrete foundation plinth seated beneath pit complex
+    const pitPlinthGeo = pool.getGeometry(`prop:pitPlinth:${pitLenKey}`, () => {
+      const base = new THREE.BoxGeometry(14.8, 0.85, pitBldgLen + 5.0);
+      base.translate(0, -0.24, 0);
+      const rearCoreGeoA = new THREE.BoxGeometry(4.2, 10.6, 5.4);
+      rearCoreGeoA.translate(pitLocalSign * 6.9, 5.1, -(pitBldgLen * 0.5 - 3.2));
+      const rearCoreGeoB = new THREE.BoxGeometry(4.2, 10.6, 5.4);
+      rearCoreGeoB.translate(pitLocalSign * 6.9, 5.1, pitBldgLen * 0.5 - 3.2);
+      const coreCapA = new THREE.BoxGeometry(4.6, 0.42, 5.8);
+      coreCapA.translate(pitLocalSign * 6.9, 10.55, -(pitBldgLen * 0.5 - 3.2));
+      const coreCapB = new THREE.BoxGeometry(4.6, 0.42, 5.8);
+      coreCapB.translate(pitLocalSign * 6.9, 10.55, pitBldgLen * 0.5 - 3.2);
+      const merged = mergeGeometries([base, rearCoreGeoA, rearCoreGeoB, coreCapA, coreCapB]);
+      base.dispose();
+      rearCoreGeoA.dispose();
+      rearCoreGeoB.dispose();
+      coreCapA.dispose();
+      coreCapB.dispose();
+      return merged;
+    });
+    const pitPlinth = new THREE.Mesh(pitPlinthGeo, concreteMat);
+    pitPlinth.position.set(pitLocalSign * (pitBuildingCenterLat + 0.4), 0, pitZCenter);
+    pitPlinth.castShadow = !deviceIsMobile;
+    pitPlinth.receiveShadow = true;
+    sfGroup.add(pitPlinth);
+
+    const pitRoofGeo = pool.getGeometry(`prop:pitRoofV2:${pitLenKey}`, () => {
+      const parts: THREE.BufferGeometry[] = [];
+      const deck = new THREE.BoxGeometry(13.2, 0.46, pitBldgLen + 2.6);
+      parts.push(deck);
+      const mezOverhang = new THREE.BoxGeometry(2.8, 0.28, pitBldgLen + 1.6);
+      mezOverhang.translate(-pitLocalSign * 5.8, -4.42, 0);
+      parts.push(mezOverhang);
+      // 4-segment gently cambered cantilevered aero roof canopy
+      for (let seg = 0; seg < 4; seg++) {
+        const t = seg / 3;
+        const w = 1.65;
+        const canopySeg = new THREE.BoxGeometry(w, 0.16, pitBldgLen + 3.2);
+        canopySeg.rotateZ(pitLocalSign * (0.14 - t * 0.12));
+        canopySeg.translate(-pitLocalSign * (3.6 + seg * 1.48), 0.72 + Math.sin(t * Math.PI * 0.7) * 0.42, 0);
+        parts.push(canopySeg);
+      }
+      // Parapet fascia trim running rear edge
+      const rearParapet = new THREE.BoxGeometry(0.42, 0.92, pitBldgLen + 2.8);
+      rearParapet.translate(pitLocalSign * 6.35, 0.56, 0);
+      parts.push(rearParapet);
+      const merged = mergeGeometries(parts);
+      for (const p of parts) p.dispose();
+      return merged;
+    });
     const pitRoofMat = pool.getMaterial(
       'prop:pitRoof',
       () => new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.45, roughness: 0.32 })
@@ -448,18 +593,70 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     }
 
     const pitRoof = new THREE.Mesh(pitRoofGeo, pitRoofMat);
-    pitRoof.position.set(pitLocalSign * (pitCenterAbs + 9.0), 8.4, pitZCenter);
+    pitRoof.position.set(pitLocalSign * (pitCenterAbs + 9.0), 8.42, pitZCenter);
     pitRoof.castShadow = !deviceIsMobile;
-    sfGroup.add(pitRoof);
-    pushSfOcc(pitLocalSign * (pitCenterAbs + 8.8), pitZCenter, -0.5, 8.8, 7.2, pitBldgLen * 0.5 + 1.2);
+    pitRoof.receiveShadow = true;
+
+    const pitWingGeo = pool.getGeometry(`prop:pitAeroWingV2:${pitLenKey}`, () => {
+      const parts: THREE.BufferGeometry[] = [];
+      const leadingEdge = new THREE.BoxGeometry(0.44, 0.24, pitBldgLen + 3.4);
+      leadingEdge.translate(0, 0.08, 0);
+      parts.push(leadingEdge);
+      const beamRear = new THREE.BoxGeometry(0.28, 0.36, pitBldgLen + 2.6);
+      beamRear.translate(pitLocalSign * 6.8, -0.18, 0);
+      parts.push(beamRear);
+      // Longitudinal roof purlins beneath cantilevered canopy
+      for (const ox of [1.4, 2.8, 4.2]) {
+        const purlin = new THREE.BoxGeometry(0.18, 0.16, pitBldgLen + 2.8);
+        purlin.translate(pitLocalSign * ox, -0.05 + ox * 0.04, 0);
+        parts.push(purlin);
+      }
+      // Rooftop VIP hospitality pergola cross-beams
+      const pergolaStep = 6.2;
+      const pergolaCount = Math.max(3, Math.floor((pitBldgLen - 8) / pergolaStep));
+      const startPz = -((pergolaCount - 1) * pergolaStep) * 0.5;
+      for (let i = 0; i < pergolaCount; i++) {
+        const pz = startPz + i * pergolaStep;
+        const rib = new THREE.BoxGeometry(5.6, 0.16, 0.24);
+        rib.translate(pitLocalSign * 9.8, 1.55, pz);
+        parts.push(rib);
+        const postL = new THREE.BoxGeometry(0.18, 1.65, 0.18);
+        postL.translate(pitLocalSign * 7.2, 0.72, pz);
+        parts.push(postL);
+        const postR = new THREE.BoxGeometry(0.18, 1.65, 0.18);
+        postR.translate(pitLocalSign * 12.4, 0.72, pz);
+        parts.push(postR);
+      }
+      const pergolaRailL = new THREE.BoxGeometry(0.2, 0.2, pitBldgLen - 6);
+      pergolaRailL.translate(pitLocalSign * 7.2, 1.52, 0);
+      const pergolaRailR = new THREE.BoxGeometry(0.2, 0.2, pitBldgLen - 6);
+      pergolaRailR.translate(pitLocalSign * 12.4, 1.52, 0);
+      parts.push(pergolaRailL, pergolaRailR);
+      const merged = mergeGeometries(parts);
+      for (const p of parts) p.dispose();
+      return merged;
+    });
+    const pitWing = new THREE.Mesh(pitWingGeo, gantryMat);
+    pitWing.position.set(pitLocalSign * (pitCenterAbs + 0.9), 9.05, pitZCenter);
+    pitWing.castShadow = !deviceIsMobile;
+    sfGroup.add(pitRoof, pitWing);
+    pushSfOcc(pitLocalSign * (pitCenterAbs + 8.8), pitZCenter, -0.5, 9.6, 7.6, pitBldgLen * 0.5 + 1.4);
 
     const towerGlassMat = pool.getMaterial(
-      'prop:towerGlass',
-      () => new THREE.MeshStandardMaterial({ color: 0x0f2236, metalness: 0.88, roughness: 0.08, envMapIntensity: 1.05 })
+      'prop:towerGlassV2',
+      () =>
+        new THREE.MeshPhysicalMaterial({
+          color: 0x0b1f34,
+          metalness: 0.88,
+          roughness: 0.06,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.05,
+          envMapIntensity: 1.82,
+        })
     );
     const shutterMat = pool.getMaterial(
       'prop:pitShutter',
-      () => new THREE.MeshStandardMaterial({ color: 0x141820, metalness: 0.55, roughness: 0.42 })
+      () => new THREE.MeshStandardMaterial({ color: 0x1c222c, metalness: 0.62, roughness: 0.36, envMapIntensity: 1.2 })
     );
     const bayStep = 10.8;
     const bayCount = Math.max(3, Math.floor((pitBldgLen - 6) / bayStep));
@@ -513,6 +710,31 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     awning.castShadow = !deviceIsMobile;
     sfGroup.add(awning);
 
+    const pitInteriorLightMat = pool.getMaterial('prop:pitInteriorLightMat', () => {
+      const m = new THREE.MeshStandardMaterial({
+        color: 0xfff8eb,
+        emissive: 0xffd599,
+        emissiveIntensity: 0.35,
+        roughness: 0.24,
+      });
+      m.userData.nightGlowBase = 0.28;
+      m.userData.nightGlowMax = 2.4;
+      return m;
+    });
+    const garageStripGeo = pool.getGeometry(
+      `prop:pitGarageStrip:${pitLenKey}`,
+      () => new THREE.BoxGeometry(0.16, 0.12, Math.max(12, pitBldgLen - 4))
+    );
+    const garageStrip = new THREE.Mesh(garageStripGeo, pitInteriorLightMat);
+    garageStrip.position.set(pitLocalSign * (pitCenterAbs + 3.42), 3.30, pitZCenter);
+    const paddockGlowGeo = pool.getGeometry(
+      `prop:pitPaddockGlow:${pitLenKey}`,
+      () => new THREE.BoxGeometry(0.16, 0.18, Math.max(12, pitBldgLen - 6))
+    );
+    const paddockGlow = new THREE.Mesh(paddockGlowGeo, pitInteriorLightMat);
+    paddockGlow.position.set(pitLocalSign * (pitCenterAbs + 3.62), 6.72, pitZCenter);
+    sfGroup.add(garageStrip, paddockGlow);
+
     const glazeLen = Math.max(24, pitBldgLen - 4);
     const paddockGlazeGeo = pool.getGeometry(
       `prop:pitPaddockGlaze:${pitLenKey}`,
@@ -522,13 +744,21 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     paddockGlaze.position.set(pitLocalSign * (pitCenterAbs + 3.74), 5.65, pitZCenter);
     sfGroup.add(paddockGlaze);
 
-    const mullionStep = 2.8;
+    const mullionStep = 2.6;
     const mullionCount = Math.max(4, Math.floor(glazeLen / mullionStep));
-    const mullionGeo = pool.getGeometry('prop:pitGlazeMullion', () => new THREE.BoxGeometry(0.28, 2.42, 0.1));
+    const mullionGeo = pool.getGeometry('prop:pitGlazeMullionV2', () => {
+      const fin = new THREE.BoxGeometry(0.46, 2.52, 0.12);
+      const bracket = new THREE.BoxGeometry(0.32, 0.16, 0.24);
+      bracket.translate(0, 1.24, 0);
+      const merged = mergeGeometries([fin, bracket]);
+      fin.dispose();
+      bracket.dispose();
+      return merged;
+    });
     const paddockMullions = pool.acquireInstancedMesh('im:pitGlazeMullions', mullionGeo, gantryMat, mullionCount);
     for (let idx = 0; idx < mullionCount; idx++) {
       const mz = pitZCenter - glazeLen * 0.48 + idx * (glazeLen * 0.96 / Math.max(1, mullionCount - 1));
-      pitDummy.position.set(pitLocalSign * (pitCenterAbs + 3.72), 5.65, mz);
+      pitDummy.position.set(pitLocalSign * (pitCenterAbs + 3.55), 5.65, mz);
       pitDummy.rotation.set(0, 0, 0);
       pitDummy.scale.set(1, 1, 1);
       pitDummy.updateMatrix();
@@ -738,50 +968,128 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     sfGroup.add(pylonBody, pylonScreen);
 
     const towerZ = pitZCenter + pitBldgLen * 0.5 + 4;
-    const towerBaseGeo = pool.getGeometry('prop:towerBase', () => {
-      const plinth = new THREE.CylinderGeometry(3.2, 3.6, 1.8, 12);
-      plinth.translate(0, 0.9, 0);
-      const core = new THREE.CylinderGeometry(2.35, 2.75, 14.8, 16);
-      core.translate(0, 8.6, 0);
-      const cantCollar = new THREE.CylinderGeometry(4.9, 2.55, 1.4, 20);
-      cantCollar.translate(0, 15.6, 0);
-      const merged = mergeGeometries([plinth, core, cantCollar]);
-      plinth.dispose();
-      core.dispose();
-      cantCollar.dispose();
+    const towerBaseGeo = pool.getGeometry('prop:towerBaseV2', () => {
+      const parts: THREE.BufferGeometry[] = [];
+      const foot = new THREE.CylinderGeometry(3.85, 4.3, 0.95, 16);
+      foot.translate(0, 0.05, 0);
+      parts.push(foot);
+      const plinth = new THREE.CylinderGeometry(3.25, 3.65, 1.9, 16);
+      plinth.translate(0, 1.35, 0);
+      parts.push(plinth);
+      const core = new THREE.CylinderGeometry(2.35, 2.75, 14.2, 20);
+      core.translate(0, 8.9, 0);
+      parts.push(core);
+      // 8 vertical fluted structural concrete exterior fins
+      for (let f = 0; f < 8; f++) {
+        const ang = (f / 8) * Math.PI * 2;
+        const fin = new THREE.BoxGeometry(0.46, 14.4, 1.15);
+        fin.rotateY(-ang + Math.PI * 0.5);
+        fin.translate(Math.cos(ang) * 2.55, 8.85, Math.sin(ang) * 2.55);
+        parts.push(fin);
+      }
+      // Stepped cantilevered floor collars
+      const collarLow = new THREE.CylinderGeometry(3.8, 2.7, 0.72, 20);
+      collarLow.translate(0, 14.9, 0);
+      parts.push(collarLow);
+      const cantCollar = new THREE.CylinderGeometry(5.25, 2.95, 1.15, 24);
+      cantCollar.translate(0, 15.72, 0);
+      parts.push(cantCollar);
+      const midSlab = new THREE.CylinderGeometry(5.65, 5.45, 0.34, 24);
+      midSlab.translate(0, 17.55, 0);
+      parts.push(midSlab);
+      const merged = mergeGeometries(parts);
+      for (const p of parts) p.dispose();
       return merged;
     });
     const towerBase = new THREE.Mesh(towerBaseGeo, concreteMat);
     towerBase.position.set(pitLocalSign * (pitCenterAbs + 7.1), 0, towerZ);
     towerBase.castShadow = !deviceIsMobile;
+    towerBase.receiveShadow = true;
 
-    const towerDeckGeo = pool.getGeometry('prop:towerDeck', () => new THREE.CylinderGeometry(5.6, 5.1, 3.6, 20));
+    // Authentic FIA Race Control outward-slanted panoramic acoustic glazing (eliminates interior glare)
+    const towerDeckGeo = pool.getGeometry('prop:towerDeckV3', () => new THREE.CylinderGeometry(6.02, 4.92, 3.75, 24));
     const towerDeck = new THREE.Mesh(towerDeckGeo, towerGlassMat);
-    towerDeck.position.set(pitLocalSign * (pitCenterAbs + 7.1), 17.9, towerZ);
+    towerDeck.position.set(pitLocalSign * (pitCenterAbs + 7.1), 17.95, towerZ);
+
+    const towerInteriorMat = pool.getMaterial('prop:towerInteriorLightMat', () => {
+      const m = new THREE.MeshStandardMaterial({
+        color: 0xfff3db,
+        emissive: 0xffcf88,
+        emissiveIntensity: 0.42,
+        roughness: 0.28,
+      });
+      m.userData.nightGlowBase = 0.32;
+      m.userData.nightGlowMax = 2.15;
+      return m;
+    });
+    const towerCoreGlowGeo = pool.getGeometry('prop:towerCoreGlow', () => new THREE.CylinderGeometry(4.65, 4.35, 2.2, 18));
+    const towerCoreGlow = new THREE.Mesh(towerCoreGlowGeo, towerInteriorMat);
+    towerCoreGlow.position.set(pitLocalSign * (pitCenterAbs + 7.1), 17.8, towerZ);
 
     const towerRoofMat = pool.getMaterial(
       'prop:towerRoofRed',
-      () => new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.36, roughness: 0.34 })
+      () => new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.44, roughness: 0.28, envMapIntensity: 1.32 })
     );
-    const towerRingGeo = pool.getGeometry('prop:towerObsRing', () => new THREE.CylinderGeometry(5.85, 5.85, 0.32, 20));
+    const towerRingGeo = pool.getGeometry('prop:towerObsRingV3', () => {
+      const parts: THREE.BufferGeometry[] = [];
+      const deckRing = new THREE.CylinderGeometry(6.15, 6.05, 0.32, 24);
+      parts.push(deckRing);
+      // Catwalk guardrail top ring & vertical posts + outward-angled glazing mullions matching slanted glass
+      for (let i = 0; i < 16; i++) {
+        const ang = (i / 16) * Math.PI * 2;
+        const post = new THREE.BoxGeometry(0.1, 1.05, 0.1);
+        post.translate(Math.cos(ang) * 6.02, 0.68, Math.sin(ang) * 6.02);
+        parts.push(post);
+        const railSeg = new THREE.BoxGeometry(0.08, 0.08, 2.42);
+        railSeg.rotateY(-ang);
+        railSeg.translate(Math.cos(ang) * 6.02, 1.18, Math.sin(ang) * 6.02);
+        parts.push(railSeg);
+        // Outward-slanted mullion framing anti-glare panoramic windows
+        const mul = new THREE.BoxGeometry(0.16, 3.98, 0.16);
+        mul.rotateZ(-0.28);
+        mul.rotateY(-ang);
+        mul.translate(Math.cos(ang) * 5.56, 1.9, Math.sin(ang) * 5.56);
+        parts.push(mul);
+      }
+      const merged = mergeGeometries(parts);
+      for (const p of parts) p.dispose();
+      return merged;
+    });
     const towerRing = new THREE.Mesh(towerRingGeo, gantryMat);
     towerRing.position.set(pitLocalSign * (pitCenterAbs + 7.1), 16.1, towerZ);
 
-    const towerCapGeo = pool.getGeometry('prop:towerCap', () => {
-      const redFascia = new THREE.CylinderGeometry(6.15, 5.95, 0.78, 20);
-      const radome = new THREE.CylinderGeometry(1.15, 1.35, 0.75, 12);
-      radome.translate(0, 0.72, 0);
-      const spire = new THREE.CylinderGeometry(0.05, 0.14, 4.8, 6);
-      spire.translate(1.4, 2.55, 0);
-      const merged = mergeGeometries([redFascia, radome, spire]);
-      redFascia.dispose();
-      radome.dispose();
-      spire.dispose();
+    const towerCapGeo = pool.getGeometry('prop:towerCapV3', () => {
+      const parts: THREE.BufferGeometry[] = [];
+      const redFascia = new THREE.CylinderGeometry(6.65, 6.18, 0.72, 24);
+      parts.push(redFascia);
+      const upperCrown = new THREE.CylinderGeometry(4.4, 4.9, 0.65, 20);
+      upperCrown.translate(0, 0.64, 0);
+      parts.push(upperCrown);
+      const radome = new THREE.CylinderGeometry(1.15, 1.38, 0.92, 14);
+      radome.translate(-0.7, 1.3, 0.35);
+      parts.push(radome);
+      // Twin broadcast telemetry spires & aviation beacon finial
+      const spireA = new THREE.CylinderGeometry(0.045, 0.14, 5.4, 6);
+      spireA.translate(1.55, 3.3, -0.4);
+      parts.push(spireA);
+      const beacon = new THREE.SphereGeometry(0.16, 8, 6);
+      beacon.translate(1.55, 6.08, -0.4);
+      parts.push(beacon);
+      const spireB = new THREE.CylinderGeometry(0.035, 0.1, 3.8, 6);
+      spireB.translate(2.15, 2.5, 0.65);
+      parts.push(spireB);
+      const dish = new THREE.CylinderGeometry(0.55, 0.12, 0.25, 10);
+      dish.rotateZ(Math.PI * 0.38);
+      dish.translate(1.4, 1.48, 0.45);
+      parts.push(dish);
+      const merged = mergeGeometries(parts);
+      for (const p of parts) p.dispose();
       return merged;
     });
     const towerCap = new THREE.Mesh(towerCapGeo, towerRoofMat);
-    towerCap.position.set(pitLocalSign * (pitCenterAbs + 7.1), 19.95, towerZ);
-    sfGroup.add(towerBase, towerRing, towerDeck, towerCap);
+    towerCap.position.set(pitLocalSign * (pitCenterAbs + 7.1), 20.0, towerZ);
+    towerCap.castShadow = !deviceIsMobile;
+    sfGroup.add(towerBase, towerRing, towerCoreGlow, towerDeck, towerCap);
 
     if (design.pitPath.length < 4) {
       const pitLaneGeo = pool.getGeometry(`prop:pitLane:${pitLenKey}`, () => {
@@ -901,19 +1209,24 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     pitSplineGeo.setAttribute('uv', new THREE.Float32BufferAttribute(pitUvs, 2));
     pitSplineGeo.setIndex(pitIndices);
     pitSplineGeo.computeVertexNormals();
+    const hasPitRough = !deviceIsMobilePhone && Boolean(textures.asphaltRoughnessMap);
     const pitSplineMatOpts: THREE.MeshStandardMaterialParameters = {
       map: textures.asphaltMap,
       color: 0x525b66,
-      roughness: 0.74,
+      roughness: hasPitRough ? 1.0 : 0.74,
       metalness: 0.06,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     };
     if (!deviceIsMobilePhone) {
-      pitSplineMatOpts.normalMap = textures.asphaltNormalMap;
-      pitSplineMatOpts.normalScale = new THREE.Vector2(0.45, 0.45);
-      pitSplineMatOpts.roughnessMap = textures.asphaltRoughnessMap;
+      if (textures.asphaltNormalMap) {
+        pitSplineMatOpts.normalMap = textures.asphaltNormalMap;
+        pitSplineMatOpts.normalScale = new THREE.Vector2(0.45, 0.45);
+      }
+      if (textures.asphaltRoughnessMap) {
+        pitSplineMatOpts.roughnessMap = textures.asphaltRoughnessMap;
+      }
     }
     const pitSplineMat = trackMat(new THREE.MeshStandardMaterial(pitSplineMatOpts));
     const pitSplineMesh = new THREE.Mesh(pitSplineGeo, pitSplineMat);
@@ -947,6 +1260,49 @@ export function buildPitAndGantryComplex(params: PitAndGantryParams): PitAndGant
     pitStripeGeo.computeVertexNormals();
     const pitStripeMesh = new THREE.Mesh(pitStripeGeo, timingStripMat);
     group.add(pitStripeMesh);
+
+    // Overhead Pit Entry & Pit Exit Braced Steel Portal Arches
+    const portalGeo = pool.getGeometry('prop:pitPortalArchV2', () => {
+      const footL = new THREE.BoxGeometry(0.68, 0.36, 0.76);
+      footL.translate(-4.6, 0.18, 0);
+      const footR = new THREE.BoxGeometry(0.68, 0.36, 0.76);
+      footR.translate(4.6, 0.18, 0);
+      const legL = new THREE.BoxGeometry(0.28, 4.4, 0.32);
+      legL.translate(-4.6, 2.2, 0);
+      const legR = new THREE.BoxGeometry(0.28, 4.4, 0.32);
+      legR.translate(4.6, 2.2, 0);
+      const haunchL = new THREE.BoxGeometry(0.16, 1.35, 0.2);
+      haunchL.rotateZ(-0.78);
+      haunchL.translate(-4.1, 3.85, 0);
+      const haunchR = new THREE.BoxGeometry(0.16, 1.35, 0.2);
+      haunchR.rotateZ(0.78);
+      haunchR.translate(4.1, 3.85, 0);
+      const span = new THREE.BoxGeometry(9.8, 0.65, 0.46);
+      span.translate(0, 4.55, 0);
+      const cap = new THREE.BoxGeometry(10.1, 0.12, 0.56);
+      cap.translate(0, 4.92, 0);
+      const merged = mergeGeometries([footL, footR, legL, legR, haunchL, haunchR, span, cap]);
+      footL.dispose();
+      footR.dispose();
+      legL.dispose();
+      legR.dispose();
+      haunchL.dispose();
+      haunchR.dispose();
+      span.dispose();
+      cap.dispose();
+      return merged;
+    });
+    for (const edgeNode of [nodes[1] ?? nodes[0], nodes[Math.max(1, nodes.length - 2)]]) {
+      const pOut = new THREE.Vector3();
+      const rOut = new THREE.Vector3();
+      samplePt(edgeNode.sRatio, edgeNode.lateralOffsetM, pOut, rOut);
+      const pIdx = Math.floor((((edgeNode.sRatio % 1) + 1) % 1) * n) % n;
+      const arch = new THREE.Mesh(portalGeo, gantryMat);
+      arch.position.copy(pOut);
+      arch.rotation.y = Math.atan2(samples[pIdx].tangent.x, samples[pIdx].tangent.z);
+      arch.castShadow = !deviceIsMobile;
+      group.add(arch);
+    }
   }
 
   return { startLightMaterials };

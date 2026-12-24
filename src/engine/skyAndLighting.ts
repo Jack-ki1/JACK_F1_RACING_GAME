@@ -53,14 +53,14 @@ const mkPreset = (t: PresetTuple): LightingConfig => ({
 });
 
 const PRESET_TUPLES: Record<Exclude<TimePreset, 'Auto'>, PresetTuple> = {
-  Dawn: ['#214275', '#efa47a', '#ffd0ae', '#ffaa66', 2.35, 11, 75, '#8cb1de', '#4d4136', 0.64, 0.00044, 1.05, 0.25],
-  Morning: ['#275b9e', '#dce6ee', '#fff5e6', '#ffe2b4', 2.75, 22, 95, '#9fc8ec', '#425138', 0.68, 0.00038, 1.04, 0.06],
-  Day: ['#1e54a3', '#c9dff4', '#ffffff', '#fff7e6', 3.42, 37, 52, '#96cbf5', '#3f4b30', 0.68, 0.00022, 1.08, 0.0],
-  Overcast: ['#5a6a7d', '#9aa6b4', '#bcc6d0', '#dce4ec', 1.68, 28, 130, '#98a7b8', '#363e38', 0.84, 0.00052, 1.02, 0.12],
-  GoldenRain: ['#33425c', '#c89c78', '#d2b093', '#ffba73', 2.32, 12, 242, '#8c98ac', '#38332c', 0.68, 0.00056, 1.06, 0.22],
-  Sunset: ['#1f2c58', '#ee8d5c', '#ffb587', '#ff8f4d', 2.45, 10, 248, '#7b86ba', '#3a2e2b', 0.6, 0.00046, 1.05, 0.52],
-  Dusk: ['#1b1f47', '#e87555', '#ff9b75', '#ff7b47', 2.15, 8, 254, '#6470ab', '#32272c', 0.56, 0.00048, 1.04, 0.72],
-  Night: ['#050914', '#13223b', '#253858', '#9ec2f5', 1.08, 38, 210, '#3d5c92', '#1a2220', 0.68, 0.00052, 1.18, 1.0],
+  Dawn: ['#1a386e', '#f29e6d', '#ffd4b0', '#ffaa58', 2.75, 11, 74, '#8db4e3', '#4b3f33', 0.62, 0.00038, 1.05, 0.24],
+  Morning: ['#255ea6', '#dce8f4', '#fff7eb', '#ffe2b3', 3.05, 21, 92, '#a0cdf0', '#404f36', 0.68, 0.00032, 1.05, 0.05],
+  Day: ['#2868b8', '#cfe3f5', '#ffffff', '#fff3dc', 3.45, 31, 54, '#98ccf7', '#3f4b32', 0.72, 0.00022, 1.06, 0.0],
+  Overcast: ['#536579', '#97a4b4', '#bcc7d2', '#dce4ec', 1.55, 26, 128, '#9eb0c4', '#343c36', 0.92, 0.00046, 1.02, 0.12],
+  GoldenRain: ['#2b3b5a', '#d89b6a', '#e2b28b', '#ffb25e', 2.70, 12, 240, '#8695ae', '#363029', 0.66, 0.00048, 1.06, 0.22],
+  Sunset: ['#172452', '#f2824c', '#ffbc8a', '#ff873d', 3.05, 10, 248, '#7884bc', '#392c28', 0.58, 0.00040, 1.05, 0.48],
+  Dusk: ['#141840', '#ec6f4c', '#ff986e', '#ff743e', 2.35, 7, 254, '#5e6ca8', '#2e2429', 0.56, 0.00042, 1.05, 0.72],
+  Night: ['#040812', '#101f3a', '#213456', '#a8ccff', 1.22, 36, 210, '#3a5a94', '#182022', 0.68, 0.00046, 1.18, 1.0],
 };
 
 const PRESETS = Object.fromEntries(
@@ -119,7 +119,7 @@ export function createSkyAndLighting(
     uLightning: { value: 0 },
   };
 
-  const skyGeo = new THREE.SphereGeometry(5800, profile.isMobileOrTablet ? 24 : 32, profile.isMobileOrTablet ? 14 : 20);
+  const skyGeo = new THREE.SphereGeometry(8500, profile.isMobileOrTablet ? 24 : 32, profile.isMobileOrTablet ? 14 : 20);
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms,
     side: THREE.BackSide,
@@ -163,69 +163,145 @@ export function createSkyAndLighting(
       }
 
       float fbm(vec2 p) {
+        mat2 fbmRot = mat2(0.80, -0.60, 0.60, 0.80);
         float v = 0.0;
         float amp = 0.5;
         for (int i = 0; i < ${fbmOctaves}; i++) {
           v += amp * noise2(p);
-          p *= 2.05;
+          p = fbmRot * p * 2.03 + vec2(13.1, 7.7);
           amp *= 0.5;
         }
         return v;
       }
 
+      float hgPhase(float cosTheta, float g) {
+        float g2 = g * g;
+        return (1.0 - g2) / (4.0 * 3.14159265 * pow(max(0.001, 1.0 + g2 - 2.0 * g * cosTheta), 1.5));
+      }
+
       void main() {
         vec3 dir = normalize(vWorldDir);
+        vec3 sDir = normalize(sunDir);
         float h = clamp(dir.y, 0.0, 1.0);
-        vec3 col = mix(bottomColor, topColor, sqrt(h));
+        float rawDot = dot(dir, sDir);
+        float sunDot = max(rawDot, 0.0);
+        float antiSun = max(-rawDot, 0.0);
+        float lowSun = pow(1.0 - clamp(sDir.y, 0.0, 1.0), 2.2) * (1.0 - smoothstep(0.62, 0.96, nightFactor));
 
-        // Crisp pinpoint starfield at night/dusk
-        if (nightFactor > 0.32 && dir.y > 0.06) {
-          vec2 starGrid = dir.xz / (dir.y + 0.35) * 340.0;
+        // 1. Physically inspired Rayleigh zenith-to-horizon scatter + ozone twilight belt
+        float rayT = pow(h, 0.40);
+        vec3 col = mix(bottomColor, topColor, rayT);
+
+        // Soft below-horizon ground fade so planar reflections and deep valleys never show a hard clip seam
+        if (dir.y < 0.0) {
+          float belowT = smoothstep(0.0, -0.35, dir.y);
+          vec3 groundBounce = mix(bottomColor * 0.68, topColor * 0.25, 0.22);
+          col = mix(bottomColor, groundBounce, belowT);
+        }
+
+        // Cool anti-solar Belt of Venus & deeper opposite-azimuth horizon cooling
+        float horBand = pow(1.0 - h, 4.6) * smoothstep(-0.02, 0.14, dir.y);
+        col = mix(col, mix(bottomColor, topColor, 0.22), antiSun * horBand * 0.24 * (1.0 - nightFactor * 0.72));
+        // Subtle warm twilight ozone band when sun is low near the horizon
+        float ozoneBelt = exp(-pow((h - 0.12) * 7.5, 2.0)) * lowSun;
+        col += vec3(0.42, 0.17, 0.24) * ozoneBelt * (0.28 + 0.35 * antiSun);
+
+        // 2. Multi-temperature twinkling starfield + faint diagonal Milky Way band on clear nights
+        if (nightFactor > 0.28 && dir.y > 0.04) {
+          float clearSky = 1.0 - smoothstep(0.35, 0.88, cloudCover);
+          float nightVis = smoothstep(0.28, 0.92, nightFactor) * smoothstep(0.04, 0.28, dir.y) * clearSky;
+          // Delicate tilted Milky Way dust lane
+          float mwCoord = dir.x * 0.68 + dir.y * 0.42 - dir.z * 0.60;
+          float mwBand = exp(-mwCoord * mwCoord * 18.0);
+          float mwDust = fbm(dir.xz / (dir.y + 0.55) * 2.2 + vec2(3.1, 8.4));
+          col += vec3(0.06, 0.08, 0.14) * mwBand * (0.55 + mwDust * 0.75) * nightVis;
+
+          vec2 starGrid = dir.xz / (dir.y + 0.32) * 320.0;
           vec2 sCell = floor(starGrid);
           vec2 sFract = fract(starGrid) - 0.5;
           float sVal = hash21(sCell);
-          if (sVal > 0.992) {
-            vec2 jitter = vec2(hash21(sCell + 13.7), hash21(sCell + 41.3)) * 0.45 - 0.225;
+          if (sVal > 0.9905) {
+            vec2 jitter = vec2(hash21(sCell + 13.7), hash21(sCell + 41.3)) * 0.48 - 0.24;
             float dist = length(sFract - jitter);
-            float pointMask = smoothstep(0.28, 0.03, dist);
-            float starAlpha = smoothstep(0.32, 0.95, nightFactor) * smoothstep(0.06, 0.32, dir.y) * pointMask;
-            col += vec3(0.88, 0.94, 1.0) * starAlpha * (0.45 + 0.65 * fract(sVal * 100.0));
+            float pointMask = smoothstep(0.28, 0.025, dist);
+            float twinkle = 0.76 + 0.24 * sin(uTime * (1.8 + fract(sVal * 37.0) * 3.4) + sVal * 91.0);
+            float temp = fract(sVal * 173.3);
+            vec3 starCol = mix(vec3(0.76, 0.87, 1.0), vec3(1.0, 0.90, 0.74), temp);
+            float mag = 0.42 + 0.78 * pow(fract(sVal * 91.7), 1.4);
+            col += starCol * nightVis * pointMask * twinkle * mag;
           }
         }
 
-        // Atmospheric Rayleigh+Mie horizon warmth & crisp solar corona
-        // Fade sun scatter smoothly to zero at dir.y == 0 so fogged terrain horizon blends with zero seam
+        // 3. Henyey-Greenstein Mie forward scatter + crepuscular horizon warmth + crisp limb-darkened sun disc
         float horizonBlend = smoothstep(-0.02, 0.14, dir.y);
-        float sunDot = max(dot(dir, sunDir), 0.0);
-        float horizonBand = pow(1.0 - h, 4.2) * horizonBlend;
-        col += sunColor * horizonBand * (0.14 + 0.24 * pow(sunDot, 3.0)) * (1.0 - nightFactor * 0.68);
-        col += sunColor * pow(sunDot, 14.0) * 0.26 * (1.0 - nightFactor * 0.72) * horizonBlend;
-        col += sunColor * pow(sunDot, 64.0) * 0.42 * (1.0 - nightFactor * 0.6);
-        col += sunColor * pow(sunDot, 480.0) * 1.25;
+        float horizonGlowBand = pow(1.0 - h, 3.6) * horizonBlend;
+        float sunAzim = max(dot(normalize(vec3(dir.x, 0.0, dir.z) + 1e-4), normalize(vec3(sDir.x, 0.0, sDir.z) + 1e-4)), 0.0);
+        float shafts = 0.82 + 0.18 * sin(atan(dir.z, dir.x) * 14.0 + uTime * 0.028) * smoothstep(0.55, 0.98, sunAzim);
+        float mieBroad = hgPhase(rawDot, 0.72) * 0.22;
+        float mieTight = hgPhase(rawDot, 0.92) * 0.08;
+        col += sunColor * horizonGlowBand * (0.18 + 0.44 * pow(sunDot, 2.2) * shafts) * (1.0 - nightFactor * 0.65);
+        col += sunColor * (mieBroad + mieTight) * (1.0 - nightFactor * 0.72) * horizonBlend;
 
-        // Dual-layer sculpted cumulus + high cirrus clouds with sunward underside shading
-        if (dir.y > 0.02) {
-          float horFade = smoothstep(0.02, 0.22, dir.y);
-          vec2 cirrusUv = dir.xz / (dir.y + 0.28) * vec2(0.85, 2.1) + vec2(uTime * 0.0035, uTime * 0.0018);
-          float cirrusN = fbm(cirrusUv + vec2(4.1, 1.3));
-          float cirrusMask = smoothstep(0.58 - cloudCover * 0.22, 0.86, cirrusN) * horFade * 0.28;
-          col = mix(col, mix(cloudColor, sunColor, 0.26), cirrusMask);
+        // Crisp solar disc attenuated smoothly by cloud cover
+        float sunClear = 1.0 - smoothstep(0.55, 0.96, cloudCover) * 0.82;
+        float sunDisc = smoothstep(0.9988, 0.99955, rawDot) * smoothstep(-0.01, 0.03, sDir.y) * (1.0 - nightFactor * 0.92);
+        col += sunColor * sunDisc * 2.4 * sunClear;
 
-          vec2 uv = dir.xz / (dir.y + 0.16) * 1.28 + vec2(uTime * 0.007, uTime * 0.0035);
-          float n = fbm(uv + vec2(1.7, 3.2));
-          float nSun = fbm(uv + vec2(1.7, 3.2) + sunDir.xz * 0.036);
-          float mask = smoothstep(0.58 - cloudCover * 0.34, 0.85, n) * horFade;
-          float selfShade = smoothstep(-0.08, 0.14, n - nSun);
-          float thickCore = smoothstep(0.60, 0.90, n);
-          float silverLining = pow(sunDot, 5.5) * (1.0 - smoothstep(0.62, 0.86, n)) * 0.62;
-          vec3 cloudUnder = cloudColor * mix(vec3(0.42, 0.50, 0.62), vec3(0.66, 0.72, 0.80), 1.0 - thickCore * 0.65);
-          vec3 cloudTop = cloudColor * 1.06 + sunColor * silverLining;
-          float sunFace = clamp((1.0 - selfShade * 0.75) * (0.48 + 0.52 * pow(sunDot, 1.6)), 0.0, 1.0);
-          vec3 litCloud = mix(cloudUnder, cloudTop, sunFace);
-          col = mix(col, litCloud, mask * 0.86);
+        // Subtle cool moon disc on anti-solar side at night/dusk
+        if (nightFactor > 0.36 && dir.y > 0.06) {
+          vec3 moonDir = normalize(vec3(-sDir.x, max(0.28, abs(sDir.y) * 0.85), -sDir.z));
+          float moonDot = dot(dir, moonDir);
+          float moonVis = smoothstep(0.36, 0.82, nightFactor) * (1.0 - smoothstep(0.55, 0.96, cloudCover) * 0.85);
+          float moonHalo = pow(max(moonDot, 0.0), 28.0) * 0.18;
+          float moonDisc = smoothstep(0.9990, 0.99945, moonDot) * 1.15;
+          col += vec3(0.76, 0.86, 1.0) * (moonHalo + moonDisc) * moonVis;
+        }
+
+        // 4. Dual-layer spherical-shell cumulus + high wispy cirrus with Beer-Lambert transmittance & silver lining
+        if (dir.y > 0.015) {
+          float horFade = smoothstep(0.015, 0.19, dir.y);
+          // Curved Earth-shell ray intersection avoids flat-plane stretching toward horizon
+          float shellCirrus = (sqrt(22.0 * dir.y * dir.y + 3.2) - 4.7 * dir.y);
+          vec2 cirrusUv = dir.xz * (shellCirrus * 0.72) * vec2(0.85, 1.75) + vec2(uTime * 0.0028, uTime * 0.0014);
+          float cirrusWarp = fbm(cirrusUv * 0.62);
+          float cirrusN = fbm(cirrusUv + vec2(4.1, 1.3) + cirrusWarp * 0.42);
+          float cirrusMask = smoothstep(0.52 - cloudCover * 0.20, 0.86, cirrusN) * horFade * (0.28 + lowSun * 0.22);
+          vec3 cirrusCol = mix(cloudColor, sunColor, 0.34 + lowSun * 0.38);
+          col = mix(col, cirrusCol, cirrusMask);
+
+          float shellCumulus = (sqrt(16.0 * dir.y * dir.y + 1.8) - 4.0 * dir.y);
+          vec2 uv = dir.xz * (shellCumulus * 1.05) + vec2(uTime * 0.0062, uTime * 0.0028);
+          float warp = fbm(uv * 0.52 + vec2(5.2, 2.7));
+          vec2 wUv = uv + vec2(warp - 0.5, fract(warp * 2.13) - 0.5) * 0.36;
+          float n = fbm(wUv + vec2(1.7, 3.2));
+          float nSun = fbm(wUv + vec2(1.7, 3.2) + sDir.xz * 0.052);
+          float thresh = 0.58 - cloudCover * 0.40;
+          float density = clamp((n - thresh) / max(0.08, 0.86 - thresh), 0.0, 1.0);
+          float mask = smoothstep(0.0, 0.30, density) * horFade;
+
+          // Beer-Lambert optical thickness & dual-lobe Mie silver lining
+          float beer = exp(-density * 1.95);
+          float selfShade = smoothstep(-0.08, 0.16, n - nSun);
+          float overcastDim = smoothstep(0.55, 0.95, cloudCover);
+          float silverLining = (hgPhase(rawDot, 0.78) * 0.38 + pow(sunDot, 5.0) * 0.72) * (0.35 + beer * 0.95) * (1.0 - nightFactor * 0.70);
+
+          vec3 dayShadow = mix(vec3(0.50, 0.62, 0.78), vec3(0.72, 0.79, 0.89), beer);
+          vec3 stormShadow = mix(vec3(0.32, 0.42, 0.58), vec3(0.58, 0.65, 0.76), beer);
+          vec3 cloudCoolShadow = cloudColor * mix(dayShadow, stormShadow, overcastDim);
+          cloudCoolShadow += bottomColor * (1.0 - density * 0.72) * 0.24;
+          vec3 sunsetBelly = sunColor * vec3(1.08, 0.72, 0.48) * lowSun * (0.42 + beer * 0.58);
+          vec3 cloudUnder = cloudCoolShadow + sunsetBelly * 0.55;
+          vec3 cloudLit = cloudColor * mix(1.22, 1.04, overcastDim) + sunColor * silverLining * (1.0 - density * 0.45);
+          float sunFace = clamp((1.0 - selfShade * 0.82) * (0.38 + 0.62 * pow(sunDot, 1.25)), 0.0, 1.0);
+          vec3 finalCloud = mix(cloudUnder, cloudLit, sunFace);
+
+          // Soft horizon aerial blend on farthest cloud banks so distant clouds merge naturally into haze
+          finalCloud = mix(bottomColor, finalCloud, smoothstep(0.015, 0.24, dir.y));
+          col = mix(col, finalCloud, mask * mix(0.86, 0.96, cloudCover));
+
           if (uLightning > 0.005) {
-            float stormEdge = (1.0 - smoothstep(0.45, 0.92, n)) * 0.5 + 0.5;
-            col += vec3(0.76, 0.88, 1.0) * uLightning * (0.26 + mask * stormEdge * 0.92) * smoothstep(0.02, 0.42, dir.y);
+            float stormEdge = (1.0 - smoothstep(0.35, 0.92, density)) * 0.55 + 0.45;
+            col += vec3(0.76, 0.88, 1.0) * uLightning * (0.24 + mask * stormEdge * 0.95) * smoothstep(0.02, 0.42, dir.y);
           }
         }
 
@@ -235,6 +311,7 @@ export function createSkyAndLighting(
     `,
   });
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  skyDome.renderOrder = -1000;
   scene.add(skyDome);
 
   const fog = new THREE.FogExp2(0xc8e1f5, 0.00022);
@@ -245,24 +322,24 @@ export function createSkyAndLighting(
 
   const sunLight = new THREE.DirectionalLight(0xfff2d6, 3.1);
   sunLight.castShadow = shouldEnableShadows('High', isSoftwareGl, profile);
-  const initShadowSize = profile.isMobilePhone ? 1024 : profile.isTablet ? 2048 : 4096;
+  const initShadowSize = profile.isMobilePhone ? 1024 : profile.isTablet ? 1536 : 2048;
   sunLight.shadow.mapSize.width = initShadowSize;
   sunLight.shadow.mapSize.height = initShadowSize;
-  let shadowFrustumHalf = profile.isMobilePhone ? 15 : profile.isTablet ? 26 : 36;
+  let shadowFrustumHalf = profile.isMobilePhone ? 14 : profile.isTablet ? 24 : 36;
   sunLight.shadow.camera.left = -shadowFrustumHalf;
   sunLight.shadow.camera.right = shadowFrustumHalf;
   sunLight.shadow.camera.top = shadowFrustumHalf;
   sunLight.shadow.camera.bottom = -shadowFrustumHalf;
-  sunLight.shadow.camera.near = 5;
-  sunLight.shadow.camera.far = 420;
-  sunLight.shadow.bias = -0.00014;
-  sunLight.shadow.normalBias = 0.01;
-  sunLight.shadow.radius = 2.4;
+  sunLight.shadow.camera.near = 6;
+  sunLight.shadow.camera.far = 360;
+  sunLight.shadow.bias = -0.00016;
+  sunLight.shadow.normalBias = 0.016;
+  sunLight.shadow.radius = profile.isMobileOrTablet ? 1.0 : 1.15;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
   // Opposite-azimuth cool sky bounce fill (no shadows, adds crisp 3D shading on cars & towers)
-  const bounceFillLight = new THREE.DirectionalLight(0x8bb8e8, 0.38);
+  const bounceFillLight = new THREE.DirectionalLight(0x90c0f0, 0.44);
   bounceFillLight.castShadow = false;
   bounceFillLight.position.set(-70, 50, -70);
   scene.add(bounceFillLight);
@@ -300,6 +377,43 @@ export function createSkyAndLighting(
   const envCache = new Map<string, THREE.WebGLRenderTarget>();
   let pmremGen: THREE.PMREMGenerator | null = null;
 
+  const envHash3 = (ix: number, iy: number, iz: number): number => {
+    const n = Math.sin(ix * 127.1 + iy * 311.7 + iz * 74.7) * 43758.5453123;
+    return n - Math.floor(n);
+  };
+
+  const envNoise3 = (x: number, y: number, z: number): number => {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const iz = Math.floor(z);
+    const fx = x - ix;
+    const fy = y - iy;
+    const fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx);
+    const uy = fy * fy * (3 - 2 * fy);
+    const uz = fz * fz * (3 - 2 * fz);
+    const n000 = envHash3(ix, iy, iz);
+    const n100 = envHash3(ix + 1, iy, iz);
+    const n010 = envHash3(ix, iy + 1, iz);
+    const n110 = envHash3(ix + 1, iy + 1, iz);
+    const n001 = envHash3(ix, iy, iz + 1);
+    const n101 = envHash3(ix + 1, iy, iz + 1);
+    const n011 = envHash3(ix, iy + 1, iz + 1);
+    const n111 = envHash3(ix + 1, iy + 1, iz + 1);
+    const nx00 = n000 + (n100 - n000) * ux;
+    const nx10 = n010 + (n110 - n010) * ux;
+    const nx01 = n001 + (n101 - n001) * ux;
+    const nx11 = n011 + (n111 - n011) * ux;
+    const nxy0 = nx00 + (nx10 - nx00) * uy;
+    const nxy1 = nx01 + (nx11 - nx01) * uy;
+    return nxy0 + (nxy1 - nxy0) * uz;
+  };
+
+  const envFbm3 = (x: number, y: number, z: number): number =>
+    envNoise3(x, y, z) * 0.56 +
+    envNoise3(x * 2.07 + 3.1, y * 2.07 + 1.7, z * 2.07 + 5.3) * 0.29 +
+    envNoise3(x * 4.19 + 7.4, y * 4.19 + 2.3, z * 4.19 + 1.1) * 0.15;
+
   const getOrBakeOutdoorEnv = (
     renderer: THREE.WebGLRenderer,
     cacheKey: string,
@@ -319,15 +433,18 @@ export function createSkyAndLighting(
       pmremGen.compileEquirectangularShader();
     }
 
-    const W = 64;
-    const H = 32;
-    const data = new Uint8Array(W * H * 4);
+    const useHdr = renderer.capabilities.isWebGL2 && !isSoftwareGl;
+    const W = profile.isMobilePhone || isSoftwareGl ? 256 : 512;
+    const H = profile.isMobilePhone || isSoftwareGl ? 128 : 256;
+    const hdrData = useHdr ? new Uint16Array(W * H * 4) : null;
+    const ldrData = useHdr ? null : new Uint8Array(W * H * 4);
     const tmp = new THREE.Color();
     const sDir = sunDir.clone().normalize();
-    const hazeMix = Math.min(1, cloudCover * 0.55);
+    const hazeMix = Math.min(1, cloudCover * 0.52);
+    const oneHalf = useHdr ? THREE.DataUtils.toHalfFloat(1) : 255;
 
     for (let y = 0; y < H; y++) {
-      const v = (y + 0.5) / H; // 0 = bottom (-Y), 1 = top (+Y) in DataTexture with flipY = false / default
+      const v = (y + 0.5) / H; // 0 = bottom (-Y), 1 = top (+Y) in DataTexture
       const phi = (1 - v) * Math.PI; // 0 = +Y zenith, PI = -Y nadir
       const sinPhi = Math.sin(phi);
       const cosPhi = Math.cos(phi);
@@ -340,31 +457,89 @@ export function createSkyAndLighting(
         const dz = -sinPhi * Math.cos(theta);
 
         if (dy >= 0) {
-          const skyT = Math.sqrt(Math.max(0, dy));
+          const skyT = Math.pow(Math.max(0, dy), 0.44);
           tmp.copy(horizon).lerp(zenith, skyT);
-          tmp.lerp(horizon, hazeMix * 0.24 * (1 - skyT));
+          tmp.lerp(horizon, hazeMix * 0.28 * (1 - skyT));
+
+          // Seamless spherical 3D-fBm cumulus puffs with bright sunlit tops and cool sky undersides
+          if (dy > 0.03) {
+            const cScale = 2.8;
+            const cN = envFbm3(dx * cScale + 1.4, dy * cScale * 1.45, dz * cScale - 0.9);
+            const thresh = 0.56 - cloudCover * 0.34;
+            const density = Math.max(0, Math.min(1, (cN - thresh) / Math.max(0.12, 0.88 - thresh)));
+            const horFade = Math.min(1, Math.max(0, (dy - 0.03) / 0.22));
+            const cloudMask = density * density * (3 - 2 * density) * horFade * (1 - nightFactor * 0.72);
+            if (cloudMask > 0.002) {
+              const sunFacing = Math.max(0, dx * sDir.x + dy * sDir.y + dz * sDir.z);
+              const litMul = 0.68 + 0.86 * Math.min(1, dy * 1.6 + sunFacing * 0.55);
+              const cR = (horizon.r * 0.55 + sunColor.r * 0.45 + 0.16) * litMul;
+              const cG = (horizon.g * 0.58 + sunColor.g * 0.42 + 0.16) * litMul;
+              const cB = (horizon.b * 0.68 + sunColor.b * 0.32 + 0.20) * litMul;
+              tmp.r = tmp.r + (cR - tmp.r) * cloudMask * 0.88;
+              tmp.g = tmp.g + (cG - tmp.g) * cloudMask * 0.88;
+              tmp.b = tmp.b + (cB - tmp.b) * cloudMask * 0.88;
+            }
+          }
+
+          // Low alpine/tree-line horizon silhouette for realistic clearcoat dark-over-bright contrast
+          const ridgeH = 0.045 + 0.038 * envFbm3(dx * 4.2 + 7.1, 0.3, dz * 4.2 - 3.4);
+          if (dy < ridgeH) {
+            const ridgeT = 1 - dy / ridgeH;
+            const dark = 1 - (0.34 + ridgeT * 0.26);
+            tmp.multiplyScalar(dark);
+          }
+
+          // True linear HDR Mie solar scatter + crisp high-energy sun disc lobe for clearcoat/glass/wet tarmac
           const sunDot = Math.max(0, dx * sDir.x + dy * sDir.y + dz * sDir.z);
-          const sunBloom = (Math.pow(sunDot, 12) * 0.35 + Math.pow(sunDot, 96) * 0.85) * (1 - nightFactor * 0.65);
+          const lowWarm = Math.pow(1 - Math.max(0, sDir.y), 2.0) * (1 - nightFactor * 0.85);
+          const sunClear = 1 - Math.min(0.75, Math.max(0, (cloudCover - 0.55) / 0.45) * 0.75);
+          const sunBloom =
+            (Math.pow(sunDot, 8) * (0.38 + lowWarm * 0.28) +
+              Math.pow(sunDot, 96) * 1.15 +
+              Math.pow(sunDot, 420) * (useHdr ? 3.8 : 1.9)) *
+            (1 - nightFactor * 0.62) *
+            sunClear;
           tmp.r += sunColor.r * sunBloom;
           tmp.g += sunColor.g * sunBloom;
           tmp.b += sunColor.b * sunBloom;
+
+          // Overhead stadium floodlight reflection panels at dusk/night
+          if (nightFactor > 0.28) {
+            const floodElev = Math.exp(-Math.pow((dy - 0.24) * 18.0, 2));
+            const floodAng = Math.pow(Math.max(0, Math.cos(theta * 6.0)), 18.0);
+            const flood = floodElev * floodAng * Math.min(1, (nightFactor - 0.28) / 0.6) * (useHdr ? 2.4 : 1.35);
+            tmp.r += flood * 1.0;
+            tmp.g += flood * 0.94;
+            tmp.b += flood * 0.84;
+          }
         } else {
-          const gT = Math.min(1, Math.pow(-dy, 0.45));
+          const gT = Math.min(1, Math.pow(-dy, 0.42));
           tmp.copy(horizon).lerp(ground, gT);
+          // Darken nadir slightly to ground under-body & diffuser reflections naturally
+          tmp.multiplyScalar(0.88 + 0.12 * (1 - gT));
         }
 
         const off = (y * W + x) * 4;
-        tmp.convertLinearToSRGB();
-        data[off] = Math.max(0, Math.min(255, Math.round(tmp.r * 255)));
-        data[off + 1] = Math.max(0, Math.min(255, Math.round(tmp.g * 255)));
-        data[off + 2] = Math.max(0, Math.min(255, Math.round(tmp.b * 255)));
-        data[off + 3] = 255;
+        if (hdrData) {
+          hdrData[off] = THREE.DataUtils.toHalfFloat(Math.max(0, Math.min(12, tmp.r)));
+          hdrData[off + 1] = THREE.DataUtils.toHalfFloat(Math.max(0, Math.min(12, tmp.g)));
+          hdrData[off + 2] = THREE.DataUtils.toHalfFloat(Math.max(0, Math.min(12, tmp.b)));
+          hdrData[off + 3] = oneHalf;
+        } else if (ldrData) {
+          tmp.convertLinearToSRGB();
+          ldrData[off] = Math.max(0, Math.min(255, Math.round(tmp.r * 255)));
+          ldrData[off + 1] = Math.max(0, Math.min(255, Math.round(tmp.g * 255)));
+          ldrData[off + 2] = Math.max(0, Math.min(255, Math.round(tmp.b * 255)));
+          ldrData[off + 3] = 255;
+        }
       }
     }
 
-    const eqTex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
+    const eqTex = hdrData
+      ? new THREE.DataTexture(hdrData, W, H, THREE.RGBAFormat, THREE.HalfFloatType)
+      : new THREE.DataTexture(ldrData!, W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
     eqTex.mapping = THREE.EquirectangularReflectionMapping;
-    eqTex.colorSpace = THREE.SRGBColorSpace;
+    eqTex.colorSpace = useHdr ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
     eqTex.magFilter = THREE.LinearFilter;
     eqTex.minFilter = THREE.LinearFilter;
     eqTex.generateMipmaps = false;
@@ -454,9 +629,10 @@ export function createSkyAndLighting(
       fogMul *= 1.05;
       cover = 0.42;
     } else {
-      fogMul *= 0.62;
-      cover = Math.min(cover, 0.12);
-      sunMul *= 1.06;
+      fogMul *= 0.64;
+      // Sculpted fair-weather cumulus on clear race days instead of a bare empty sky dome
+      cover = resolved === 'Night' ? 0.22 : resolved === 'Dawn' || resolved === 'Sunset' || resolved === 'Dusk' ? 0.38 : 0.34;
+      sunMul *= 1.05;
     }
 
     if (biome === 'street' && (wp.id === 'Wet' || wp.id === 'HeavyRain' || wp.id === 'Drizzle')) {
@@ -526,13 +702,29 @@ export function createSkyAndLighting(
     return resolveTimePreset('Auto');
   }
 
-  const setShadowQuality = (_quality: GraphicsQuality) => {
-    const enabled = shouldEnableShadows('High', isSoftwareGl, profile);
+  const setShadowQuality = (quality: GraphicsQuality) => {
+    const enabled = shouldEnableShadows(quality, isSoftwareGl, profile);
     sunLight.castShadow = enabled;
     if (!enabled) return;
 
-    const targetSize = profile.isMobilePhone ? 1024 : profile.isTablet ? 2048 : 4096;
-    const targetFrustum = profile.isMobilePhone ? 15 : profile.isTablet ? 26 : 36;
+    const targetSize =
+      quality === 'Performance'
+        ? 1024
+        : profile.isMobilePhone
+          ? 1024
+          : profile.isTablet
+            ? 1536
+            : quality === 'Auto'
+              ? 1536
+              : 2048;
+    const targetFrustum =
+      quality === 'Performance'
+        ? profile.isMobilePhone ? 12 : 22
+        : profile.isMobilePhone
+          ? 14
+          : profile.isTablet
+            ? 24
+            : 36;
 
     if (Math.abs(shadowFrustumHalf - targetFrustum) > 0.1) {
       shadowFrustumHalf = targetFrustum;
@@ -542,7 +734,7 @@ export function createSkyAndLighting(
       sunLight.shadow.camera.bottom = -targetFrustum;
       sunLight.shadow.camera.updateProjectionMatrix();
     }
-    sunLight.shadow.radius = 2.4;
+    sunLight.shadow.radius = quality === 'Performance' ? 1.0 : profile.isMobileOrTablet ? 1.1 : 1.4;
 
     if (sunLight.shadow.mapSize.width !== targetSize) {
       sunLight.shadow.mapSize.width = targetSize;
@@ -659,12 +851,12 @@ export function createSkyAndLighting(
     hemiLight.groundColor.copy(_progGround);
     baseHemiIntensity = THREE.MathUtils.lerp(startCfg.hemiIntensity, endCfg.hemiIntensity, t);
     hemiLight.intensity = baseHemiIntensity;
-    bounceFillLight.color.copy(_progHemi);
-    bounceFillLight.intensity = THREE.MathUtils.lerp(0.38, 0.22, t);
+    bounceFillLight.color.copy(_progHemi).lerp(new THREE.Color(0xffe0b2), nf * 0.72);
+    bounceFillLight.intensity = THREE.MathUtils.lerp(0.38, 0.42, t) * (wp.isWet ? 0.88 : 1.0);
     renderer.toneMappingExposure = THREE.MathUtils.lerp(startCfg.exposure, endCfg.exposure, t);
     currentNightFactor = nf;
     skyUniforms.nightFactor.value = nf;
-    carHeadlight.intensity = nf > 0.45 ? nf * 48 : 0;
+    carHeadlight.intensity = nf > 0.42 ? nf * 68 : 0;
   };
 
   return {
@@ -692,7 +884,8 @@ export function createSkyAndLighting(
     updateAnchor: (carPos: THREE.Vector3, carForward: THREE.Vector3) => {
       const nowSec = performance.now() * 0.001;
       skyUniforms.uTime.value = nowSec;
-      skyDome.position.set(carPos.x, 0, carPos.z);
+      // Keep sky dome horizon mathematically level with vehicle altitude on high-elevation circuits (e.g. Spa)
+      skyDome.position.set(carPos.x, carPos.y, carPos.z);
 
       if (currentWeather === 'HeavyRain') {
         const phase = nowSec % 11.4;

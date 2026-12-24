@@ -29,7 +29,7 @@ test('computeCockpitGForceOffset produces physical braking lunge, launch pullbac
   assert.ok(braking.buffetY !== 0);
 });
 
-test('CameraRig places Chase, T-Cam (Nose), 4x closer Deep, and In-Vehicle cockpit above a +Z car', () => {
+test('CameraRig places Chase, T-Cam (Nose), close rear Deep, and In-Vehicle cockpit above a +Z car', () => {
   const { track } = buildCircularTrackData(320, 360);
   const rig = new CameraRig();
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.15, 5000);
@@ -72,8 +72,8 @@ test('CameraRig places Chase, T-Cam (Nose), 4x closer Deep, and In-Vehicle cockp
   assert.ok(chase.dz <= -4.5 && chase.dz >= -6.5, `Chase should match LibreCorsa nearChase behind the car, dz=${chase.dz.toFixed(2)}`);
   assert.ok(nose.dz < -0.15 && nose.dz > -1.0 && nose.dy > 0.9 && nose.dy < 1.5, `Nose should match LibreCorsa T-Cam, dz=${nose.dz.toFixed(2)}, dy=${nose.dy.toFixed(2)}`);
   assert.ok(
-    Math.abs(deep.dz) < Math.abs(chase.dz) * 0.45 && Math.abs(deep.dz) < 2.4,
-    `Deep should sit 4x closer than farChase, deep=${deep.dz.toFixed(2)} chase=${chase.dz.toFixed(2)}`
+    Math.abs(deep.dz) < Math.abs(chase.dz) && Math.abs(deep.dz) >= 3.0 && Math.abs(deep.dz) <= 4.0,
+    `Deep should sit closer than Chase yet clear of the rear wing, deep=${deep.dz.toFixed(2)} chase=${chase.dz.toFixed(2)}`
   );
   assert.ok(chase.fov <= 65 && nose.fov <= 65, 'LibreCorsa Chase/T-Cam should avoid extreme fisheye FOV');
   assert.ok(

@@ -766,7 +766,7 @@ export class F1PhysicsController {
   public syncVisualPose(alpha: number): void {
     if (!this.vehicle || !this.track) return;
     getInterpolatedPose(this.vehicle, alpha, _interpPose);
-    this.position.set(_interpPose.x, _interpPose.y + 0.028, _interpPose.z);
+    this.position.set(_interpPose.x, _interpPose.y, _interpPose.z);
     this.forward.set(Math.sin(_interpPose.heading), 0, Math.cos(_interpPose.heading)).normalize();
 
     const samples = this.track.samples;

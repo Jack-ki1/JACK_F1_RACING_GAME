@@ -42,7 +42,7 @@ test('ProceduralAudioEngine preserves public API surface and safe headless fallb
   engine.setMuted(false);
   engine.playStartLightBeep(true);
   engine.playPitWheelGun();
-  engine.playImpact(0.7);
+  engine.playImpact(0.7, -0.65);
   engine.playGearShift(true);
   engine.playDrsToggle(true);
   engine.playExhaustBackfire(0.6);
@@ -54,7 +54,19 @@ test('ProceduralAudioEngine preserves public API surface and safe headless fallb
     inPitLane: false,
     drsOpen: true,
     crowdProximity: 0.75,
+    enclosureFactor: 0.55,
     cameraMode: 'Nose',
+    nearbyCars: [],
+  });
+  engine.update(0.99, 1.0, 325, 0.4, false, true, true, {
+    weather: 'Dry',
+    surface: 'gravel',
+    inPitLane: true,
+    pitLimiterActive: true,
+    enclosureFactor: 0.85,
+    camForwardX: 0,
+    camForwardZ: 1,
+    cameraMode: 'Deep',
     nearbyCars: [],
   });
   engine.dispose();

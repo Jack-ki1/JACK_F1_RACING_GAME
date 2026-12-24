@@ -189,7 +189,7 @@ export class RivalFieldManager {
       await preloadCarGlb(eraId, eraId === '2026' ? 'lod1' : 'lod0');
       if (this.disposed || seq !== this.eraLoadSeq || this.currentEra !== eraId) return;
 
-      const BATCH_SIZE = 2;
+      const BATCH_SIZE = 6;
       for (let start = 0; start < this.rivals.length; start += BATCH_SIZE) {
         const end = Math.min(this.rivals.length, start + BATCH_SIZE);
         const batchIndices: number[] = [];
@@ -224,10 +224,6 @@ export class RivalFieldManager {
             this.syncRivalVisual(r, this.track, 1, 0, false);
           }
         });
-
-        if (end < this.rivals.length) {
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
-        }
       }
       if (!this.disposed && seq === this.eraLoadSeq && this.currentEra === eraId) {
         this.glbUpgradedEra = eraId;
@@ -576,7 +572,8 @@ export class RivalFieldManager {
 
       const wheelRad = Math.max(0.28, getCarEraSpec(this.currentEra).wheelRadiusRear);
       r.wheelSpin += (v.forwardSpeedMs / wheelRad) * dt;
-      r.steerVisual = THREE.MathUtils.clamp(cmd.steer * 0.3, -0.32, 0.32);
+      const targetSteerVis = THREE.MathUtils.clamp(cmd.steer * 0.3, -0.32, 0.32);
+      r.steerVisual = THREE.MathUtils.lerp(r.steerVisual, targetSteerVis, 1 - Math.exp(-14 * dt));
     }
 
     // Physical Safety Car pacing ahead of race leader under SC neutralization
@@ -606,10 +603,10 @@ export class RivalFieldManager {
     }
   }
 
-  public syncVisuals(alpha: number, nightFactor: number, rainBlink: boolean): void {
+  public syncVisuals(alpha: number, nightFactor: number, rainBlink: boolean, dt = 1 / 60): void {
     if (!this.track || !this.group.visible) return;
     for (let i = 0; i < this.rivals.length; i++) {
-      this.syncRivalVisual(this.rivals[i], this.track, alpha, nightFactor, rainBlink);
+      this.syncRivalVisual(this.rivals[i], this.track, alpha, nightFactor, rainBlink, dt);
     }
     this.syncSafetyCarVisual(this.track, nightFactor, rainBlink);
   }
@@ -630,7 +627,7 @@ export class RivalFieldManager {
     _alignedFwd.crossVectors(up, _vFwd).normalize();
     _lookMat.makeBasis(_alignedFwd, up, _vFwd);
 
-    this.safetyCarRig.group.position.set(scPos.x, scPos.y + 0.03, scPos.z);
+    this.safetyCarRig.group.position.set(scPos.x, scPos.y, scPos.z);
     this.safetyCarRig.group.quaternion.setFromRotationMatrix(_lookMat);
 
     const flashLeft = Math.floor(this.safetyCarStrobeSec * 6.5) % 2 === 0;
@@ -654,7 +651,8 @@ export class RivalFieldManager {
     track: TrackData,
     alpha: number,
     nightFactor: number,
-    rainBlink: boolean
+    rainBlink: boolean,
+    dt = 1 / 60
   ): void {
     const v = r.vehicle;
     if (!v) return;
@@ -668,7 +666,7 @@ export class RivalFieldManager {
     const s0 = track.samples[i0];
     const s1 = track.samples[i1];
 
-    r.position.set(_poseScratch.x, _poseScratch.y + 0.028, _poseScratch.z);
+    r.position.set(_poseScratch.x, _poseScratch.y, _poseScratch.z);
     r.forward.set(Math.sin(_poseScratch.heading), 0, Math.cos(_poseScratch.heading)).normalize();
     _vNormal.copy(s0.normal).lerp(s1.normal, segT).normalize();
     _vFwd.crossVectors(_vNormal, r.forward).normalize();
@@ -691,6 +689,8 @@ export class RivalFieldManager {
     _wheelBumpsScratch[2] = v.wheels[2].bumpOffsetM ?? 0;
     _wheelBumpsScratch[3] = v.wheels[3].bumpOffsetM ?? 0;
     const rideDeltaM = ((v.rideHeightMm ?? 28) - 28) * 0.001;
+    const rivalLatSlip = THREE.MathUtils.clamp((v.wheels[2].slipAngleRad + v.wheels[3].slipAngleRad) * 0.5 / 0.22, -1, 1);
+    const rivalAeroOpen = v.drsOpen || (this.currentEra === '2026' && v.activeAeroMode === 'X');
     r.rig.updateVisuals(
       r.wheelSpin,
       r.steerVisual,
@@ -698,12 +698,14 @@ export class RivalFieldManager {
       nightFactor,
       v.pitch,
       v.roll,
-      v.drsOpen,
+      rivalAeroOpen,
       rainBlink,
       _wheelTempsScratch,
       _wheelLoadsScratch,
       _wheelBumpsScratch,
-      rideDeltaM
+      rideDeltaM,
+      rivalLatSlip,
+      dt
     );
   }
 

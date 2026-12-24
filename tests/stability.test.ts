@@ -258,7 +258,7 @@ test('barrier collision clamps tightly on inner hairpins and deflects heading al
   const ev = resolveBarrierCollision(car, 1, 0, 0, 0, 0.08, 0, 1);
   assert.ok(ev !== null, 'Expected barrier collision event');
   assert.ok(Math.abs(car.lateralOffsetM) < TRACK_BARRIER_HALF_WIDTH_M, `Expected tighter hairpin inner barrier clamp < ${TRACK_BARRIER_HALF_WIDTH_M}, got ${car.lateralOffsetM}`);
-  assert.ok(Math.abs(car.lateralOffsetM) >= 7.2, `Expected clamped outside asphalt >= 7.2, got ${car.lateralOffsetM}`);
+  assert.ok(Math.abs(car.lateralOffsetM) >= 5.8, `Expected clamped outside racing lane >= 5.8 with angled OBB clearance, got ${car.lateralOffsetM}`);
   // Heading should have deflected closer to wall tangent (0 rad) instead of remaining stuck angled into barrier
   assert.ok(Math.abs(car.heading) < Math.abs(Math.atan2(-22, 15)), 'Expected heading to deflect parallel to wall');
 });

@@ -51,6 +51,10 @@ const tintedPaintCache = new Map<string, THREE.CanvasTexture>();
 const tintedSidewallCache = new Map<TireCompound, THREE.CanvasTexture>();
 const customDecalCache = new Map<string, THREE.CanvasTexture>();
 const customNumberCache = new Map<string, THREE.CanvasTexture>();
+const ownIpSidepodDecalCache = new Map<string, THREE.CanvasTexture>();
+const ownIpNumberCache = new Map<string, THREE.CanvasTexture>();
+const ownIpWingSignCache = new Map<string, THREE.CanvasTexture>();
+const ownIpDriverTagCache = new Map<string, THREE.CanvasTexture>();
 
 let sharedKtx2Loader: KTX2Loader | null = null;
 let sharedDracoLoader: DRACOLoader | null = null;
@@ -233,26 +237,16 @@ export function preloadVisibleGarageCars(priorityEra: CarEraId = '2026'): void {
     ...VISIBLE_GARAGE_ERAS.filter((era) => era !== priorityEra),
   ].filter((era) => hasGlbAssetForEra(era));
 
-  const scheduleNext = (idx: number) => {
-    if (idx >= queue.length) return;
-    const era = queue[idx];
-    const run = () => {
-      void preloadCarGlb(era, 'lod0')
-        .catch(() => {})
-        .finally(() => {
-          scheduleNext(idx + 1);
-        });
-    };
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void })
-      .requestIdleCallback;
-    if (typeof ric === 'function') {
-      ric(run, { timeout: 600 });
-    } else {
-      window.setTimeout(run, 140);
-    }
+  // Warm the priority car immediately and batch remaining cars in parallel (3 at a time)
+  const warmBatch = (startIdx: number) => {
+    if (startIdx >= queue.length) return;
+    const batch = queue.slice(startIdx, startIdx + 3);
+    void Promise.allSettled(batch.map((era) => preloadCarGlb(era, 'lod0'))).finally(() => {
+      warmBatch(startIdx + 3);
+    });
   };
 
-  scheduleNext(0);
+  warmBatch(0);
 }
 
 function getImageSourceFromTexture(tex: THREE.Texture | null | undefined): CanvasImageSource | null {
@@ -535,9 +529,229 @@ function getOrCreateCustomNumberTexture(
   return outTex;
 }
 
+function getOrCreateOwnIpSidepodDecalTexture(livery: LiveryOption): THREE.CanvasTexture | null {
+  const key = `${livery.id}:${livery.primary}:${livery.secondary}:${livery.accent}`;
+  const existing = ownIpSidepodDecalCache.get(key);
+  if (existing) return existing;
+
+  const profile = getDeviceProfile();
+  const w = profile.isMobileOrTablet ? 512 : 1024;
+  const h = profile.isMobileOrTablet ? 128 : 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Diagonal livery speed chevrons
+  ctx.fillStyle = livery.secondary || '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.04, h * 0.08);
+  ctx.lineTo(w * 0.34, h * 0.08);
+  ctx.lineTo(w * 0.25, h * 0.92);
+  ctx.lineTo(w * 0.00, h * 0.92);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = livery.accent || '#f8fafc';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.355, h * 0.08);
+  ctx.lineTo(w * 0.395, h * 0.08);
+  ctx.lineTo(w * 0.305, h * 0.92);
+  ctx.lineTo(w * 0.265, h * 0.92);
+  ctx.closePath();
+  ctx.fill();
+
+  // Horizontal technical pinstripe
+  ctx.fillStyle = livery.accent || '#f8fafc';
+  ctx.fillRect(w * 0.36, h * 0.72, w * 0.58, h * 0.06);
+
+  // Primary original-IP sponsor wordmark with subtle dark halo for legibility on light/dark paint
+  ctx.save();
+  ctx.font = `900 ${Math.round(h * 0.32)}px "Plus Jakarta Sans", sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(4, h * 0.032);
+  ctx.strokeStyle = 'rgba(5, 8, 15, 0.72)';
+  ctx.strokeText('VELOCE AERO', w * 0.39, h * 0.44);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('VELOCE AERO', w * 0.39, h * 0.44);
+  ctx.restore();
+
+  // Secondary micro sponsor lockup
+  ctx.font = `800 ${Math.round(h * 0.13)}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+  ctx.fillText('KINETIC EV  •  CHRONO TIME', w * 0.40, h * 0.86);
+
+  // FIA-style high-voltage safety triangle badge near intake edge
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.13, h * 0.26);
+  ctx.lineTo(w * 0.18, h * 0.66);
+  ctx.lineTo(w * 0.08, h * 0.66);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#dc2626';
+  ctx.lineWidth = Math.max(3, h * 0.022);
+  ctx.stroke();
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `900 ${Math.round(h * 0.20)}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText('E', w * 0.13, h * 0.56);
+
+  const outTex = new THREE.CanvasTexture(canvas);
+  outTex.colorSpace = THREE.SRGBColorSpace;
+  outTex.flipY = false;
+  outTex.anisotropy = getRecommendedAnisotropy(8, profile);
+  outTex.needsUpdate = true;
+  ownIpSidepodDecalCache.set(key, outTex);
+  return outTex;
+}
+
+function getOrCreateOwnIpNumberTexture(carNumber: string, livery: LiveryOption): THREE.CanvasTexture | null {
+  const key = `${carNumber}:${livery.accent}:${livery.secondary}`;
+  const existing = ownIpNumberCache.get(key);
+  if (existing) return existing;
+
+  const profile = getDeviceProfile();
+  const size = profile.isMobileOrTablet ? 256 : 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Backing dark motorsport diamond strip for sharp contrast over any chassis color
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.beginPath();
+  ctx.moveTo(size * 0.18, size * 0.12);
+  ctx.lineTo(size * 0.90, size * 0.12);
+  ctx.lineTo(size * 0.80, size * 0.88);
+  ctx.lineTo(size * 0.08, size * 0.88);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = livery.accent || '#f8fafc';
+  ctx.lineWidth = Math.max(4, size * 0.022);
+  ctx.stroke();
+
+  // Accent corner speed slash
+  ctx.fillStyle = livery.accent || '#38bdf8';
+  ctx.fillRect(size * 0.16, size * 0.78, size * 0.62, size * 0.045);
+
+  // Bold italicized racing number
+  ctx.save();
+  ctx.translate(size * 0.49, size * 0.47);
+  ctx.transform(1, 0, -0.14, 1, 0, 0);
+  ctx.font = `900 ${Math.round(size * 0.56)}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = Math.max(6, size * 0.032);
+  ctx.strokeStyle = 'rgba(5, 8, 15, 0.85)';
+  const label = String(carNumber);
+  ctx.strokeText(label, 0, 0);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(label, 0, 0);
+  ctx.restore();
+
+  const outTex = new THREE.CanvasTexture(canvas);
+  outTex.colorSpace = THREE.SRGBColorSpace;
+  outTex.flipY = false;
+  outTex.anisotropy = getRecommendedAnisotropy(8, profile);
+  outTex.needsUpdate = true;
+  ownIpNumberCache.set(key, outTex);
+  return outTex;
+}
+
+function getOrCreateOwnIpWingSignTexture(livery: LiveryOption): THREE.CanvasTexture | null {
+  const key = `${livery.id}:${livery.accent}:${livery.secondary}`;
+  const existing = ownIpWingSignCache.get(key);
+  if (existing) return existing;
+
+  const profile = getDeviceProfile();
+  const w = profile.isMobileOrTablet ? 512 : 1024;
+  const h = profile.isMobileOrTablet ? 128 : 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle translucent rear wing plate band
+  ctx.fillStyle = 'rgba(9, 13, 20, 0.86)';
+  ctx.fillRect(w * 0.02, h * 0.14, w * 0.96, h * 0.72);
+
+  // Top & bottom accent pinstripes
+  ctx.fillStyle = livery.accent || '#facc15';
+  ctx.fillRect(w * 0.02, h * 0.14, w * 0.96, h * 0.09);
+  ctx.fillRect(w * 0.02, h * 0.77, w * 0.96, h * 0.09);
+
+  // Bold high-contrast chase-camera readable original-IP sponsor text
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `900 ${Math.round(h * 0.44)}px "Plus Jakarta Sans", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('APEX OIL', w * 0.50, h * 0.51);
+
+  const outTex = new THREE.CanvasTexture(canvas);
+  outTex.colorSpace = THREE.SRGBColorSpace;
+  outTex.flipY = false;
+  outTex.anisotropy = getRecommendedAnisotropy(8, profile);
+  outTex.needsUpdate = true;
+  ownIpWingSignCache.set(key, outTex);
+  return outTex;
+}
+
+function getOrCreateOwnIpDriverTagTexture(carNumber: string, livery: LiveryOption): THREE.CanvasTexture | null {
+  const key = `${carNumber}:${livery.id}:${livery.accent}`;
+  const existing = ownIpDriverTagCache.get(key);
+  if (existing) return existing;
+
+  const profile = getDeviceProfile();
+  const w = profile.isMobileOrTablet ? 256 : 512;
+  const h = profile.isMobileOrTablet ? 64 : 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(0, h * 0.14, w, h * 0.72);
+  ctx.fillStyle = livery.accent || '#38bdf8';
+  ctx.fillRect(0, h * 0.14, w * 0.06, h * 0.72);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(w * 0.06, h * 0.14, w * 0.03, h * 0.72);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `800 ${Math.round(h * 0.36)}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`JR-26  #${carNumber}`, w * 0.14, h * 0.51);
+
+  const outTex = new THREE.CanvasTexture(canvas);
+  outTex.colorSpace = THREE.SRGBColorSpace;
+  outTex.flipY = false;
+  outTex.anisotropy = getRecommendedAnisotropy(8, profile);
+  outTex.needsUpdate = true;
+  ownIpDriverTagCache.set(key, outTex);
+  return outTex;
+}
+
 function getOrCreateCompoundSidewallTexture(
   originalTex: THREE.Texture | null,
-  compound: TireCompound
+  compound: TireCompound,
+  fallbackSidewallTex?: THREE.Texture | null
 ): THREE.Texture | null {
   const existing = tintedSidewallCache.get(compound);
   if (existing) return existing;
@@ -553,23 +767,64 @@ function getOrCreateCompoundSidewallTexture(
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.fillStyle = '#15181e';
-    ctx.fillRect(0, 0, size, size);
-
-    const cx = size * 0.5;
-    const cy = size * 0.5;
-    ctx.strokeStyle = hex;
-    ctx.lineWidth = Math.max(4, size * 0.036);
-    ctx.beginPath();
-    ctx.arc(cx, cy, size * 0.405, 0.25, Math.PI - 0.25);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, size * 0.405, Math.PI + 0.25, Math.PI * 2 - 0.25);
-    ctx.stroke();
+    const srcImg = fallbackSidewallTex ? getImageSourceFromTexture(fallbackSidewallTex) : null;
+    if (srcImg) {
+      // Composite 2026 chequered-flag PRISMA / P-SPEC sidewall artwork and tint bright markings by compound
+      ctx.drawImage(srcImg, 0, 0, size, size);
+      const imgData = ctx.getImageData(0, 0, size, size);
+      const d = imgData.data;
+      const col = new THREE.Color(hex);
+      const cr = col.r;
+      const cg = col.g;
+      const cb = col.b;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = Math.max(d[i], d[i + 1], d[i + 2]);
+        if (lum > 140) {
+          d[i] = Math.round(d[i] * cr);
+          d[i + 1] = Math.round(d[i + 1] * cg);
+          d[i + 2] = Math.round(d[i + 2] * cb);
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } else {
+      ctx.fillStyle = '#14161a';
+      ctx.fillRect(0, 0, size, size);
+      const cx = size * 0.5;
+      const cy = size * 0.5;
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = Math.max(4, size * 0.028);
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.39, -0.52, 0.52);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, size * 0.39, Math.PI - 0.52, Math.PI + 0.52);
+      ctx.stroke();
+      // Curved original-IP PRISMA / P-SPEC lettering fallback
+      const drawArc = (word: string, startRad: number) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = hex;
+        ctx.font = `900 ${Math.round(size * 0.045)}px "Plus Jakarta Sans", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const mid = (word.length - 1) * 0.5;
+        for (let ci = 0; ci < word.length; ci++) {
+          ctx.save();
+          ctx.rotate(startRad + (ci - mid) * 0.13);
+          ctx.translate(0, -size * 0.39);
+          ctx.fillText(word[ci], 0, 0);
+          ctx.restore();
+        }
+        ctx.restore();
+      };
+      drawArc('PRISMA', 0);
+      drawArc('P-SPEC', Math.PI);
+    }
 
     const outTex = new THREE.CanvasTexture(canvas);
     outTex.colorSpace = THREE.SRGBColorSpace;
-    outTex.anisotropy = getRecommendedAnisotropy(4, profile);
+    outTex.flipY = false;
+    outTex.anisotropy = getRecommendedAnisotropy(8, profile);
     outTex.needsUpdate = true;
     tintedSidewallCache.set(compound, outTex);
     return outTex;
@@ -812,11 +1067,11 @@ function cloneGlbSceneGraph(
           const physOpts: THREE.MeshPhysicalMaterialParameters = {
             name: srcStd.name,
             color: srcStd.color.clone(),
-            roughness: eraId === '2026' ? 0.15 : 0.18,
-            metalness: eraId === '2026' ? 0.36 : 0.42,
+            roughness: eraId === '2026' ? 0.12 : 0.15,
+            metalness: eraId === '2026' ? 0.48 : 0.46,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.06,
-            envMapIntensity: 1.38,
+            clearcoatRoughness: 0.04,
+            envMapIntensity: 1.72,
           };
           if (srcStd.map) physOpts.map = srcStd.map;
           if (srcStd.normalMap) physOpts.normalMap = srcStd.normalMap;
@@ -824,6 +1079,51 @@ function cloneGlbSceneGraph(
           if (srcStd.roughnessMap) physOpts.roughnessMap = srcStd.roughnessMap;
           if (srcStd.metalnessMap) physOpts.metalnessMap = srcStd.metalnessMap;
           if (srcStd.aoMap) physOpts.aoMap = srcStd.aoMap;
+          cloned = new THREE.MeshPhysicalMaterial(physOpts);
+        } else if (
+          eraId === '2026' &&
+          (mat.name === 'carbon' || mat.name === 'APXGP_carbon') &&
+          isDesktop &&
+          (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial
+        ) {
+          const srcStd = mat as THREE.MeshStandardMaterial;
+          const physOpts: THREE.MeshPhysicalMaterialParameters = {
+            name: srcStd.name,
+            color: srcStd.color.clone(),
+            roughness: 1.0,
+            metalness: 0.30,
+            clearcoat: 0.58,
+            clearcoatRoughness: 0.16,
+            envMapIntensity: 1.55,
+          };
+          if (srcStd.map) physOpts.map = srcStd.map;
+          if (srcStd.normalMap) physOpts.normalMap = srcStd.normalMap;
+          if (srcStd.normalScale) physOpts.normalScale = srcStd.normalScale.clone();
+          if (srcStd.roughnessMap) physOpts.roughnessMap = srcStd.roughnessMap;
+          if (srcStd.metalnessMap) physOpts.metalnessMap = srcStd.metalnessMap;
+          if (srcStd.aoMap) physOpts.aoMap = srcStd.aoMap;
+          cloned = new THREE.MeshPhysicalMaterial(physOpts);
+        } else if (
+          eraId === '2026' &&
+          isGlassMaterialName(eraId, mat.name) &&
+          isDesktop &&
+          (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial
+        ) {
+          const srcStd = mat as THREE.MeshStandardMaterial;
+          const physOpts: THREE.MeshPhysicalMaterialParameters = {
+            name: srcStd.name,
+            color: srcStd.color.clone(),
+            roughness: 0.04,
+            metalness: 0.88,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.03,
+            iridescence: 0.55,
+            iridescenceIOR: 1.4,
+            envMapIntensity: 1.65,
+          };
+          if (srcStd.map) physOpts.map = srcStd.map;
+          if (srcStd.normalMap) physOpts.normalMap = srcStd.normalMap;
+          if (srcStd.roughnessMap) physOpts.roughnessMap = srcStd.roughnessMap;
           cloned = new THREE.MeshPhysicalMaterial(physOpts);
         } else {
           cloned = mat.clone();
@@ -1068,12 +1368,13 @@ export async function createGlbF1CarRig(
 ): Promise<F1CarRig> {
   const isF1 = eraId === '2026';
   const nearLodLevel: CarGlbLodLevel = isRival ? 'lod1' : 'lod0';
-  const manifest = isRival && isF1 ? await fetchLodManifest() : null;
-  const hasDedicatedLod2 = Boolean(isRival && isF1 && manifest?.lod2);
-  const [gltf, lod2Gltf] = await Promise.all([
-    preloadCarGlb(eraId, nearLodLevel),
-    hasDedicatedLod2 ? preloadCarGlb(eraId, 'lod2').catch(() => null) : Promise.resolve(null),
-  ]);
+  // Start GLB fetch immediately in parallel with manifest lookup for rival 2026 LOD2
+  const nearPromise = preloadCarGlb(eraId, nearLodLevel);
+  const lod2Promise =
+    isRival && isF1
+      ? fetchLodManifest().then((m) => (m?.lod2 ? preloadCarGlb(eraId, 'lod2').catch(() => null) : null))
+      : Promise.resolve(null);
+  const [gltf, lod2Gltf] = await Promise.all([nearPromise, lod2Promise]);
   const spec = getCarEraSpec(eraId);
 
   const group = new THREE.Group();
@@ -1219,16 +1520,19 @@ export async function createGlbF1CarRig(
   _box.setFromObject(orientWrap);
   _box.getSize(_size);
   const shadowGeo = new THREE.PlaneGeometry(
-    isF1 ? 2.65 * carScale : _size.x * 1.24,
-    isF1 ? 5.75 * carScale : _size.z * 1.16
+    isF1 ? 2.48 * carScale : _size.x * 1.20,
+    isF1 ? 5.65 * carScale : _size.z * 1.14
   );
   shadowGeo.rotateX(-Math.PI / 2);
   localGeometries.push(shadowGeo);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: textures.contactShadowMap,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.86,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
   });
   localMaterials.push(shadowMat);
   const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
@@ -1236,8 +1540,13 @@ export async function createGlbF1CarRig(
   group.add(contactShadow);
 
   const paintMats: THREE.MeshStandardMaterial[] = [];
+  const accentMats: THREE.MeshStandardMaterial[] = [];
   const decalMats: THREE.MeshStandardMaterial[] = [];
   const numberMats: THREE.MeshStandardMaterial[] = [];
+  const ownIpSidepodDecalMats: THREE.MeshStandardMaterial[] = [];
+  const ownIpNumberMats: THREE.MeshStandardMaterial[] = [];
+  const ownIpWingSignMats: THREE.MeshStandardMaterial[] = [];
+  const ownIpDriverTagMats: THREE.MeshStandardMaterial[] = [];
   const originalPaintMaps = new Map<THREE.MeshStandardMaterial, THREE.Texture | null>();
   const originalPaintColors = new Map<THREE.MeshStandardMaterial, THREE.Color>();
   const originalDecalMaps = new Map<THREE.MeshStandardMaterial, THREE.Texture | null>();
@@ -1274,9 +1583,60 @@ export async function createGlbF1CarRig(
           paintMats.push(std);
           originalPaintMaps.set(std, std.map);
           originalPaintColors.set(std, std.color.clone());
-          std.roughness = isF1 ? 0.14 : 0.15;
-          std.metalness = isF1 ? 0.38 : 0.48;
-          std.envMapIntensity = 1.52;
+          std.roughness = isF1 ? 0.12 : 0.14;
+          std.metalness = isF1 ? 0.48 : 0.50;
+          std.envMapIntensity = 1.72;
+        }
+      } else if (isF1 && mat.name === 'livery_accent' && std.isMeshStandardMaterial) {
+        if (!accentMats.includes(std)) {
+          accentMats.push(std);
+          std.roughness = 0.14;
+          std.metalness = 0.44;
+          std.envMapIntensity = 1.62;
+        }
+      } else if (isF1 && mat.name === 'decal_sidepod' && std.isMeshStandardMaterial) {
+        if (!ownIpSidepodDecalMats.includes(std)) {
+          ownIpSidepodDecalMats.push(std);
+          std.transparent = true;
+          std.alphaTest = 0.06;
+          std.depthWrite = false;
+          std.polygonOffset = true;
+          std.polygonOffsetFactor = -1;
+          std.roughness = 0.22;
+          std.metalness = 0.14;
+        }
+      } else if (isF1 && mat.name === 'decal_number' && std.isMeshStandardMaterial) {
+        if (!ownIpNumberMats.includes(std)) {
+          ownIpNumberMats.push(std);
+          std.transparent = true;
+          std.alphaTest = 0.06;
+          std.depthWrite = false;
+          std.polygonOffset = true;
+          std.polygonOffsetFactor = -1;
+          std.roughness = 0.22;
+          std.metalness = 0.10;
+        }
+      } else if (isF1 && mat.name === 'decal_wing' && std.isMeshStandardMaterial) {
+        if (!ownIpWingSignMats.includes(std)) {
+          ownIpWingSignMats.push(std);
+          std.transparent = true;
+          std.alphaTest = 0.06;
+          std.depthWrite = false;
+          std.polygonOffset = true;
+          std.polygonOffsetFactor = -1;
+          std.roughness = 0.24;
+          std.metalness = 0.12;
+        }
+      } else if (isF1 && mat.name === 'decal_driver' && std.isMeshStandardMaterial) {
+        if (!ownIpDriverTagMats.includes(std)) {
+          ownIpDriverTagMats.push(std);
+          std.transparent = true;
+          std.alphaTest = 0.06;
+          std.depthWrite = false;
+          std.polygonOffset = true;
+          std.polygonOffsetFactor = -1;
+          std.roughness = 0.26;
+          std.metalness = 0.08;
         }
       } else if (isF1 && mat.name === 'APXGP_decals' && std.isMeshStandardMaterial) {
         if (!decalMats.includes(std)) {
@@ -1303,14 +1663,69 @@ export async function createGlbF1CarRig(
           std.metalness = 0.1;
         }
       } else if (isF1 && (mat.name === 'APXGP_carbon' || mat.name === 'carbon') && std.isMeshStandardMaterial) {
-        std.roughness = 0.36;
-        std.metalness = 0.28;
-        std.envMapIntensity = 1.24;
+        if (!std.map && textures.carbonMap) {
+          std.map = textures.carbonMap;
+          std.color.setHex(0xffffff);
+        }
+        if (textures.carbonNormalMap && !deviceProfile.isMobilePhone) {
+          std.normalMap = textures.carbonNormalMap;
+          std.normalScale = new THREE.Vector2(0.55, 0.55);
+        }
+        if (textures.carbonRoughnessMap && !deviceProfile.isMobilePhone) {
+          std.roughnessMap = textures.carbonRoughnessMap;
+          std.roughness = 1.0;
+        } else {
+          std.roughness = 0.36;
+        }
+        std.metalness = 0.30;
+        std.envMapIntensity = 1.55;
+        std.needsUpdate = true;
+      } else if (isF1 && mat.name === 'wheel_cover' && std.isMeshStandardMaterial) {
+        if (textures.wheelCoverMap) {
+          std.map = textures.wheelCoverMap;
+          std.color.setHex(0xffffff);
+        }
+        std.roughness = 0.34;
+        std.metalness = 0.38;
+        std.envMapIntensity = 1.32;
+        std.needsUpdate = true;
+      } else if (isF1 && mat.name === 'rim_metal' && std.isMeshStandardMaterial) {
+        std.color.setHex(0x94a3b8);
+        std.roughness = 0.24;
+        std.metalness = 0.90;
+        std.envMapIntensity = 1.48;
+      } else if (isF1 && mat.name === 'nut_left' && std.isMeshStandardMaterial) {
+        std.color.setHex(0xdc2626);
+        std.roughness = 0.22;
+        std.metalness = 0.85;
+        std.envMapIntensity = 1.42;
+      } else if (isF1 && mat.name === 'nut_right' && std.isMeshStandardMaterial) {
+        std.color.setHex(0x2563eb);
+        std.roughness = 0.22;
+        std.metalness = 0.85;
+        std.envMapIntensity = 1.42;
+      } else if (isF1 && mat.name === 'cockpit_pad' && std.isMeshStandardMaterial) {
+        std.color.setHex(0x16191f);
+        std.roughness = 0.94;
+        std.metalness = 0.02;
+        std.envMapIntensity = 0.45;
       } else if (mat.name === f1Rig.materials.tyreSidewall && !sidewallMat) {
         sidewallMat = std;
         originalSidewallMap = std.map;
         std.roughness = 0.62;
+        std.envMapIntensity = 0.95;
+      } else if (isF1 && mat.name === f1Rig.materials.tyreTread && std.isMeshStandardMaterial) {
+        std.roughness = 0.74;
+        std.metalness = 0.04;
+        std.envMapIntensity = 0.85;
       } else if ((isDiscMaterialName(eraId, mat.name) || mat.name === f1Rig.materials.brakeDisc) && std.isMeshStandardMaterial) {
+        if (isF1 && !std.map && textures.brakeDiscMap) {
+          std.map = textures.brakeDiscMap;
+          std.color.setHex(0xffffff);
+          std.roughness = 0.38;
+          std.metalness = 0.72;
+          std.needsUpdate = true;
+        }
         std.emissive.setHex(0xff4500);
         std.emissiveIntensity = 0;
         if (!brakeDiscMats.includes(std)) brakeDiscMats.push(std);
@@ -1337,6 +1752,8 @@ export async function createGlbF1CarRig(
     if (rearLightNode) {
       _box.setFromObject(rearLightNode);
       _box.getCenter(_center);
+      const rearEdgeLocal = new THREE.Vector3(_center.x, _center.y, _box.min.z);
+      bodyTiltGroup.worldToLocal(rearEdgeLocal);
       bodyTiltGroup.worldToLocal(_center);
       const glowMat = new THREE.SpriteMaterial({
         map: textures.particleMap,
@@ -1348,7 +1765,7 @@ export async function createGlbF1CarRig(
       });
       localMaterials.push(glowMat);
       ersGlowSprite = new THREE.Sprite(glowMat);
-      ersGlowSprite.position.set(0, _center.y - 0.05 * carScale, _box.min.z - 0.05);
+      ersGlowSprite.position.set(0, _center.y - 0.05 * carScale, rearEdgeLocal.z - 0.05);
       ersGlowSprite.scale.set(0.34 * carScale, 0.34 * carScale, 1);
       ersGlowSprite.visible = false;
       bodyTiltGroup.add(ersGlowSprite);
@@ -1873,12 +2290,13 @@ export async function createGlbF1CarRig(
     });
 
     const dashCanvas = document.createElement('canvas');
-    dashCanvas.width = 256;
-    dashCanvas.height = 128;
+    dashCanvas.width = 512;
+    dashCanvas.height = 256;
     dashCtx = dashCanvas.getContext('2d');
     dashTex = new THREE.CanvasTexture(dashCanvas);
     dashTex.colorSpace = THREE.SRGBColorSpace;
     dashTex.flipY = false;
+    dashTex.anisotropy = getRecommendedAnisotropy(8);
     localTextures.push(dashTex);
 
     const lcdMat = new THREE.MeshBasicMaterial({ map: dashTex });
@@ -1895,6 +2313,7 @@ export async function createGlbF1CarRig(
   let lastDashDrs = '';
   let lastLitCount = -1;
   let lastLedDrs = '';
+  let lastDashRpmBucket = -1;
 
   const updateCockpitDisplay = (
     speedKmh: number,
@@ -1930,11 +2349,13 @@ export async function createGlbF1CarRig(
 
     const roundedSpeed = Math.round(speedKmh);
     const roundedErs = Math.round(ersEnergy);
+    const rpmBucket = Math.min(15, Math.max(0, Math.round(rpmRatio * 15)));
     if (
       roundedSpeed === lastDashSpeed &&
       gear === lastDashGear &&
       roundedErs === lastDashErs &&
-      drsKey === lastDashDrs
+      drsKey === lastDashDrs &&
+      rpmBucket === lastDashRpmBucket
     ) {
       return;
     }
@@ -1942,33 +2363,89 @@ export async function createGlbF1CarRig(
     lastDashGear = gear;
     lastDashErs = roundedErs;
     lastDashDrs = drsKey;
+    lastDashRpmBucket = rpmBucket;
 
-    dashCtx.fillStyle = '#090d14';
-    dashCtx.fillRect(0, 0, 256, 128);
-    dashCtx.fillStyle = '#0f172a';
-    dashCtx.fillRect(14, 32, 228, 64);
+    // 512x256 high-contrast motorsport LCD telemetry screen
+    dashCtx.fillStyle = '#060910';
+    dashCtx.fillRect(0, 0, 512, 256);
 
-    dashCtx.fillStyle = '#f8fafc';
-    dashCtx.font = '800 42px "JetBrains Mono", monospace';
+    // Outer frame bezel
+    dashCtx.strokeStyle = '#1e293b';
+    dashCtx.lineWidth = 4;
+    dashCtx.strokeRect(6, 6, 500, 244);
+
+    // Top 15-segment RPM bar graph
+    const segW = 28;
+    const segGap = 4;
+    for (let s = 0; s < 15; s++) {
+      const sx = 18 + s * (segW + segGap);
+      const active = s < rpmBucket;
+      dashCtx.fillStyle = active
+        ? s < 6
+          ? '#22c55e'
+          : s < 11
+            ? '#ef4444'
+            : '#38bdf8'
+        : '#111827';
+      dashCtx.fillRect(sx, 18, segW, 24);
+    }
+
+    // Center telemetry panel
+    dashCtx.fillStyle = '#0b1120';
+    dashCtx.fillRect(16, 52, 480, 148);
+
+    // Left: Oversized Gear box
+    dashCtx.fillStyle = '#131d31';
+    dashCtx.fillRect(24, 60, 126, 132);
+    dashCtx.fillStyle = '#94a3b8';
+    dashCtx.font = '700 13px "JetBrains Mono", monospace';
     dashCtx.textAlign = 'center';
     dashCtx.textBaseline = 'middle';
-    dashCtx.fillText(gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear), 58, 66);
+    dashCtx.fillText('GEAR', 87, 78);
+    dashCtx.fillStyle = '#f8fafc';
+    dashCtx.font = '900 84px "JetBrains Mono", monospace';
+    dashCtx.fillText(gear < 0 ? 'R' : gear === 0 ? 'N' : String(gear), 87, 138);
 
+    // Center: Speed readout
     dashCtx.fillStyle = '#38bdf8';
-    dashCtx.font = '700 28px "JetBrains Mono", monospace';
-    dashCtx.fillText(String(roundedSpeed), 144, 58);
-
+    dashCtx.font = '800 72px "JetBrains Mono", monospace';
+    dashCtx.fillText(String(roundedSpeed), 258, 120);
     dashCtx.fillStyle = '#94a3b8';
-    dashCtx.font = '600 10px "Plus Jakarta Sans", sans-serif';
-    dashCtx.fillText('KM/H', 144, 82);
+    dashCtx.font = '700 18px "Plus Jakarta Sans", sans-serif';
+    dashCtx.fillText('KM/H', 258, 168);
 
-    dashCtx.fillStyle = '#facc15';
-    dashCtx.font = '700 12px "JetBrains Mono", monospace';
-    dashCtx.fillText(`E${roundedErs}`, 212, 54);
+    // Right: ERS fill bar + DRS badge
+    dashCtx.fillStyle = '#94a3b8';
+    dashCtx.font = '700 13px "JetBrains Mono", monospace';
+    dashCtx.textAlign = 'left';
+    dashCtx.fillText(`ERS ${roundedErs}%`, 366, 78);
 
-    dashCtx.fillStyle = drsOpen ? '#22c55e' : drsAvailable ? '#facc15' : '#475569';
-    dashCtx.font = '700 12px "JetBrains Mono", monospace';
-    dashCtx.fillText('DRS', 212, 78);
+    dashCtx.fillStyle = '#111827';
+    dashCtx.fillRect(366, 92, 118, 22);
+    const ersFrac = Math.max(0, Math.min(1, ersEnergy / 100));
+    dashCtx.fillStyle = ersFrac > 0.35 ? '#facc15' : '#ef4444';
+    dashCtx.fillRect(368, 94, Math.round(114 * ersFrac), 18);
+
+    // DRS / Active Aero status badge
+    dashCtx.fillStyle = drsOpen ? '#10b981' : drsAvailable ? '#f59e0b' : '#1e293b';
+    dashCtx.fillRect(366, 132, 118, 48);
+    dashCtx.fillStyle = drsOpen || drsAvailable ? '#05080f' : '#64748b';
+    dashCtx.font = '900 22px "JetBrains Mono", monospace';
+    dashCtx.textAlign = 'center';
+    dashCtx.fillText(drsOpen ? 'OPEN' : drsAvailable ? 'AVAIL' : 'OFF', 425, 158);
+
+    // Bottom micro telemetry strip
+    dashCtx.fillStyle = '#0f172a';
+    dashCtx.fillRect(16, 208, 480, 34);
+    dashCtx.fillStyle = '#94a3b8';
+    dashCtx.font = '700 15px "JetBrains Mono", monospace';
+    dashCtx.textAlign = 'left';
+    dashCtx.fillText('BIAS 56.5%', 28, 226);
+    dashCtx.textAlign = 'center';
+    dashCtx.fillText('DIFF ENTRY', 256, 226);
+    dashCtx.textAlign = 'right';
+    dashCtx.fillStyle = '#38bdf8';
+    dashCtx.fillText('MAP RACE', 484, 226);
 
     dashTex.needsUpdate = true;
   };
@@ -1992,6 +2469,50 @@ export async function createGlbF1CarRig(
       pm.needsUpdate = true;
     }
     if (isF1) {
+      for (const am of accentMats) {
+        am.color.set(livery.accent || livery.secondary || '#f8fafc');
+        am.needsUpdate = true;
+      }
+      if (ownIpSidepodDecalMats.length > 0) {
+        const tex = getOrCreateOwnIpSidepodDecalTexture(livery);
+        if (tex) {
+          for (const dm of ownIpSidepodDecalMats) {
+            dm.map = tex;
+            dm.color.setHex(0xffffff);
+            dm.needsUpdate = true;
+          }
+        }
+      }
+      if (ownIpNumberMats.length > 0) {
+        const tex = getOrCreateOwnIpNumberTexture(carNumber, livery);
+        if (tex) {
+          for (const nm of ownIpNumberMats) {
+            nm.map = tex;
+            nm.color.setHex(0xffffff);
+            nm.needsUpdate = true;
+          }
+        }
+      }
+      if (ownIpWingSignMats.length > 0) {
+        const tex = getOrCreateOwnIpWingSignTexture(livery);
+        if (tex) {
+          for (const wm of ownIpWingSignMats) {
+            wm.map = tex;
+            wm.color.setHex(0xffffff);
+            wm.needsUpdate = true;
+          }
+        }
+      }
+      if (ownIpDriverTagMats.length > 0) {
+        const tex = getOrCreateOwnIpDriverTagTexture(carNumber, livery);
+        if (tex) {
+          for (const tm of ownIpDriverTagMats) {
+            tm.map = tex;
+            tm.color.setHex(0xffffff);
+            tm.needsUpdate = true;
+          }
+        }
+      }
       for (const dm of decalMats) {
         const origMap = originalDecalMaps.get(dm) ?? null;
         const customDecal = getOrCreateCustomDecalTexture(origMap, livery);
@@ -2015,7 +2536,11 @@ export async function createGlbF1CarRig(
 
   const setTireCompound = (compound: TireCompound) => {
     if (!isF1) return;
-    const tinted = getOrCreateCompoundSidewallTexture(originalSidewallMap, compound);
+    const tinted = getOrCreateCompoundSidewallTexture(
+      originalSidewallMap,
+      compound,
+      textures.tireSidewallMap
+    );
     if (!tinted) return;
     if (sidewallMat) {
       sidewallMat.map = tinted;
@@ -2058,6 +2583,29 @@ export async function createGlbF1CarRig(
           std.color.setHex(0xffffff);
         } else {
           std.color.set(initialLivery.primary);
+        }
+      } else if (m.name === 'livery_accent' && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        (m as THREE.MeshStandardMaterial).color.set(initialLivery.accent || initialLivery.secondary || '#f8fafc');
+      } else if (m.name === 'wheel_cover' && textures.wheelCoverMap && (m as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        const std = m as THREE.MeshStandardMaterial;
+        std.map = textures.wheelCoverMap;
+        std.color.setHex(0xffffff);
+      } else if (
+        (m.name === 'decal_sidepod' || m.name === 'decal_number' || m.name === 'decal_wing' || m.name === 'decal_driver') &&
+        (m as THREE.MeshStandardMaterial).isMeshStandardMaterial
+      ) {
+        const std = m as THREE.MeshStandardMaterial;
+        const tex =
+          m.name === 'decal_sidepod'
+            ? getOrCreateOwnIpSidepodDecalTexture(initialLivery)
+            : m.name === 'decal_number'
+              ? getOrCreateOwnIpNumberTexture(carNumber, initialLivery)
+              : m.name === 'decal_wing'
+                ? getOrCreateOwnIpWingSignTexture(initialLivery)
+                : getOrCreateOwnIpDriverTagTexture(carNumber, initialLivery);
+        if (tex) {
+          std.map = tex;
+          std.color.setHex(0xffffff);
         }
       }
     });
@@ -2277,10 +2825,20 @@ export async function createGlbF1CarRig(
       wheelLoadsN?: readonly number[],
       wheelBumpOffsetsM?: readonly number[],
       rideHeightDeltaM = 0,
-      lateralSlipNorm?: number | readonly number[]
+      lateralSlipNorm?: number | readonly number[],
+      dt = 1 / 60
     ) => {
-      frontLeftSteer.rotation.y = steerAngle;
-      frontRightSteer.rotation.y = steerAngle;
+      const safeDt = Math.max(0.001, Math.min(dt, 0.05));
+      const suspAlpha = 1 - Math.exp(-18 * safeDt);
+      const bodyAlpha = 1 - Math.exp(-16 * safeDt);
+      const aeroAlpha = 1 - Math.exp(-15 * safeDt);
+      const tireAlpha = 1 - Math.exp(-22 * safeDt);
+      const brakeAlpha = 1 - Math.exp(-12 * safeDt);
+
+      // Subtle Ackerman steering geometry: inside front wheel turns ~12% sharper than outside wheel
+      const ackFactor = 0.12;
+      frontLeftSteer.rotation.y = steerAngle * (steerAngle > 0 ? 1 + ackFactor : 1 - ackFactor * 0.65);
+      frontRightSteer.rotation.y = steerAngle * (steerAngle < 0 ? 1 + ackFactor : 1 - ackFactor * 0.65);
       steeringWheelGroup.rotation.z = -steerAngle * 2.1;
 
       for (let i = 0; i < wheelSpinGroups.length; i++) {
@@ -2295,9 +2853,9 @@ export async function createGlbF1CarRig(
           for (let k = 0; k < uList.length; k++) {
             const u = uList[k];
             u.uWheelSpinAngle.value = wheelSpinAngle;
-            u.uVerticalCompress.value = THREE.MathUtils.lerp(u.uVerticalCompress.value, cp.verticalCompressM, 0.35);
-            u.uSidewallBulge.value = THREE.MathUtils.lerp(u.uSidewallBulge.value, cp.sidewallBulgeM, 0.35);
-            u.uLateralShift.value = THREE.MathUtils.lerp(u.uLateralShift.value, cp.lateralShiftM, 0.35);
+            u.uVerticalCompress.value = THREE.MathUtils.lerp(u.uVerticalCompress.value, cp.verticalCompressM, tireAlpha);
+            u.uSidewallBulge.value = THREE.MathUtils.lerp(u.uSidewallBulge.value, cp.sidewallBulgeM, tireAlpha);
+            u.uLateralShift.value = THREE.MathUtils.lerp(u.uLateralShift.value, cp.lateralShiftM, tireAlpha);
           }
         }
       }
@@ -2305,23 +2863,23 @@ export async function createGlbF1CarRig(
         for (let i = 0; i < uprightGroups.length && i < wheelBumpOffsetsM.length; i++) {
           const u = uprightGroups[i];
           const targetY = u.baseY + Math.max(-0.015, Math.min(0.095, wheelBumpOffsetsM[i]));
-          u.group.position.y = THREE.MathUtils.lerp(u.group.position.y, targetY, 0.38);
+          u.group.position.y = THREE.MathUtils.lerp(u.group.position.y, targetY, suspAlpha);
         }
       }
 
       bodyTiltGroup.position.y = THREE.MathUtils.lerp(
         bodyTiltGroup.position.y,
         baseBodyY + Math.max(-0.022, Math.min(0.018, rideHeightDeltaM)),
-        0.24
+        bodyAlpha
       );
-      bodyTiltGroup.rotation.x = pitch;
-      bodyTiltGroup.rotation.z = roll;
+      bodyTiltGroup.rotation.x = THREE.MathUtils.lerp(bodyTiltGroup.rotation.x, pitch, bodyAlpha);
+      bodyTiltGroup.rotation.z = THREE.MathUtils.lerp(bodyTiltGroup.rotation.z, roll, bodyAlpha);
 
       if (drsPivot) {
-        drsPivot.rotation.x = THREE.MathUtils.lerp(drsPivot.rotation.x, drsOpen ? -0.44 : 0, 0.25);
+        drsPivot.rotation.x = THREE.MathUtils.lerp(drsPivot.rotation.x, drsOpen ? -0.44 : 0, aeroAlpha);
       }
       if (frontActivePivot) {
-        frontActivePivot.rotation.x = THREE.MathUtils.lerp(frontActivePivot.rotation.x, drsOpen ? -0.18 : 0.04, 0.25);
+        frontActivePivot.rotation.x = THREE.MathUtils.lerp(frontActivePivot.rotation.x, drsOpen ? -0.18 : 0.04, aeroAlpha);
       }
 
       const beamOn = nightFactor > 0.32;
@@ -2339,14 +2897,10 @@ export async function createGlbF1CarRig(
 
       if (ersGlowSprite) {
         const glowActive = braking || rainBlink || nightFactor > 0.35;
-        ersGlowSprite.visible = glowActive;
-        (ersGlowSprite.material as THREE.SpriteMaterial).opacity = glowActive
-          ? braking
-            ? 0.72
-            : rainBlink
-              ? 0.65
-              : 0.32
-          : 0;
+        const mat = ersGlowSprite.material as THREE.SpriteMaterial;
+        const targetOp = glowActive ? (braking ? 0.74 : rainBlink ? 0.66 : 0.32) : 0;
+        mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOp, 1 - Math.exp(-20 * safeDt));
+        ersGlowSprite.visible = mat.opacity > 0.02;
       }
 
       for (let i = 0; i < brakeDiscMats.length; i++) {
@@ -2359,8 +2913,14 @@ export async function createGlbF1CarRig(
         brakeDiscMats[i].emissiveIntensity = THREE.MathUtils.lerp(
           brakeDiscMats[i].emissiveIntensity,
           targetGlow,
-          0.22
+          brakeAlpha
         );
+        // Smooth continuous blackbody thermal ramp: dark cherry (<350C) -> orange -> incandescent amber (>950C)
+        const heatT = THREE.MathUtils.clamp((tempForAxle - 300) / 720, 0, 1);
+        const cr = THREE.MathUtils.lerp(0.54, 1.0, Math.min(1, heatT * 1.4));
+        const cg = THREE.MathUtils.lerp(0.06, 0.78, Math.pow(heatT, 1.5));
+        const cb = THREE.MathUtils.lerp(0.06, 0.16, Math.pow(heatT, 2.2));
+        brakeDiscMats[i].emissive.setRGB(cr, cg, cb);
       }
     },
     updateCockpitDisplay,

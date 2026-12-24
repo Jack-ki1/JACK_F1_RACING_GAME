@@ -821,10 +821,17 @@ export function createSupercarRig(
       brakeTempC?: number | readonly number[],
       _wheelLoadsN?: readonly number[],
       _wheelBumpOffsetsM?: readonly number[],
-      rideHeightDeltaM = 0
+      rideHeightDeltaM = 0,
+      _lateralSlipNorm?: number | readonly number[],
+      dt = 1 / 60
     ) => {
-      frontLeftSteer.rotation.y = steerAngle;
-      frontRightSteer.rotation.y = steerAngle;
+      const safeDt = Math.max(0.001, Math.min(dt, 0.05));
+      const bodyAlpha = 1 - Math.exp(-16 * safeDt);
+      const aeroAlpha = 1 - Math.exp(-15 * safeDt);
+      const brakeAlpha = 1 - Math.exp(-12 * safeDt);
+      const ackFactor = 0.12;
+      frontLeftSteer.rotation.y = steerAngle * (steerAngle > 0 ? 1 + ackFactor : 1 - ackFactor * 0.65);
+      frontRightSteer.rotation.y = steerAngle * (steerAngle < 0 ? 1 + ackFactor : 1 - ackFactor * 0.65);
       for (let i = 0; i < wheelSpinGroups.length; i++) {
         wheelSpinGroups[i].rotation.x = wheelSpinAngle;
       }
@@ -832,14 +839,14 @@ export function createSupercarRig(
       bodyTiltGroup.position.y = THREE.MathUtils.lerp(
         bodyTiltGroup.position.y,
         THREE.MathUtils.clamp(rideHeightDeltaM, -0.02, 0.015),
-        0.24
+        bodyAlpha
       );
-      bodyTiltGroup.rotation.x = pitch;
-      bodyTiltGroup.rotation.z = roll;
+      bodyTiltGroup.rotation.x = THREE.MathUtils.lerp(bodyTiltGroup.rotation.x, pitch, bodyAlpha);
+      bodyTiltGroup.rotation.z = THREE.MathUtils.lerp(bodyTiltGroup.rotation.z, roll, bodyAlpha);
 
       // Active hydraulic DRS / airbrake wing actuation
       const flapTargetRot = braking ? 0.34 : drsOpen ? -0.38 : 0;
-      rwDrsPivot.rotation.x = THREE.MathUtils.lerp(rwDrsPivot.rotation.x, flapTargetRot, 0.25);
+      rwDrsPivot.rotation.x = THREE.MathUtils.lerp(rwDrsPivot.rotation.x, flapTargetRot, aeroAlpha);
 
       headlightMat.emissiveIntensity = nightFactor > 0.25 ? 2.6 : 0.85;
       ersLightMat.emissiveIntensity = braking ? 3.8 : rainBlink ? 2.8 : 0.55 + nightFactor * 1.9;
@@ -850,11 +857,17 @@ export function createSupercarRig(
             ? (brakeTempC[0] + (brakeTempC[1] ?? brakeTempC[0])) * 0.5
             : ((brakeTempC[2] ?? brakeTempC[0]) + (brakeTempC[3] ?? brakeTempC[0])) * 0.5
           : (brakeTempC as number | undefined) ?? (braking ? 760 : 250);
-        const glow = computeBrakeGlowIntensity(tempForAxle, braking);
+        const glow = computeBrakeGlowIntensity(tempForAxle, braking) * (1 + nightFactor * 0.35);
         brakeDiscMats[i].emissiveIntensity = THREE.MathUtils.lerp(
           brakeDiscMats[i].emissiveIntensity,
           glow,
-          0.22
+          brakeAlpha
+        );
+        const heatT = THREE.MathUtils.clamp((tempForAxle - 300) / 720, 0, 1);
+        brakeDiscMats[i].emissive.setRGB(
+          THREE.MathUtils.lerp(0.54, 1.0, Math.min(1, heatT * 1.4)),
+          THREE.MathUtils.lerp(0.06, 0.78, Math.pow(heatT, 1.5)),
+          THREE.MathUtils.lerp(0.06, 0.16, Math.pow(heatT, 2.2))
         );
       }
     },

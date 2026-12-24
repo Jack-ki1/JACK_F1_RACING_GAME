@@ -480,13 +480,13 @@ test('GP savanna (lc-rise) and rainy neon street (us-2023) build distinct enviro
   tex.needsUpdate = true;
   const ct = tex as unknown as import('three').CanvasTexture;
   const textures: import('../src/engine/proceduralTextures').ProceduralTexturePack = {
-    asphaltMap: ct, asphaltNormalMap: ct, asphaltRoughnessMap: ct, curbMap: ct, curbNormalMap: ct,
+    asphaltMap: ct, asphaltNormalMap: ct, asphaltRoughnessMap: ct, asphaltAoMap: ct, curbMap: ct, curbNormalMap: ct,
     curbRoughnessMap: ct, concreteMap: ct, concreteNormalMap: ct, concreteRoughnessMap: ct,
-    barrierMap: ct, barrierNormalMap: ct, tecproMap: ct, catchFenceMap: ct, chevronMap: ct,
+    barrierMap: ct, barrierNormalMap: ct, tecproMap: ct, tecproNormalMap: ct, catchFenceMap: ct, chevronMap: ct,
     paintedRunoffMap: ct, grassMap: ct, grassNormalMap: ct, grassRoughnessMap: ct, sandMap: ct,
     sandNormalMap: ct, gravelMap: ct, gravelNormalMap: ct, gravelRoughnessMap: ct, vergeMap: ct,
     rockCliffMap: ct, dirtWearMap: ct, soilDirtMap: ct, terrainNormalMap: ct, barkMap: ct,
-    barkNormalMap: ct, leafCardMap: ct, palmFrondMap: ct, carbonMap: ct, wheelSpokeMap: ct,
+    barkNormalMap: ct, leafCardMap: ct, palmFrondMap: ct, carbonMap: ct, carbonNormalMap: ct, carbonRoughnessMap: ct, wheelSpokeMap: ct,
     wheelCoverMap: ct, brakeDiscMap: ct, startFinishMap: ct, bannerMap: ct, bannerMapTiled: ct,
     sponsorAtlasMap: ct, bannerVerticalBlueMap: ct, bannerVerticalOrangeMap: ct, gantrySignMap: ct,
     pitBuildingMap: ct, cityFacadeMap: ct, historicFacadeMap: ct, neonSignAtlasMap: ct,

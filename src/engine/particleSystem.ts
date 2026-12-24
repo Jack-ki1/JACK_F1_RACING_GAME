@@ -23,6 +23,8 @@ interface ParticleSlot {
   vx: number;
   vy: number;
   vz: number;
+  gravity: number;
+  drag: number;
   age: number;
   life: number;
   r: number;
@@ -53,8 +55,9 @@ export class RaceParticleSystem {
   private colAttr: THREE.BufferAttribute;
 
   private rainMesh: THREE.InstancedMesh;
-  private rainGeo: THREE.PlaneGeometry;
+  private rainGeo: THREE.BufferGeometry;
   private rainMat: THREE.MeshBasicMaterial;
+  private rainTex: THREE.CanvasTexture | null = null;
   private rainOffsets: Float32Array;
   private rainSpeeds: Float32Array;
   private rainScales: Float32Array;
@@ -62,8 +65,8 @@ export class RaceParticleSystem {
 
   constructor(textures: ProceduralTexturePack) {
     const compact = getDeviceProfile().isMobileOrTablet;
-    this.maxParticles = compact ? 130 : 260;
-    this.rainCount = compact ? 320 : 720;
+    this.maxParticles = compact ? 150 : 300;
+    this.rainCount = compact ? 340 : 760;
 
     for (let i = 0; i < this.maxParticles; i++) {
       this.slots.push({
@@ -74,6 +77,8 @@ export class RaceParticleSystem {
         vx: 0,
         vy: 0,
         vz: 0,
+        gravity: 1.2,
+        drag: 0,
         age: 0,
         life: 1,
         r: 1,
@@ -109,15 +114,51 @@ export class RaceParticleSystem {
     this.points.visible = false;
     this.group.add(this.points);
 
-    // Velocity-aligned instanced rain streak quads around player & camera
-    this.rainGeo = new THREE.PlaneGeometry(0.018, 2.4);
-    this.rainMat = new THREE.MeshBasicMaterial({
-      color: 0xc5d4e4,
+    // Crossed-bilayer velocity-aligned rain streaks with soft tapered vertical alpha gradient
+    // so drops stay readable from every angle instead of vanishing edge-on or clipping as needles.
+    const wHalf = 0.011;
+    const hHalf = 1.25;
+    const rainPositions = new Float32Array([
+      -wHalf, -hHalf, 0,  wHalf, -hHalf, 0,  wHalf,  hHalf, 0, -wHalf,  hHalf, 0,
+      0, -hHalf, -wHalf,  0, -hHalf,  wHalf,  0,  hHalf,  wHalf,  0,  hHalf, -wHalf,
+    ]);
+    const rainUvs = new Float32Array([
+      0, 0, 1, 0, 1, 1, 0, 1,
+      0, 0, 1, 0, 1, 1, 0, 1,
+    ]);
+    const rainIdx = new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    this.rainGeo = new THREE.BufferGeometry();
+    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+    this.rainGeo.setAttribute('uv', new THREE.BufferAttribute(rainUvs, 2));
+    this.rainGeo.setIndex(new THREE.BufferAttribute(rainIdx, 1));
+
+    const rainMatParams: THREE.MeshBasicMaterialParameters = {
+      color: 0xcbe0f5,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.44,
       depthWrite: false,
       side: THREE.DoubleSide,
-    });
+    };
+    if (typeof document !== 'undefined') {
+      const rcv = document.createElement('canvas');
+      rcv.width = 8;
+      rcv.height = 64;
+      const rctx = rcv.getContext('2d');
+      if (rctx) {
+        const g = rctx.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0.0, 'rgba(255,255,255,0.0)');
+        g.addColorStop(0.18, 'rgba(255,255,255,0.92)');
+        g.addColorStop(0.75, 'rgba(255,255,255,0.55)');
+        g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        rctx.fillStyle = g;
+        rctx.fillRect(0, 0, 8, 64);
+        this.rainTex = new THREE.CanvasTexture(rcv);
+        this.rainTex.wrapS = THREE.ClampToEdgeWrapping;
+        this.rainTex.wrapT = THREE.ClampToEdgeWrapping;
+        rainMatParams.alphaMap = this.rainTex;
+      }
+    }
+    this.rainMat = new THREE.MeshBasicMaterial(rainMatParams);
     this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, this.rainCount);
     this.rainMesh.frustumCulled = false;
     this.rainMesh.visible = false;
@@ -169,7 +210,9 @@ export class RaceParticleSystem {
     r: number,
     g: number,
     b: number,
-    life = 0.55
+    life = 0.55,
+    gravity = 1.2,
+    drag = 0
   ): void {
     const slot = this.slots[this.cursor];
     this.cursor = (this.cursor + 1) % this.maxParticles;
@@ -183,6 +226,8 @@ export class RaceParticleSystem {
     slot.vx = vx;
     slot.vy = vy;
     slot.vz = vz;
+    slot.gravity = gravity;
+    slot.drag = drag;
     slot.age = 0;
     slot.life = life;
     slot.r = r;
@@ -214,11 +259,17 @@ export class RaceParticleSystem {
           posArr[i * 3 + 1] = -999;
           continue;
         }
+        if (s.drag > 0) {
+          const damp = Math.exp(-s.drag * dt);
+          s.vx *= damp;
+          s.vy *= damp;
+          s.vz *= damp;
+        }
         s.x += s.vx * dt;
         s.y += s.vy * dt;
         s.z += s.vz * dt;
-        s.vy -= 1.2 * dt;
-        const fade = 1 - s.age / s.life;
+        s.vy -= s.gravity * dt;
+        const fade = Math.pow(Math.max(0, 1 - s.age / s.life), 1.15);
         posArr[i * 3] = s.x;
         posArr[i * 3 + 1] = s.y;
         posArr[i * 3 + 2] = s.z;
@@ -242,10 +293,11 @@ export class RaceParticleSystem {
     this.rainMesh.count = activeRainCount;
 
     if (this.rainMesh.visible) {
-      this.rainMat.opacity = 0.22 + wp.rainIntensity * 0.55;
+      this.rainMat.opacity = 0.24 + wp.rainIntensity * 0.52;
       if (skyLighting) {
-        _rainTintScratch.copy(_rainBaseCol).lerp(skyLighting.horizonColor, 0.38).lerp(skyLighting.sunColor, 0.16);
-        const dim = 1 - skyLighting.nightFactor * 0.42;
+        _rainTintScratch.copy(_rainBaseCol).lerp(skyLighting.horizonColor, 0.34).lerp(skyLighting.sunColor, 0.20);
+        // Keep streaks faintly lit under floodlights/headlights at night instead of vanishing black
+        const dim = 1 - skyLighting.nightFactor * 0.28;
         this.rainMat.color.setRGB(
           _rainTintScratch.r * dim,
           _rainTintScratch.g * dim,
@@ -324,5 +376,6 @@ export class RaceParticleSystem {
     this.pointsMat.dispose();
     this.rainGeo.dispose();
     this.rainMat.dispose();
+    this.rainTex?.dispose();
   }
 }

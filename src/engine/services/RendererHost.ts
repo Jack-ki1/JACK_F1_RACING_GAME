@@ -20,6 +20,7 @@ const LensAtmosphereShader = {
     tDiffuse: { value: null },
     uSpeedNorm: { value: 0 },
     uWetness: { value: 0 },
+    uRainIntensity: { value: 0 },
     uNight: { value: 0 },
     uHeatHaze: { value: 0 },
     uTime: { value: 0 },
@@ -36,6 +37,7 @@ const LensAtmosphereShader = {
     uniform sampler2D tDiffuse;
     uniform float uSpeedNorm;
     uniform float uWetness;
+    uniform float uRainIntensity;
     uniform float uNight;
     uniform float uHeatHaze;
     uniform float uTime;
@@ -57,34 +59,39 @@ const LensAtmosphereShader = {
         float shimmerY = cos(vUv.x * 78.0 + uTime * 6.2) * 0.0009;
         uv += vec2(shimmerX, shimmerY) * horizonBand * uHeatHaze;
       }
-      if (uWetness > 0.08 && uReducedMotion < 0.5) {
-        float edgeVis = smoothstep(0.14, 0.52, length(vUv - vec2(0.5, 0.48)));
+      float dropDrive = max(uRainIntensity, uWetness * 0.14);
+      if (dropDrive > 0.08 && uReducedMotion < 0.5) {
+        float edgeVis = smoothstep(0.18, 0.54, length(vUv - vec2(0.5, 0.48)));
         vec2 grid = vec2(22.0, 12.0);
-        vec2 st = uv * grid + vec2(0.0, uTime * (1.2 + uSpeedNorm * 2.2));
+        vec2 st = uv * grid + vec2(0.0, uTime * (0.35 + uRainIntensity * (0.95 + uSpeedNorm * 2.2)));
         vec2 cell = floor(st);
         vec2 f = fract(st) - 0.5;
         float rnd = dropHash(cell);
-        if (rnd > 0.77) {
+        if (rnd > mix(0.88, 0.75, uRainIntensity)) {
           vec2 jitter = vec2(rnd - 0.88, fract(rnd * 17.3) - 0.5) * 0.45;
           vec2 dVec = f - jitter;
           float dLen = length(dVec * vec2(1.0, 0.55));
-          float dropMask = smoothstep(0.24, 0.05, dLen) * clamp(uWetness, 0.0, 1.0) * edgeVis;
-          uv += dVec * dropMask * 0.016;
-          dropRim = smoothstep(0.24, 0.14, dLen) * smoothstep(0.08, 0.18, dLen) * clamp(uWetness, 0.0, 1.0) * edgeVis;
+          float dropMask = smoothstep(0.24, 0.05, dLen) * clamp(dropDrive, 0.0, 1.0) * edgeVis;
+          uv += dVec * dropMask * 0.015;
+          dropRim = smoothstep(0.24, 0.14, dLen) * smoothstep(0.08, 0.18, dLen) * clamp(dropDrive, 0.0, 1.0) * edgeVis;
         }
       }
 
       vec2 centered = uv - 0.5;
       float r2 = dot(centered, centered);
-      float disp = (0.0012 + uSpeedNorm * 0.0038) * r2;
+      float disp = (0.0008 + uSpeedNorm * 0.0024) * r2;
       vec2 dir = centered * disp;
       float r = texture2D(tDiffuse, uv + dir).r;
       float g = texture2D(tDiffuse, uv).g;
       float b = texture2D(tDiffuse, uv - dir).b;
       vec3 col = vec3(r, g, b);
-      col *= (1.0 + dropRim * 0.28);
-      float vig = 1.0 - r2 * (0.11 + uSpeedNorm * 0.22 + uWetness * 0.10 + uNight * 0.14);
-      col *= clamp(vig, 0.52, 1.0);
+      col *= (1.0 + dropRim * 0.34);
+      // Subtle atmospheric S-curve micro-contrast clamped to [0,1] so HDR speculars stay clean before AgX
+      vec3 c01 = clamp(col, 0.0, 1.0);
+      vec3 curved = c01 * c01 * (3.0 - 2.0 * c01) + max(col - 1.0, 0.0);
+      col = mix(col, curved, 0.11);
+      float vig = 1.0 - r2 * (0.09 + uSpeedNorm * 0.22 + uWetness * 0.11 + uNight * 0.14);
+      col *= clamp(vig, 0.50, 1.0);
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -117,6 +124,7 @@ export class RendererHost {
   private scissorActive = false;
   private lastMirrorAspect = -1;
   private lastReflStrength = 0;
+  private mirrorFrameCounter = 0;
 
   private mirrorTarget: THREE.WebGLRenderTarget | null = null;
   private mirrorBlitScene: THREE.Scene | null = null;
@@ -152,12 +160,12 @@ export class RendererHost {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
-    this.renderer.setPixelRatio(getRecommendedPixelRatio('High', this.isSoftwareGl, device));
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.setPixelRatio(getRecommendedPixelRatio('Auto', this.isSoftwareGl, device));
     this.viewportWidth = container.clientWidth || window.innerWidth;
     this.viewportHeight = Math.max(1, container.clientHeight || window.innerHeight);
     this.renderer.setSize(this.viewportWidth, this.viewportHeight);
-    this.renderer.shadowMap.enabled = shouldEnableShadows('High', this.isSoftwareGl, device);
+    this.renderer.shadowMap.enabled = shouldEnableShadows('Auto', this.isSoftwareGl, device);
     this.renderer.shadowMap.type = device.isMobilePhone
       ? THREE.PCFShadowMap
       : THREE.PCFSoftShadowMap;
@@ -176,20 +184,20 @@ export class RendererHost {
 
     const aspect = this.viewportWidth / this.viewportHeight;
     const camNear = device.isMobilePhone ? 0.2 : 0.14;
-    this.camera = new THREE.PerspectiveCamera(62, aspect, camNear, 7500);
-    this.mirrorCamera = new THREE.PerspectiveCamera(58, 3.2, 0.2, 1200);
+    this.camera = new THREE.PerspectiveCamera(62, aspect, camNear, 12000);
+    this.mirrorCamera = new THREE.PerspectiveCamera(58, 3.2, 0.2, 420);
     this.planarReflection = new PlanarReflectionSystem(this.isSoftwareGl);
 
     if (!this.isSoftwareGl && !device.isMobilePhone) {
       this.composer = new EffectComposer(this.renderer);
-      this.composer.setPixelRatio(getRecommendedPixelRatio('High', this.isSoftwareGl, device));
+      this.composer.setPixelRatio(getRecommendedPixelRatio('Auto', this.isSoftwareGl, device));
       this.composer.setSize(this.viewportWidth, this.viewportHeight);
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(this.viewportWidth, this.viewportHeight),
-        0.17,
-        0.42,
-        0.85
+        0.11,
+        0.38,
+        1.12
       );
       this.lensPass = new ShaderPass(LensAtmosphereShader);
       this.outputPass = new OutputPass();
@@ -200,7 +208,7 @@ export class RendererHost {
     }
 
     if (!this.isSoftwareGl && !device.isMobileOrTablet) {
-      this.mirrorTarget = new THREE.WebGLRenderTarget(512, 136, {
+      this.mirrorTarget = new THREE.WebGLRenderTarget(384, 96, {
         type: THREE.HalfFloatType,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
@@ -252,21 +260,21 @@ export class RendererHost {
     this.onContextLostCb(false);
   };
 
-  public applyGraphicsSettings(_settings: GameSettings, device: DeviceProfile): void {
+  public applyGraphicsSettings(settings: GameSettings, device: DeviceProfile): void {
     if (this.isSoftwareGl) return;
-    const pr = getRecommendedPixelRatio('High', this.isSoftwareGl, device);
+    const pr = getRecommendedPixelRatio(settings.graphicsQuality, this.isSoftwareGl, device);
     this.renderer.setPixelRatio(pr);
     this.composer?.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = shouldEnableShadows(
-      'High',
+      settings.graphicsQuality,
       this.isSoftwareGl,
       device
     );
   }
 
-  public resize(_settings: GameSettings, device: DeviceProfile): boolean {
+  public resize(settings: GameSettings, device: DeviceProfile): boolean {
     if (!this.isSoftwareGl) {
-      const pr = getRecommendedPixelRatio('High', this.isSoftwareGl, device);
+      const pr = getRecommendedPixelRatio(settings.graphicsQuality, this.isSoftwareGl, device);
       this.renderer.setPixelRatio(pr);
       this.composer?.setPixelRatio(pr);
     }
@@ -288,6 +296,7 @@ export class RendererHost {
   public renderFrame(params: {
     trackHandle: TrackSceneHandle | null;
     wetness: number;
+    rainIntensity?: number;
     nightFactor: number;
     heatHaze?: number;
     speedMs: number;
@@ -304,6 +313,7 @@ export class RendererHost {
     const {
       trackHandle,
       wetness,
+      rainIntensity = wetness,
       nightFactor,
       heatHaze = 0,
       speedMs,
@@ -318,7 +328,7 @@ export class RendererHost {
       hudHidden,
     } = params;
 
-    if (trackHandle && wetness > 0.04 && this.planarReflection.isEnabled(settings.graphicsQuality)) {
+    if (trackHandle && wetness > 0.08 && this.planarReflection.isEnabled(settings.graphicsQuality)) {
       const refl = this.planarReflection.updateAndRender({
         renderer: this.renderer,
         scene: this.scene,
@@ -353,10 +363,11 @@ export class RendererHost {
       Boolean(this.composer) &&
       !this.isSoftwareGl &&
       !device.isMobilePhone &&
+      settings.graphicsQuality !== 'Performance' &&
       !settings.reducedMotion;
     if (useComposer && this.composer) {
       if (this.bloomPass) {
-        this.bloomPass.strength = 0.16 + nightFactor * 0.28 + wetness * 0.10;
+        this.bloomPass.strength = 0.14 + nightFactor * 0.28 + wetness * 0.10;
       }
       if (this.lensPass) {
         this.lensPass.uniforms.uSpeedNorm.value = THREE.MathUtils.clamp(
@@ -365,6 +376,7 @@ export class RendererHost {
           1
         );
         this.lensPass.uniforms.uWetness.value = wetness;
+        this.lensPass.uniforms.uRainIntensity.value = rainIntensity;
         this.lensPass.uniforms.uNight.value = nightFactor;
         this.lensPass.uniforms.uHeatHaze.value = heatHaze;
         this.lensPass.uniforms.uTime.value = timeSec;
@@ -406,12 +418,14 @@ export class RendererHost {
       this.mirrorCamera.lookAt(_camDesiredLook);
 
       if (this.mirrorTarget && this.mirrorBlitScene && this.mirrorBlitCamera) {
-        this.renderer.setScissorTest(false);
-        this.renderer.setViewport(0, 0, this.mirrorTarget.width, this.mirrorTarget.height);
-        this.renderer.setRenderTarget(this.mirrorTarget);
-        this.renderer.clear();
-        this.renderer.render(this.scene, this.mirrorCamera);
-        this.renderer.setRenderTarget(null);
+        if ((this.mirrorFrameCounter++ & 1) === 0) {
+          this.renderer.setScissorTest(false);
+          this.renderer.setViewport(0, 0, this.mirrorTarget.width, this.mirrorTarget.height);
+          this.renderer.setRenderTarget(this.mirrorTarget);
+          this.renderer.clear();
+          this.renderer.render(this.scene, this.mirrorCamera);
+          this.renderer.setRenderTarget(null);
+        }
 
         this.renderer.setScissorTest(true);
         this.scissorActive = true;

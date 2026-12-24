@@ -356,14 +356,6 @@ export class InputController {
       this.handlers.onToggleMute();
     } else if (e.code === 'KeyH' && this.handlers.isRacing()) {
       this.handlers.onToggleHud();
-    } else if (e.code === 'KeyX' && this.handlers.isRacing()) {
-      this.handlers.onTriggerFlashback?.();
-    } else if (e.code === 'Digit1' && this.handlers.isRacing()) {
-      this.handlers.onSelectPitCompound?.('Soft');
-    } else if (e.code === 'Digit2' && this.handlers.isRacing()) {
-      this.handlers.onSelectPitCompound?.('Medium');
-    } else if (e.code === 'Digit3' && this.handlers.isRacing()) {
-      this.handlers.onSelectPitCompound?.('Hard');
     }
   };
 

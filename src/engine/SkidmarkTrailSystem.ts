@@ -24,24 +24,65 @@ export class SkidmarkTrailSystem {
   private mesh: THREE.InstancedMesh;
   private geometry: THREE.PlaneGeometry;
   private material: THREE.MeshBasicMaterial;
+  private streakTex: THREE.CanvasTexture | null = null;
   private writeIndex = 0;
   private activeCount = 0;
   private lastEmitX = [Infinity, Infinity, Infinity, Infinity];
   private lastEmitZ = [Infinity, Infinity, Infinity, Infinity];
 
   constructor() {
-    this.geometry = new THREE.PlaneGeometry(0.34, 1.18);
+    this.geometry = new THREE.PlaneGeometry(0.36, 1.24);
     this.geometry.rotateX(-Math.PI / 2);
 
-    this.material = new THREE.MeshBasicMaterial({
+    let alphaMap: THREE.CanvasTexture | undefined;
+    if (typeof document !== 'undefined') {
+      const cv = document.createElement('canvas');
+      cv.width = 64;
+      cv.height = 128;
+      const ctx = cv.getContext('2d');
+      if (ctx) {
+        // Three.js alphaMap reads RGB luminance (green channel), so paint white opacity over solid black
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, 64, 128);
+        // Longitudinal fade so individual ring-buffered marks melt seamlessly into continuous rubber streaks
+        const vGrad = ctx.createLinearGradient(0, 0, 0, 128);
+        vGrad.addColorStop(0.0, 'rgb(0,0,0)');
+        vGrad.addColorStop(0.18, 'rgb(235,235,235)');
+        vGrad.addColorStop(0.5, 'rgb(255,255,255)');
+        vGrad.addColorStop(0.82, 'rgb(235,235,235)');
+        vGrad.addColorStop(1.0, 'rgb(0,0,0)');
+        ctx.fillStyle = vGrad;
+        ctx.fillRect(0, 0, 64, 128);
+        // Soft outer tire-shoulder falloff + twin contact-patch stress ribs
+        ctx.globalCompositeOperation = 'multiply';
+        const hGrad = ctx.createLinearGradient(0, 0, 64, 0);
+        hGrad.addColorStop(0.0, 'rgb(0,0,0)');
+        hGrad.addColorStop(0.16, 'rgb(245,245,245)');
+        hGrad.addColorStop(0.38, 'rgb(184,184,184)');
+        hGrad.addColorStop(0.5, 'rgb(148,148,148)');
+        hGrad.addColorStop(0.62, 'rgb(184,184,184)');
+        hGrad.addColorStop(0.84, 'rgb(245,245,245)');
+        hGrad.addColorStop(1.0, 'rgb(0,0,0)');
+        ctx.fillStyle = hGrad;
+        ctx.fillRect(0, 0, 64, 128);
+        ctx.globalCompositeOperation = 'source-over';
+        alphaMap = new THREE.CanvasTexture(cv);
+        alphaMap.needsUpdate = true;
+        this.streakTex = alphaMap;
+      }
+    }
+
+    const matOpts: THREE.MeshBasicMaterialParameters = {
       color: 0xffffff, // Keep white so per-instance colors tint accurately
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.46,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
-    });
+    };
+    if (alphaMap) matOpts.alphaMap = alphaMap;
+    this.material = new THREE.MeshBasicMaterial(matOpts);
 
     this.mesh = new THREE.InstancedMesh(this.geometry, this.material, MAX_SKID_INSTANCES);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -151,5 +192,6 @@ export class SkidmarkTrailSystem {
   public dispose(): void {
     this.geometry.dispose();
     this.material.dispose();
+    this.streakTex?.dispose();
   }
 }

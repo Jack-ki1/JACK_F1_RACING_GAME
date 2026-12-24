@@ -46,6 +46,19 @@ const _tmpOut0 = new THREE.Vector3();
 const _tmpIn1 = new THREE.Vector3();
 const _tmpOut1 = new THREE.Vector3();
 
+export function getRoadCamberSin(camberRad: number): number {
+  return Math.sin(THREE.MathUtils.clamp(camberRad, -0.1, 0.1) * 0.62);
+}
+
+export function getRoadCamberLift(lateralOffsetM: number, camberRad: number): number {
+  return lateralOffsetM * getRoadCamberSin(camberRad);
+}
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = THREE.MathUtils.clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 export function buildRibbonGeometry(
   samples: TrackData['samples'],
   offsetLeft: number | ((idx: number) => number),
@@ -55,7 +68,8 @@ export function buildRibbonGeometry(
   mask?: boolean[],
   clampInner = true,
   yOuterDelta: number | ((idx: number) => number) = 0,
-  design?: TrackDesignData
+  design?: TrackDesignData,
+  camberBySample?: (idx: number) => number
 ): THREE.BufferGeometry {
   const n = samples.length;
   const positions: number[] = [];
@@ -77,11 +91,14 @@ export function buildRibbonGeometry(
     const yOut = typeof yOuterDelta === 'function' ? yOuterDelta(idx) : yOuterDelta;
     const leftDelta = Math.abs(baseL) > Math.abs(baseR) ? yOut : 0;
     const rightDelta = Math.abs(baseR) > Math.abs(baseL) ? yOut : 0;
+    const camberRad = camberBySample ? camberBySample(idx) : 0;
+    const camberLiftL = camberBySample ? getRoadCamberLift(effL, camberRad) : 0;
+    const camberLiftR = camberBySample ? getRoadCamberLift(effR, camberRad) : 0;
 
     _tmpPL.copy(s.position).addScaledVector(s.right, effL);
     _tmpPR.copy(s.position).addScaledVector(s.right, effR);
-    _tmpPL.y += yBase + leftDelta;
-    _tmpPR.y += yBase + rightDelta;
+    _tmpPL.y += yBase + leftDelta + camberLiftL;
+    _tmpPR.y += yBase + rightDelta + camberLiftR;
 
     positions.push(_tmpPL.x, _tmpPL.y, _tmpPL.z);
     positions.push(_tmpPR.x, _tmpPR.y, _tmpPR.z);
@@ -125,8 +142,8 @@ export function buildRibbonGeometry(
 }
 
 const SWEPT_ROAD_U = [0.0, 0.035, 0.14, 0.32, 0.5, 0.68, 0.86, 0.965, 1.0];
-const SWEPT_ROAD_DY = [-0.018, 0.0, 0.0055, 0.0095, 0.011, 0.0095, 0.0055, 0.0, -0.018];
-const SWEPT_ROAD_AO = [0.87, 1.02, 1.0, 0.965, 0.945, 0.965, 1.0, 1.02, 0.87];
+const SWEPT_ROAD_DY = [-0.022, 0.0, 0.014, 0.028, 0.035, 0.028, 0.014, 0.0, -0.022];
+const SWEPT_ROAD_AO = [0.78, 1.04, 0.99, 0.94, 0.91, 0.94, 0.99, 1.04, 0.78];
 
 export function buildSweptAsphaltGeometry(
   samples: TrackData['samples'],
@@ -155,22 +172,27 @@ export function buildSweptAsphaltGeometry(
       Math.min(1, (ds.racingLineLatM + ds.halfWidthLeftM) / Math.max(4, ds.halfWidthLeftM + ds.halfWidthRightM))
     );
     const brakingWeight = ds.cornerPhase === 'entry' ? 1.0 : ds.cornerPhase === 'apex' ? 0.55 : 0.0;
-    const camberSin = Math.sin(THREE.MathUtils.clamp(ds.camberRad, -0.1, 0.1) * 0.62);
+    const camberSin = getRoadCamberSin(ds.camberRad);
+    // FIA Grade 1 cross-section engineering: crowned drainage on straights transitions smoothly
+    // into a single-plane superelevated crossfall inside banked corners to remove the upsetting crest.
+    const crownScale = 1.0 - smoothstep01(0.015, 0.045, Math.abs(ds.camberRad));
     const v = (i / n) * uRepeatAlongLength;
 
-    _tmpPL.copy(s.position).addScaledVector(s.right, effL - 0.045);
-    _tmpPL.y += baseYOffset + effL * camberSin - 0.088;
+    _tmpPL.copy(s.position).addScaledVector(s.right, effL - 0.09);
+    _tmpPL.y += baseYOffset + effL * camberSin - 0.24;
     positions.push(_tmpPL.x, _tmpPL.y, _tmpPL.z);
     normals.push(-s.right.x, 0.25, -s.right.z);
     uvs.push(0, v);
     surfAttr.push(ds.rubberLevel, ds.patchMask, normGroove, brakingWeight);
-    crossAoAttr.push(0.74);
+    crossAoAttr.push(0.62);
 
     for (let c = 0; c < cols; c++) {
       const u = SWEPT_ROAD_U[c];
       const lat = effL + (effR - effL) * u;
+      // Preserve crisp drainage bevel at the outer white-line shoulder even when banked.
+      const edgeDrop = c === 0 || c === cols - 1 ? SWEPT_ROAD_DY[c] : SWEPT_ROAD_DY[c] * crownScale;
       _tmpPL.copy(s.position).addScaledVector(s.right, lat);
-      _tmpPL.y += baseYOffset + SWEPT_ROAD_DY[c] + lat * camberSin;
+      _tmpPL.y += baseYOffset + edgeDrop + lat * camberSin;
 
       positions.push(_tmpPL.x, _tmpPL.y, _tmpPL.z);
       normals.push(s.normal.x, s.normal.y, s.normal.z);
@@ -179,13 +201,13 @@ export function buildSweptAsphaltGeometry(
       crossAoAttr.push(SWEPT_ROAD_AO[c]);
     }
 
-    _tmpPL.copy(s.position).addScaledVector(s.right, effR + 0.045);
-    _tmpPL.y += baseYOffset + effR * camberSin - 0.088;
+    _tmpPL.copy(s.position).addScaledVector(s.right, effR + 0.09);
+    _tmpPL.y += baseYOffset + effR * camberSin - 0.24;
     positions.push(_tmpPL.x, _tmpPL.y, _tmpPL.z);
     normals.push(s.right.x, 0.25, s.right.z);
     uvs.push(1, v);
     surfAttr.push(ds.rubberLevel, ds.patchMask, normGroove, brakingWeight);
-    crossAoAttr.push(0.74);
+    crossAoAttr.push(0.62);
   }
 
   for (let i = 0; i < n; i++) {
@@ -208,6 +230,59 @@ export function buildSweptAsphaltGeometry(
   geo.setAttribute('aRoadCrossAO', new THREE.Float32BufferAttribute(crossAoAttr, 1));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+
+  // Decouple road-deck normals from the -0.24m outer drop skirt so the white track-limit line
+  // never suffers bent or darkened normal shading along corner borders.
+  const nAttr = geo.attributes.normal as THREE.Float32BufferAttribute;
+  const pAttr = geo.attributes.position as THREE.Float32BufferAttribute;
+  const _nLat = new THREE.Vector3();
+  const _nFwd = new THREE.Vector3();
+  const _nDeck = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    const row = i * totalCols;
+    const prevRow = ((i - 1 + n) % n) * totalCols;
+    const nextRow = ((i + 1) % n) * totalCols;
+    const s = samples[i % n];
+
+    // Keep skirt columns strictly outward-facing.
+    const lLen = Math.hypot(-s.right.x, 0.22, -s.right.z) || 1;
+    nAttr.setXYZ(row, -s.right.x / lLen, 0.22 / lLen, -s.right.z / lLen);
+    nAttr.setXYZ(row + totalCols - 1, s.right.x / lLen, 0.22 / lLen, s.right.z / lLen);
+
+    // Recompute edge deck normals (c=1 and c=cols) using only top-deck neighbors.
+    for (const edgeCol of [1, cols]) {
+      const idxV = row + edgeCol;
+      const inCol = edgeCol === 1 ? edgeCol + 1 : edgeCol - 1;
+      const idxIn = row + inCol;
+      const idxPrev = prevRow + edgeCol;
+      const idxNext = nextRow + edgeCol;
+      if (edgeCol === 1) {
+        _nLat.set(
+          pAttr.getX(idxIn) - pAttr.getX(idxV),
+          pAttr.getY(idxIn) - pAttr.getY(idxV),
+          pAttr.getZ(idxIn) - pAttr.getZ(idxV)
+        );
+      } else {
+        _nLat.set(
+          pAttr.getX(idxV) - pAttr.getX(idxIn),
+          pAttr.getY(idxV) - pAttr.getY(idxIn),
+          pAttr.getZ(idxV) - pAttr.getZ(idxIn)
+        );
+      }
+      _nFwd.set(
+        pAttr.getX(idxNext) - pAttr.getX(idxPrev),
+        pAttr.getY(idxNext) - pAttr.getY(idxPrev),
+        pAttr.getZ(idxNext) - pAttr.getZ(idxPrev)
+      );
+      _nDeck.crossVectors(_nFwd, _nLat);
+      if (_nDeck.y < 0) _nDeck.negate();
+      if (_nDeck.lengthSq() > 1e-8) {
+        _nDeck.normalize();
+        nAttr.setXYZ(idxV, _nDeck.x, _nDeck.y, _nDeck.z);
+      }
+    }
+  }
+  nAttr.needsUpdate = true;
   return geo;
 }
 
@@ -232,7 +307,6 @@ export function buildProfiledCurbGeometry(
     const cType = side === 'left' ? ds.curbLeftType : ds.curbRightType;
     const cw = Math.max(0.55, side === 'left' ? ds.curbLeftWidthM : ds.curbRightWidthM);
     const rawH = Math.max(0.032, side === 'left' ? ds.curbLeftHeightM : ds.curbRightHeightM);
-    const ch = cType === 'negative_exit' ? rawH * 0.52 : rawH;
     const innerBase = dir * (hw - 0.16);
 
     const mPrev2 = mask[(idx - 2 + n) % n];
@@ -247,36 +321,97 @@ export function buildProfiledCurbGeometry(
       taper = 0.62;
     }
 
+    // Distinct FIA Grade 1 kerb cross-sections while preserving exact 6-ring topology.
+    let f1 = 0.14;
+    let f2 = 0.44;
+    let f3 = 0.74;
+    let f4 = 0.92;
+    let y0 = 0.012;
+    let y1 = 0.024 + rawH * 0.92;
+    let y2 = 0.03 + rawH * 1.18;
+    let y3 = 0.024 + rawH * 1.02;
+    let y4 = 0.008 + rawH * 0.34;
+
+    if (cType === 'negative_exit') {
+      // Type 1 flat/negative exit kerb: subtle lip rising minimally and dipping to drain edge.
+      f1 = 0.12; f2 = 0.46; f3 = 0.78; f4 = 0.93;
+      y0 = 0.008;
+      y1 = 0.016 + rawH * 0.28;
+      y2 = 0.012 + rawH * 0.16;
+      y3 = 0.004 + rawH * 0.04;
+      y4 = -0.006;
+    } else if (cType === 'bevelled') {
+      // Type 2 beveled wedge kerb: linear ramp up to sharp outer crest.
+      f1 = 0.18; f2 = 0.48; f3 = 0.76; f4 = 0.91;
+      y0 = 0.010;
+      y1 = 0.020 + rawH * 0.56;
+      y2 = 0.026 + rawH * 1.05;
+      y3 = 0.024 + rawH * 0.98;
+      y4 = 0.006 + rawH * 0.26;
+    } else if (cType === 'positive_apex') {
+      // Type 3 positive apex rumble kerb: crisp step rise & flat high plateau.
+      f1 = 0.10; f2 = 0.34; f3 = 0.72; f4 = 0.90;
+      y0 = 0.012;
+      y1 = 0.028 + rawH * 1.12;
+      y2 = 0.034 + rawH * 1.32;
+      y3 = 0.030 + rawH * 1.18;
+      y4 = 0.010 + rawH * 0.38;
+    } else if (cType === 'sausage') {
+      // Reinforced backing kerb beneath instanced FIA sausage deterrents.
+      f1 = 0.12; f2 = 0.40; f3 = 0.76; f4 = 0.92;
+      y0 = 0.012;
+      y1 = 0.026 + rawH * 0.95;
+      y2 = 0.032 + rawH * 1.18;
+      y3 = 0.028 + rawH * 1.08;
+      y4 = 0.008 + rawH * 0.32;
+    } else if (cType === 'combo') {
+      // Double-step transition kerb (inner bevel + raised outer rumble crest).
+      f1 = 0.16; f2 = 0.44; f3 = 0.68; f4 = 0.89;
+      y0 = 0.010;
+      y1 = 0.022 + rawH * 0.62;
+      y2 = 0.026 + rawH * 0.78;
+      y3 = 0.034 + rawH * 1.24;
+      y4 = 0.010 + rawH * 0.34;
+    } else {
+      // Painted low-relief kerb strip.
+      f1 = 0.14; f2 = 0.44; f3 = 0.76; f4 = 0.92;
+      y0 = 0.010;
+      y1 = 0.018 + rawH * 0.42;
+      y2 = 0.020 + rawH * 0.48;
+      y3 = 0.016 + rawH * 0.38;
+      y4 = 0.004 + rawH * 0.12;
+    }
+
     const o0 = safeLateralOffset(innerBase, s.curvature, 0.75);
-    const o1 = safeLateralOffset(innerBase + dir * (cw * 0.14), s.curvature, 0.75);
-    const o2 = safeLateralOffset(innerBase + dir * (cw * 0.44), s.curvature, 0.75);
-    const o3 = safeLateralOffset(innerBase + dir * (cw * 0.74), s.curvature, 0.75);
-    const o4 = safeLateralOffset(innerBase + dir * (cw * 0.92), s.curvature, 0.75);
+    const o1 = safeLateralOffset(innerBase + dir * (cw * f1), s.curvature, 0.75);
+    const o2 = safeLateralOffset(innerBase + dir * (cw * f2), s.curvature, 0.75);
+    const o3 = safeLateralOffset(innerBase + dir * (cw * f3), s.curvature, 0.75);
+    const o4 = safeLateralOffset(innerBase + dir * (cw * f4), s.curvature, 0.75);
     const o5 = safeLateralOffset(innerBase + dir * cw, s.curvature, 0.75);
 
-    const y0 = 0.008 * taper;
-    const y1 = (0.02 + ch * 0.84) * taper;
-    const y2 = (0.024 + ch) * taper;
-    const y3 = (0.02 + ch * 0.9) * taper;
-    const y4 = (0.006 + ch * 0.28) * taper;
-    const y5 = -0.026;
+    y0 *= taper;
+    y1 *= taper;
+    y2 *= taper;
+    y3 *= taper;
+    y4 *= taper;
+    const y5 = -0.085;
 
     const ring =
       side === 'left'
         ? [
             { off: o5, dy: y5, u: 1.0 },
-            { off: o4, dy: y4, u: 0.92 },
-            { off: o3, dy: y3, u: 0.74 },
-            { off: o2, dy: y2, u: 0.44 },
-            { off: o1, dy: y1, u: 0.14 },
+            { off: o4, dy: y4, u: f4 },
+            { off: o3, dy: y3, u: f3 },
+            { off: o2, dy: y2, u: f2 },
+            { off: o1, dy: y1, u: f1 },
             { off: o0, dy: y0, u: 0.0 },
           ]
         : [
             { off: o0, dy: y0, u: 0.0 },
-            { off: o1, dy: y1, u: 0.14 },
-            { off: o2, dy: y2, u: 0.44 },
-            { off: o3, dy: y3, u: 0.74 },
-            { off: o4, dy: y4, u: 0.92 },
+            { off: o1, dy: y1, u: f1 },
+            { off: o2, dy: y2, u: f2 },
+            { off: o3, dy: y3, u: f3 },
+            { off: o4, dy: y4, u: f4 },
             { off: o5, dy: y5, u: 1.0 },
           ];
 
@@ -284,7 +419,9 @@ export function buildProfiledCurbGeometry(
     for (let k = 0; k < 6; k++) {
       const pt = ring[k];
       _tmpPL.copy(s.position).addScaledVector(s.right, pt.off);
-      positions.push(_tmpPL.x, _tmpPL.y + pt.dy, _tmpPL.z);
+      // Snap kerb vertically to exact road banking elevation so zero gap or burial occurs.
+      const bankLift = getRoadCamberLift(pt.off, ds.camberRad);
+      positions.push(_tmpPL.x, _tmpPL.y + pt.dy + bankLift, _tmpPL.z);
       uvs.push(pt.u, v);
     }
   }
@@ -420,33 +557,35 @@ export function buildProfiledBarrierGeometry(
   const profilePts =
     style === 'tecpro'
       ? [
-          { latIn: 0.42, dy: -0.14, vTex: 0.0 },
-          { latIn: 0.37, dy: 0.22, vTex: 0.2 },
-          { latIn: 0.34, dy: height * 0.52, vTex: 0.5 },
-          { latIn: 0.30, dy: height - 0.09, vTex: 0.88 },
-          { latIn: 0.21, dy: height, vTex: 1.0 },
-          { latIn: -0.32, dy: height, vTex: 0.86 },
-          { latIn: -0.38, dy: -0.14, vTex: 0.0 },
+          { latIn: 0.48, dy: -0.42, vTex: 0.0 },
+          { latIn: 0.42, dy: 0.24, vTex: 0.18 },
+          { latIn: 0.37, dy: height * 0.52, vTex: 0.48 },
+          { latIn: 0.33, dy: height - 0.12, vTex: 0.88 },
+          { latIn: 0.20, dy: height + 0.05, vTex: 1.0 },
+          { latIn: -0.40, dy: height + 0.05, vTex: 0.86 },
+          { latIn: -0.46, dy: -0.42, vTex: 0.0 },
         ]
       : style === 'concrete'
         ? [
-            { latIn: 0.34, dy: -0.16, vTex: 0.0 },
-            { latIn: 0.31, dy: 0.14, vTex: 0.14 },
-            { latIn: 0.18, dy: 0.34, vTex: 0.32 },
-            { latIn: 0.13, dy: height - 0.05, vTex: 0.94 },
-            { latIn: 0.07, dy: height, vTex: 1.0 },
-            { latIn: -0.22, dy: height, vTex: 0.88 },
-            { latIn: -0.26, dy: -0.16, vTex: 0.0 },
+            { latIn: 0.44, dy: -0.42, vTex: 0.0 },
+            { latIn: 0.36, dy: 0.22, vTex: 0.16 },
+            { latIn: 0.22, dy: 0.44, vTex: 0.32 },
+            { latIn: 0.14, dy: height - 0.08, vTex: 0.94 },
+            { latIn: 0.08, dy: height + 0.04, vTex: 1.0 },
+            { latIn: -0.32, dy: height + 0.04, vTex: 0.88 },
+            { latIn: -0.36, dy: -0.42, vTex: 0.0 },
           ]
         : [
-            { latIn: 0.24, dy: -0.18, vTex: 0.0 },
-            { latIn: 0.16, dy: 0.24, vTex: 0.22 },
-            { latIn: 0.08, dy: 0.30, vTex: 0.28 },
-            { latIn: 0.15, dy: 0.38, vTex: 0.34 },
-            { latIn: 0.15, dy: height - 0.04, vTex: 0.94 },
-            { latIn: 0.04, dy: height + 0.03, vTex: 1.0 },
-            { latIn: -0.16, dy: height + 0.03, vTex: 0.88 },
-            { latIn: -0.16, dy: -0.18, vTex: 0.0 },
+            { latIn: 0.32, dy: -0.42, vTex: 0.0 },
+            { latIn: 0.22, dy: 0.24, vTex: 0.18 },
+            { latIn: 0.08, dy: 0.36, vTex: 0.28 },
+            { latIn: 0.22, dy: 0.52, vTex: 0.40 },
+            { latIn: 0.08, dy: 0.78, vTex: 0.58 },
+            { latIn: 0.22, dy: height - 0.16, vTex: 0.84 },
+            { latIn: 0.22, dy: height - 0.04, vTex: 0.94 },
+            { latIn: 0.06, dy: height + 0.05, vTex: 1.0 },
+            { latIn: -0.24, dy: height + 0.05, vTex: 0.88 },
+            { latIn: -0.24, dy: -0.42, vTex: 0.0 },
           ];
   const pCount = profilePts.length;
   const _p0 = new THREE.Vector3();

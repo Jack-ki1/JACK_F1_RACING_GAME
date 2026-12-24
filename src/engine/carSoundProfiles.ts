@@ -51,6 +51,9 @@ export interface CarSoundProfile {
   shiftStyle: ShiftAcousticStyle;
   overrunGain: number;
   overallGain: number;
+  // Soft/hard ignition-cut rev limiter bounce rate (Hz) and turbo compressor air-spool gain
+  limiterCutHz: number;
+  turboNoiseGain: number;
   // Physically derived 24-harmonic Fourier weights from firing intervals & cylinder bank layout
   harmonics: readonly number[];
 }
@@ -137,6 +140,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'seamless_f1',
     overrunGain: 0.22,
     overallGain: 1.0,
+    limiterCutHz: 18.5,
+    turboNoiseGain: 0.042,
     harmonics: buildFiringHarmonics([0, 118, 240, 362, 480, 598], 7.5, 1.15),
   },
 
@@ -180,6 +185,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'seamless_f1',
     overrunGain: 0.44,
     overallGain: 1.06,
+    limiterCutHz: 22.0,
+    turboNoiseGain: 0,
     harmonics: buildFiringHarmonics([0, 90, 180, 270, 360, 450, 540, 630], 9.8, 1.44),
   },
 
@@ -223,6 +230,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'isr_single_clutch',
     overrunGain: 0.52,
     overallGain: 1.15,
+    limiterCutHz: 14.5,
+    turboNoiseGain: 0,
     harmonics: buildFiringHarmonics([0, 90, 270, 360, 450, 540, 630, 710], 8.2, 0.94),
   },
 
@@ -266,6 +275,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'seamless_f1',
     overrunGain: 0.40,
     overallGain: 1.10,
+    limiterCutHz: 16.5,
+    turboNoiseGain: 0.046,
     harmonics: buildFiringHarmonics([0, 90, 180, 270, 360, 450, 540, 630], 8.8, 1.10),
   },
 
@@ -309,6 +320,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'gated_manual',
     overrunGain: 0.48,
     overallGain: 1.18,
+    limiterCutHz: 14.0,
+    turboNoiseGain: 0.064,
     harmonics: buildFiringHarmonics([0, 90, 180, 270, 360, 450, 540, 630], 9.2, 1.05),
   },
 
@@ -352,6 +365,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'gated_manual',
     overrunGain: 0.42,
     overallGain: 1.14,
+    limiterCutHz: 12.5,
+    turboNoiseGain: 0.048,
     harmonics: buildFiringHarmonics([0, 126, 236, 360, 486, 596], 6.4, 0.82),
   },
 
@@ -395,6 +410,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'isr_single_clutch',
     overrunGain: 0.55,
     overallGain: 1.08,
+    limiterCutHz: 19.5,
+    turboNoiseGain: 0,
     harmonics: buildFiringHarmonics(
       Array.from({ length: 12 }, (_, i) => i * 60),
       8.6,
@@ -442,6 +459,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'gated_manual',
     overrunGain: 0.34,
     overallGain: 1.12,
+    limiterCutHz: 15.0,
+    turboNoiseGain: 0,
     harmonics: buildFiringHarmonics([0, 182, 360, 542], 10.2, 1.0),
   },
 
@@ -485,6 +504,8 @@ export const CAR_SOUND_PROFILES: Record<EngineAudioVoice, CarSoundProfile> = {
     shiftStyle: 'seamless_f1',
     overrunGain: 0.36,
     overallGain: 1.06,
+    limiterCutHz: 20.5,
+    turboNoiseGain: 0,
     harmonics: buildFiringHarmonics([0, 74, 144, 218, 288, 360, 434, 504, 578, 648], 9.0, 1.38),
   },
 };

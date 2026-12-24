@@ -159,10 +159,14 @@ if (uCaldera > 0.5) {
   vec3 magma = vec3(0.55, 0.12, 0.02);
   diffuseColor.rgb = mix(magma, basalt, crust);
 } else {
-  float shallowBand = 1.0 - smoothstep(0.65, 1.65, distFromCircuit);
-  vec3 deepTint = diffuseColor.rgb * vec3(0.55, 0.68, 0.84);
-  vec3 shallowTint = diffuseColor.rgb * vec3(0.85, 1.12, 1.06);
-  diffuseColor.rgb = mix(deepTint, shallowTint, shallowBand * 0.72);
+  float shallowBand = 1.0 - smoothstep(0.62, 1.65, distFromCircuit);
+  float surfZone = smoothstep(0.70, 0.96, shallowBand) * (1.0 - smoothstep(0.97, 1.0, shallowBand));
+  float foamNoise = wNoise(vWaterWPos.xz * 0.42 + vec2(uTime * 0.18, -uTime * 0.12));
+  float foam = surfZone * smoothstep(0.46, 0.82, foamNoise + 0.25 * sin(distFromCircuit * 42.0 - uTime * 1.9));
+  vec3 deepTint = diffuseColor.rgb * vec3(0.48, 0.64, 0.82);
+  vec3 shallowTint = diffuseColor.rgb * vec3(0.76, 1.18, 1.12);
+  diffuseColor.rgb = mix(deepTint, shallowTint, shallowBand * 0.78);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.96, 0.99), foam * 0.52);
 }`
       )
       .replace(
@@ -200,23 +204,27 @@ if (uCaldera > 0.5) {
   float hFZ = waterWaveHeight(vWaterWPos.xz + vec2(0.0, epsF), uTime);
   vec3 wSurfN = normalize(vec3((hFC - hFX) * 0.24 / epsF, 1.0, (hFC - hFZ) * 0.24 / epsF));
   float fresnel = pow(1.0 - max(dot(viewDirW, wSurfN), 0.0), 4.2);
-  vec3 reflSky = mix(uHorizonColor * 0.72, uHorizonColor * 1.05, fresnel);
+  vec3 reflSky = mix(uHorizonColor * 0.72, uHorizonColor * 1.08, fresnel);
   vec3 sunDirN = normalize(uSunDir);
   vec3 halfV = normalize(sunDirN + viewDirW);
-  float sunSpec = pow(max(dot(wSurfN, halfV), 0.0), uIsMobile > 0.5 ? 90.0 : 190.0) * (1.0 - uNightFactor * 0.75);
-  totalEmissiveRadiance += reflSky * fresnel * (0.48 - uNightFactor * 0.24) + uSunColor * sunSpec * 1.35;
+  float sunSpec = pow(max(dot(wSurfN, halfV), 0.0), uIsMobile > 0.5 ? 90.0 : 210.0) * (1.0 - uNightFactor * 0.75);
+  float harborBand = pow(1.0 - max(dot(viewDirW, wSurfN), 0.0), 2.4) * smoothstep(0.15, 0.85, uNightFactor);
+  float harborCols = pow(max(0.0, sin(vWaterWPos.x * 0.18 + wSurfN.x * 7.0) * cos(vWaterWPos.z * 0.14 + wSurfN.z * 6.0)), 3.0);
+  vec3 harborRefl = mix(vec3(1.0, 0.78, 0.44), vec3(0.32, 0.82, 0.98), step(0.5, wHash(floor(vWaterWPos.xz * 0.05)))) * harborCols * harborBand * 0.46;
+  totalEmissiveRadiance += reflSky * fresnel * (0.50 - uNightFactor * 0.24) + uSunColor * sunSpec * 1.45 + harborRefl;
 }`
       );
   };
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+  const isMonaco = track.circuit.id === 'mc-1929';
   waterMesh.position.set(
     isCaldera || isGlacier
       ? track.bounds.centerX
-      : track.bounds.centerX + track.bounds.radius * 1.48,
+      : track.bounds.centerX + track.bounds.radius * (isMonaco ? 1.18 : 1.48),
     track.minElevationM - 1.25,
     isCaldera || isGlacier
       ? track.bounds.centerZ
-      : track.bounds.centerZ - track.bounds.radius * 0.45
+      : track.bounds.centerZ - track.bounds.radius * (isMonaco ? -0.15 : 0.45)
   );
   waterMesh.receiveShadow = true;
   group.add(waterMesh);
@@ -487,14 +495,14 @@ export function addStreetSkylineAndYachts(params: {
             emissiveMap: isHistoricStreet ? textures.historicFacadeMap : textures.cityFacadeMap,
             emissive: isHistoricStreet ? 0xffdfb0 : 0xffe6ba,
             emissiveIntensity: isHistoricStreet ? 0.0 : 0.14,
-            roughness: isHistoricStreet ? 0.72 : 0.24,
-            metalness: isHistoricStreet ? 0.08 : 0.62,
-            envMapIntensity: isHistoricStreet ? 0.65 : 1.35,
+            roughness: isHistoricStreet ? 0.72 : 0.20,
+            metalness: isHistoricStreet ? 0.08 : 0.66,
+            envMapIntensity: isHistoricStreet ? 0.65 : 1.55,
           })
       );
       cityFacadeMat.color.setHex(0xffffff);
-      cityFacadeMat.metalness = isHistoricStreet ? 0.08 : 0.62;
-      cityFacadeMat.roughness = isHistoricStreet ? 0.72 : 0.24;
+      cityFacadeMat.metalness = isHistoricStreet ? 0.08 : 0.66;
+      cityFacadeMat.roughness = isHistoricStreet ? 0.72 : 0.20;
       cityFacadeMat.emissiveIntensity = isHistoricStreet ? 0.0 : 0.14;
       const cityMesh = pool.acquireInstancedMesh(
         'im:citySkyline',
@@ -822,18 +830,23 @@ export function addStreetSkylineAndYachts(params: {
         coping.dispose();
         return merged;
       });
-      const quayMat = pool.getMaterial(
-        'prop:harborQuayMat',
-        () =>
-          new THREE.MeshStandardMaterial({
-            map: textures.concreteMap,
-            color: 0xcbd5e1,
-            roughness: 0.86,
-            normalMap: deviceIsMobilePhone ? undefined : textures.concreteNormalMap,
-            roughnessMap: deviceIsMobilePhone ? undefined : textures.concreteRoughnessMap,
-            normalScale: new THREE.Vector2(0.58, 0.58),
-          })
-      );
+      const quayMat = pool.getMaterial('prop:harborQuayMat', () => {
+        const opts: THREE.MeshStandardMaterialParameters = {
+          map: textures.concreteMap,
+          color: 0xcbd5e1,
+          roughness: 0.86,
+        };
+        if (!deviceIsMobilePhone) {
+          if (textures.concreteNormalMap) {
+            opts.normalMap = textures.concreteNormalMap;
+            opts.normalScale = new THREE.Vector2(0.58, 0.58);
+          }
+          if (textures.concreteRoughnessMap) {
+            opts.roughnessMap = textures.concreteRoughnessMap;
+          }
+        }
+        return new THREE.MeshStandardMaterial(opts);
+      });
       commitInstancedScratch(pool, group, 'im:harborQuays', quayGeo, quayMat, 'harborQuays', false, true);
 
       const bolGeo = pool.getGeometry('prop:harborBollard', () => {

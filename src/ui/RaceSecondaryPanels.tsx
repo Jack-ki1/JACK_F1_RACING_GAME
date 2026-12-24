@@ -40,10 +40,11 @@ export const RaceSecondaryPanels: React.FC<RaceSecondaryPanelsProps> = ({
   return (
     <>
       {activePanel === 'telemetry' && (
-        <div className="pointer-events-auto rounded-2xl bg-[#0f172a]/92 border border-white/18 p-3.5 w-[274px] text-white shadow-xl">
+        <div className="pointer-events-auto rounded-xl bg-[#0a0e16]/94 border border-white/15 border-t-amber-400/65 p-3.5 w-[274px] text-white shadow-2xl">
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/75 truncate">
-              {circuit.name} · {getCarEraSpec(telemetry.carEra).code}
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/75 truncate">
+              <span className="w-1 h-3 rounded-[1px] shrink-0" style={{ backgroundColor: livery.primary }} />
+              <span className="truncate">{circuit.name} · {getCarEraSpec(telemetry.carEra).code}</span>
             </span>
             <button
               type="button"
@@ -78,19 +79,18 @@ export const RaceSecondaryPanels: React.FC<RaceSecondaryPanelsProps> = ({
             </div>
           </div>
 
-          <div className="w-full h-[5px] rounded-full bg-white/15 overflow-hidden mt-2">
-            <div
-              className="h-full rounded-full"
-              style={{
-                width: `${Math.round(telemetry.rpmRatio * 100)}%`,
-                backgroundColor:
-                  telemetry.rpmRatio > 0.88
-                    ? '#ef4444'
-                    : telemetry.rpmRatio > 0.72
-                      ? '#f59e0b'
-                      : livery.primary,
-              }}
-            />
+          <div className="flex items-center gap-[2px] mt-2" aria-hidden="true">
+            {Array.from({ length: 14 }).map((_, idx) => {
+              const lit = telemetry.rpmRatio >= (idx + 1) / 14.3;
+              const col = idx < 6 ? '#10b981' : idx < 10 ? '#f59e0b' : idx < 12 ? '#ef4444' : '#38bdf8';
+              return (
+                <span
+                  key={idx}
+                  className="flex-1 h-[6px] rounded-[1.5px]"
+                  style={{ backgroundColor: lit ? col : 'rgba(255,255,255,0.12)' }}
+                />
+              );
+            })}
           </div>
 
           <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-[11px] font-semibold font-mono-tabular text-center">
@@ -198,7 +198,7 @@ export const RaceSecondaryPanels: React.FC<RaceSecondaryPanelsProps> = ({
       {activePanel === 'standings' &&
         settings.hudLayout.showLeaderboard &&
         telemetry.standings.length > 0 && (
-          <div className="pointer-events-auto rounded-2xl bg-[#0f172a]/92 border border-white/18 p-3 w-[244px] text-white shadow-xl">
+          <div className="pointer-events-auto rounded-xl bg-[#0a0e16]/94 border border-white/15 border-t-amber-400/65 p-3 w-[244px] text-white shadow-2xl">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
                 Race Classification

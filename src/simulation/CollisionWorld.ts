@@ -92,10 +92,21 @@ export function resolveBarrierCollision(
   const maxLat = car.inPitLane
     ? Math.max(baseBarrier, TRACK_BARRIER_HALF_WIDTH_M) + 4.5
     : Math.abs(getSafeBarrierOffset(sign, curvature, baseBarrier));
-  // Stop the chassis centre short of the wall face so the body cannot sink
-  // through the barrier mesh. halfW is the car's lateral extent.
-  const bodyHalf = getEnvelopeForEra(car.eraId).halfW;
-  const wallFace = Math.max(2.8, maxLat - bodyHalf - 0.16);
+  const env = getEnvelopeForEra(car.eraId);
+  // Project rotated chassis half-extent onto the track lateral axis so an angled nose or tail cannot clip through the barrier
+  let lateralHalfExtent = env.halfW;
+  if (trackTanX !== 0 || trackTanZ !== 0) {
+    const wallHeading = Math.atan2(trackTanX, trackTanZ);
+    let dH = car.heading - wallHeading;
+    while (dH > Math.PI) dH -= Math.PI * 2;
+    while (dH < -Math.PI) dH += Math.PI * 2;
+    lateralHalfExtent = Math.min(
+      env.halfL,
+      env.halfW * Math.abs(Math.cos(dH)) + env.halfL * Math.abs(Math.sin(dH))
+    );
+  }
+  // Stop the chassis cleanly short of the solid barrier face with safety margin
+  const wallFace = Math.max(2.6, maxLat - lateralHalfExtent - 0.28);
   if (Math.abs(car.lateralOffsetM) <= wallFace) {
     return null;
   }
@@ -103,7 +114,7 @@ export function resolveBarrierCollision(
   const excess = Math.abs(car.lateralOffsetM) - wallFace;
   car.lateralOffsetM = sign * wallFace;
 
-  // Push world coordinates cleanly inside barrier envelope
+  // Hard-clamp world coordinates strictly inside the barrier envelope
   car.x = trackCenterX + trackRightX * car.lateralOffsetM;
   car.z = trackCenterZ + trackRightZ * car.lateralOffsetM;
 
@@ -115,37 +126,44 @@ export function resolveBarrierCollision(
 
   if (vn < 0) {
     impactSpeed = -vn;
-    const restitution = 0.46;
+    const restitution = 0.42;
     const impulse = -(1 + restitution) * vn;
     car.vx += nx * impulse;
     car.vz += nz * impulse;
 
-    // Tangential wall scrub speed loss
-    car.vx *= 0.9;
-    car.vz *= 0.9;
+    // Guarantee strictly non-outward velocity after bounce
+    const postVn = car.vx * nx + car.vz * nz;
+    if (postVn < 0) {
+      car.vx -= nx * postVn;
+      car.vz -= nz * postVn;
+    }
 
-    // Gently deflect heading parallel to barrier so car glides along wall instead of digging nose in
+    // Tangential wall scrub speed loss
+    car.vx *= 0.88;
+    car.vz *= 0.88;
+
+    // Deflect heading parallel to barrier so car glides smoothly along the solid wall
     if (trackTanX !== 0 || trackTanZ !== 0) {
       const wallHeading = Math.atan2(trackTanX, trackTanZ);
       let dH = wallHeading - car.heading;
       while (dH > Math.PI) dH -= Math.PI * 2;
       while (dH < -Math.PI) dH += Math.PI * 2;
-      if (Math.abs(dH) < Math.PI * 0.65) {
-        const alignBlend = Math.min(0.45, 0.14 + (impactSpeed / 30) * 0.3);
+      if (Math.abs(dH) < Math.PI * 0.72) {
+        const alignBlend = Math.min(0.62, 0.22 + (impactSpeed / 26) * 0.36);
         car.heading += dH * alignBlend;
       }
     }
-    car.yawRateRadS *= 0.4;
+    car.yawRateRadS *= 0.32;
 
     const fwdX = Math.sin(car.heading);
     const fwdZ = Math.cos(car.heading);
     const latX = Math.cos(car.heading);
     const latZ = -Math.sin(car.heading);
     car.forwardSpeedMs = car.vx * fwdX + car.vz * fwdZ;
-    car.lateralSpeedMs = (car.vx * latX + car.vz * latZ) * 0.25;
+    car.lateralSpeedMs = (car.vx * latX + car.vz * latZ) * 0.2;
   } else {
-    car.lateralSpeedMs *= 0.2;
-    car.yawRateRadS *= 0.7;
+    car.lateralSpeedMs *= 0.15;
+    car.yawRateRadS *= 0.65;
   }
 
   let damageAddedPct = 0;
